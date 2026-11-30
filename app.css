@@ -1281,9 +1281,9 @@
   .infoarea .muskey{ flex-basis:100%; font-size:var(--t-xs); font-weight:var(--w-med); color:var(--l2); }
   /* exercise figure (FIG), top of the info sheet: the looping figure on a tinted panel (tap pauses it), then the cue
      caption and the common-mistake toggle. Figure ink is a neutral a step lighter than text; gear follows the accent */
-  :root{ --fig-ink:#3b3b42; } html.dark{ --fig-ink:#d6d6dc; }
+  :root{ --fig-base:#e9e9ee; --fig-tendon:#f6f6f8; --fig-outline:#c8c8ce; } html.dark{ --fig-base:#3a3a40; --fig-tendon:#2d2d32; --fig-outline:#5a5a61; }   /* the figure's body, drawn like the muscle map */
   .exfig{ margin:0 0 var(--s4); }
-  .exfig-fig{ display:block; width:100%; padding:var(--s2) 0; border:0; border-radius:var(--r-lg); background:var(--accent-soft); cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  .exfig-fig{ display:block; width:100%; padding:var(--s2) 0; border:0; border-radius:var(--r-lg); background:var(--sheetbg); box-shadow:inset 0 0 0 1px var(--sep); cursor:pointer; -webkit-tap-highlight-color:transparent; }   /* plain sheet colour: the body's outline gap is painted in it */
   .exfig-fig svg{ display:block; height:210px; width:auto; margin:0 auto; overflow:visible; }
   .exfig-row{ display:flex; align-items:flex-start; gap:var(--s2); margin-top:var(--s2); min-height:40px; }
   .exfig-cap{ flex:1; min-width:0; padding-top:9px; font-size:var(--t-sm); font-weight:var(--w-semi); line-height:1.35; color:var(--ink); opacity:0; transition:opacity .25s; }
