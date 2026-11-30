@@ -341,6 +341,7 @@ function muscleFor(name){
   return ["Other"];
 }
 function equipFor(name){
+  if(EX_EQUIP[name]) return EX_EQUIP[name];   // set per exercise where the keywords below would misread the name
   const n=String(name).toLowerCase();
   if(/kettlebell|\bkb\b|turkish get-?up|goblet/.test(n)) return {key:"kb",label:"Kettlebell"};
   // Named gear beats the keyword lists below — "Machine Dip" matched \bdip\b and came out a bodyweight
@@ -358,7 +359,7 @@ function equipFor(name){
 function gymVariable(name){
   const n=String(name).toLowerCase();
   if(isTimed(name) || isBW(name)) return false;
-  if(/\bsmith\b|belt squat|pendulum squat|v-?squat|\bband(ed)?\b|pallof|woodchop/.test(n)) return false;
+  if(/\bsmith\b|belt squat|pendulum squat|v-?squat|\bband(ed)?\b|monster walk|pallof|woodchop|\bsled\b/.test(n)) return false;   // a sled is loaded in real plates
   const k=equipFor(name).key;
   return k==="machine" || k==="cable";
 }
@@ -450,7 +451,7 @@ Object.assign(MUSCLES, {
 // Rotational / anti-rotation core work (transverse-plane training) — recommended at least once a week.
 // Covers true rotation (woodchop, twist, throw) and anti-rotation (Pallof, windmill) — both train the
 // obliques/core to resist or produce trunk rotation, which straight-plane crunches/planks miss.
-const ROTATIONAL=/woodchop|wood chop|landmine rotation|cable rotation|rotational throw|russian twist|pallof|windmill/i;
+const ROTATIONAL=/woodchop|wood chop|landmine rotation|cable rotation|rotational throw|russian twist|pallof|windmill|windshield/i;
 function isRotational(name){ return ROTATIONAL.test(String(name||"")); }
 // ---- kettlebell catalogue ----
 // Ballistics (swing/snatch/clean/high-pull) are power/conditioning moves — high-rep or timed, never heavy/low-rep.
@@ -789,7 +790,126 @@ function scoreTag(name){ const s=hScore(name).s; return '<span class="scoretag" 
 const VENUE_HOME=["Push-Ups","Pike Push-Ups","Walking Lunge","Reverse Lunge","Sissy Squat","Single-Leg RDL","Single-Leg Calf Raise","Standing Calf Raise","Bulgarian Split Squat","Glute Kickback","Lying Leg Raise","Superman","Bird Dog","Dead Bug","Side Plank","Bicycle Crunch","Reverse Crunch","Russian Twist","Mountain Climbers","Glute Bridge","Single-Leg Glute Bridge","Step-Up","Inverted / Backpack Row","Backpack Bent-Over Row","Towel Row","Chair Dips","Bench Dip","Clamshell"];
 // bodyweight movements that still need gym apparatus (a GHD, a captain's chair, an ab wheel station)
 const VENUE_GYM=["Glute-Ham Raise","Nordic Curl","Captain's Chair Raise"];
+// ---- exercises added Nov 2026, after a sweep of three open databases (free-exercise-db, wger, ExerciseDB) for common
+// movements the catalogue lacked. One record each, spread into the tables above: n name, m muscles (primary first),
+// e equipment, h hypertrophy rating [score, why], x what it is, c form cues, d difficulty, and only where the name-based
+// rules would get it wrong: v venue, t logged in seconds (true) or reps (false), bw share of bodyweight moved per rep,
+// hf share of bodyweight held in a timed set, no common mistakes. ----
+const EX_EQUIP={}, EX_VENUE={}, EX_TIMED=new Map(), EX_BWF=new Map(), EX_HOLDF=new Map();
+const EQ_LABEL={ free:"Free weights", machine:"Machine", cable:"Cable / band", body:"Bodyweight", kb:"Kettlebell" };
+const ADDED_EX=[
+  // biceps
+  {n:"Dumbbell Curl",m:["Biceps"],e:"free",h:[3.5,"The everyday curl. Lower all the way each rep; an incline or Bayesian curl adds more stretch."],x:"The standard biceps builder: easy to load, and each arm has to do its own work.",c:["Elbows pinned by your sides.","Turn the palms up as the weights rise.","Lower to a straight arm every rep."],d:1},
+  {n:"Cable Hammer Curl",m:["Biceps","Forearms"],e:"cable",h:[3.5,"Brachialis and forearm work with tension that doesn't fade at the bottom."],x:"A thumbs-up curl on a rope at a low pulley, for the brachialis, the muscle under the biceps that thickens the arm.",c:["Rope on a low pulley, thumbs up.","Keep the elbows still at your sides.","Squeeze at the top, lower to straight arms."],d:1},
+  {n:"Cross-Body Hammer Curl",m:["Biceps","Forearms"],e:"free",h:[3.5,"Brachialis-biased curl, with a touch more stretch than a straight hammer curl."],x:"A hammer curl brought across the body toward the opposite shoulder.",c:["Thumb up, curl toward the opposite chest.","The upper arm stays still.","Lower slowly to a straight arm."],d:1},
+  {n:"Drag Curl",m:["Biceps"],e:"free",h:[3,"The elbows travel back, so the biceps work short. A good finisher, light on stretch."],x:"A barbell curl that drags the bar up the body while the elbows move back, keeping the front delts out of it.",c:["Keep the bar touching your body.","Pull the elbows back as the bar rises.","Lower along the same path."],d:2},
+  {n:"Overhead Cable Curl",m:["Biceps"],e:"cable",h:[3.5,"Biceps work with the arms raised; good variety, less stretch than a Bayesian curl."],x:"Curling two high-pulley handles toward your head with the arms out to the sides.",c:["Arms out at shoulder height, palms up.","Curl the handles toward your ears.","Keep the upper arms level."],d:2},
+  {n:"Incline Hammer Curl",m:["Biceps","Forearms"],e:"free",h:[4,"The incline adds a loaded stretch to brachialis work."],x:"Hammer curls lying back on an incline bench, so the arms hang behind the body.",c:["Bench at 45–60°, arms hanging straight.","Thumbs up; don't let the elbows drift forward.","Lower all the way."],d:2},
+  {n:"Preacher Hammer Curl",m:["Biceps","Forearms"],e:"free",h:[3.5,"Strict brachialis work; the pad stops any swing."],x:"A thumbs-up dumbbell curl over the preacher pad.",c:["Armpit snug against the top of the pad.","Thumb up, curl to just short of vertical.","Lower slowly; don't bounce at the bottom."],d:1},
+  // triceps
+  {n:"Lying Dumbbell Triceps Extension",m:["Triceps"],e:"free",h:[4,"A skull crusher's stretch with a free wrist path that's kinder on the elbows."],x:"A skull crusher with dumbbells: each arm works alone and the wrists find their own angle.",c:["Upper arms angled slightly back past vertical.","Lower the dumbbells beside your head.","Straighten fully without flaring the elbows."],d:2},
+  {n:"JM Press",m:["Triceps","Chest"],e:"free",h:[4,"Lets the triceps handle far more weight than an extension, through a deep elbow bend."],x:"Half close-grip bench press, half skull crusher: the bar comes down toward the chin.",c:["Close grip, elbows tucked toward your feet.","Lower the bar toward your chin; let the elbows travel forward.","Press back to lockout."],d:4,no:["Don’t flare the elbows out.","Don’t let the bar drop toward your face — control the lowering."]},
+  {n:"Single-Arm Cable Pushdown",m:["Triceps"],e:"cable",h:[3,"Pushdowns one arm at a time: even sides, but the long head stays short."],x:"A one-handed pushdown, so the weaker arm can't hide behind the stronger one.",c:["Elbow pinned at your side.","Push to full lockout and squeeze.","Let it rise until the forearm passes level."],d:1},
+  {n:"Reverse-Grip Pushdown",m:["Triceps","Forearms"],e:"cable",h:[3,"Palms-up pushdown that shifts work to the inner head; light by nature."],x:"A pushdown with the palms facing up.",c:["Palms up on a straight bar or single handle.","Elbows stay at your sides.","Lock out fully each rep."],d:1},
+  {n:"Tate Press",m:["Triceps"],e:"free",h:[3,"Triceps work near lockout; good variety, modest stretch."],x:"Lying with dumbbells pressed up, the elbows bend out to the sides until the dumbbells touch your chest.",c:["Start with the dumbbells pressed up, ends touching.","Bend the elbows out, lowering the bells to your chest.","Straighten the elbows to press back up."],d:3},
+  {n:"Close-Grip Push-Up",m:["Triceps","Chest"],e:"body",h:[3,"A triceps-biased push-up; raise the feet or wear a vest to progress."],x:"A push-up with the hands under the shoulders and elbows tucked: more triceps, less chest.",c:["Hands shoulder-width or a little narrower.","Elbows brush your sides on the way down.","Body in one straight line."],d:2},
+  {n:"Ring Dip",m:["Triceps","Chest","Front Delts"],e:"body",v:"Park",h:[4.5,"A dip on moving rings: deep stretch and very demanding. Add load once you own strict reps."],x:"Dips on gymnastic rings. The rings move, so chest and shoulders work to hold you steady.",c:["Turn the rings out at the top.","Lower until the shoulders pass the elbows.","Keep the rings close to your body."],d:4},
+  {n:"Cable Triceps Kickback",m:["Triceps"],e:"cable",h:[3.5,"The cable loads the bent-arm start, where a dumbbell kickback has almost no tension."],x:"A kickback from a low pulley.",c:["Hinge forward, upper arm level with the floor.","Straighten the arm fully behind you.","Keep the upper arm still."],d:2},
+  // chest
+  {n:"Knee Push-Up",m:["Chest","Triceps","Front Delts"],e:"body",bw:0.5,h:[2.5,"The way in to push-ups: move to full push-ups once you clear 15–20."],x:"A push-up from the knees, which takes roughly a quarter off the load.",c:["Knees down, hips in line with the shoulders.","Lower your chest to a fist's height off the floor.","Press back up to straight arms."],d:1},
+  {n:"Wall Push-Up",m:["Chest","Triceps"],e:"body",bw:0.3,h:[2,"The gentlest push-up, for beginners and rehab. Step the feet further back to make it harder."],x:"Push-ups against a wall, for starting out or coming back from an injury.",c:["Hands on the wall at chest height.","Body straight; lean in until your nose nears the wall.","Push back to straight arms."],d:1},
+  {n:"Wide Push-Up",m:["Chest","Front Delts","Triceps"],e:"body",h:[3,"A little more chest stretch than a standard push-up, with the same load cap."],x:"A push-up with the hands wider than the shoulders.",c:["Hands about one and a half shoulder-widths apart.","Elbows at about 45°, not straight out.","Chest to just above the floor."],d:2},
+  {n:"Ring Push-Up",m:["Chest","Triceps","Front Delts"],e:"body",v:"Park",h:[3.5,"Rings (or TRX straps) let you sink deeper than the floor allows, with a stability challenge."],x:"Push-ups on gymnastic rings or suspension straps.",c:["Rings a few centimetres off the floor.","Lower until the hands are beside your chest.","Turn the rings out slightly at the top."],d:3},
+  {n:"Archer Push-Up",m:["Chest","Triceps","Front Delts"],e:"body",bw:0.8,h:[3.5,"Most of the load on one arm: a step toward the one-arm push-up."],x:"A wide push-up lowering toward one hand while the other arm straightens out to the side.",c:["Hands very wide, fingers turned out.","Lower toward one hand, the other arm straight.","Alternate sides each rep or each set."],d:3},
+  {n:"Deficit Push-Up",m:["Chest","Triceps","Front Delts"],e:"body",h:[3.5,"Hands on blocks lets the chest sink past the hands: a bigger stretch than the floor gives."],x:"Push-ups with the hands raised on blocks or handles.",c:["Hands on stable blocks or push-up bars.","Lower until your chest passes your hands.","Keep the body straight."],d:2},
+  {n:"Svend Press",m:["Chest"],e:"free",h:[2.5,"Squeezing plates trains the inner chest, but the load is very light."],x:"Pressing two plates squeezed together straight out from the chest.",c:["Squeeze the plates hard between your palms.","Press straight out from the chest.","Keep squeezing as they come back."],d:1},
+  {n:"Reverse-Grip Bench Press",m:["Chest","Triceps","Front Delts"],e:"free",h:[3.5,"Underhand pressing that favours the upper chest and is easy on the shoulders."],x:"A bench press with an underhand grip.",c:["Underhand grip, a little wider than the shoulders.","Lower to the lower chest, elbows tucked.","Use a spotter: the grip is less secure."],d:4,no:["Don’t use a thumbless grip.","Don’t go heavy without a spotter."]},
+  {n:"Barbell Floor Press",m:["Chest","Triceps","Front Delts"],e:"free",h:[3,"The floor cuts the range short: great for lockout strength, lighter on the stretch."],x:"A bench press lying on the floor; the floor stops the elbows, so the triceps finish the lift.",c:["Lie under the bar in a rack, knees bent.","Lower until the upper arms touch the floor, and pause.","Press to lockout."],d:3},
+  {n:"Dumbbell Hex Press",m:["Chest","Triceps"],e:"free",h:[3,"Squeezing the dumbbells together loads the inner chest; the stretch is short."],x:"A dumbbell press with the bells squeezed together the whole time.",c:["Press the dumbbells hard into each other.","Lower to the chest keeping them touching.","Press up without letting them part."],d:2},
+  // shoulders
+  {n:"Handstand Push-Up",m:["Front Delts","Side Delts","Triceps"],e:"body",v:"Home",h:[4,"The hardest bodyweight shoulder press, with nearly all your bodyweight overhead."],x:"An upside-down shoulder press against a wall.",c:["Kick up to a wall, hands a bit wider than the shoulders.","Lower your head to the floor, forming a triangle with your hands.","Press back up to straight arms."],d:5,no:["Don’t drop onto your head — lower under control.","Don’t try it before you can hold a wall handstand for 30 seconds."]},
+  {n:"Cable External Rotation",m:["Rear Delts"],e:"cable",h:[2,"Rotator-cuff work for healthy shoulders. Keep it light; it isn't a size move."],x:"Turning the forearm outward against a cable or band, for the rotator cuff that keeps the shoulder joint stable.",c:["Elbow at your side; a rolled towel under the arm helps.","Rotate the hand out, elbow bent at 90°.","Return slowly. Light weight, high reps."],d:1},
+  {n:"Rear Delt Row",m:["Rear Delts","Upper Back"],e:"free",h:[3.5,"A row with the elbows out wide: rear delts, with more load than a fly allows."],x:"A row with the elbows flared and the hands pulled to the upper chest.",c:["Elbows out wide from the body.","Pull toward the upper chest.","Lower slowly without shrugging."],d:2},
+  {n:"Cable Upright Row",m:["Side Delts","Upper Back"],e:"cable",h:[3.5,"The cable keeps tension at the bottom. Stop at chest height if the shoulders pinch."],x:"An upright row from a low pulley.",c:["Grip about shoulder-width.","Lead with the elbows up to chest height.","Stop short if the shoulders pinch."],d:2},
+  {n:"Lying Lateral Raise",m:["Side Delts"],e:"free",h:[4,"Lying on your side moves the hardest part to the bottom, where the delt is stretched."],x:"A one-arm lateral raise lying sideways on an incline bench, so the delt works hardest where a standing raise is easiest.",c:["Lie on your side on a bench set to about 30°.","Raise the dumbbell to just past vertical.","Lower slowly all the way."],d:2},
+  {n:"Behind-the-Neck Press",m:["Front Delts","Side Delts","Triceps"],e:"free",h:[3.5,"More side delt than a front press, but only for shoulders with the mobility for it."],x:"An overhead press lowered behind the head.",c:["Only if it's pain-free for you.","Lower the bar to the base of the skull, no further.","Press straight up."],d:4,no:["Don’t force the range if the shoulders feel tight.","Don’t push the head forward."]},
+  {n:"Bradford Press",m:["Front Delts","Side Delts","Triceps"],e:"free",h:[3,"Never locking out keeps the delts under tension; use light loads."],x:"Pressing the bar from the front of the head to behind it and back, without locking out.",c:["Press just high enough to clear the head.","Alternate front and back each rep.","Keep it light and smooth."],d:4},
+  {n:"Cuban Press",m:["Rear Delts","Side Delts"],e:"free",h:[2,"A shoulder-health drill for the rotator cuff; light weights only."],x:"An upright row, then rotating the forearms up, then a press, in one movement.",c:["Upright row until the elbows are at shoulder height.","Rotate the forearms up to vertical.","Press overhead, then reverse each step."],d:3},
+  // back
+  {n:"Single-Arm Cable Row",m:["Upper Back","Lats","Biceps"],e:"cable",h:[4,"One side at a time with a long reach forward: full stretch and even sides."],x:"A cable row with one handle, letting the shoulder reach forward for a longer stretch.",c:["Let the shoulder reach forward at the start.","Pull the elbow back past your torso.","Keep the torso still."],d:2},
+  {n:"Underhand Lat Pulldown",m:["Lats","Biceps"],e:"cable",h:[4,"Palms facing you brings in more biceps, and many feel the lats work harder."],x:"A lat pulldown with the palms facing you.",c:["Palms toward you, shoulder-width.","Pull the bar to your upper chest.","Let the arms straighten fully at the top."],d:2},
+  {n:"Kneeling High Cable Row",m:["Upper Back","Lats","Rear Delts"],e:"cable",h:[3.5,"Rows down and back from an arms-up stretch: upper back and lats."],x:"Kneeling at a high pulley and rowing the handles down and back toward the chest.",c:["Kneel facing a high pulley, arms reaching up.","Drive the elbows down and back.","Let the shoulder blades spread at the top."],d:2},
+  {n:"Negative Pull-Up",m:["Lats","Biceps"],e:"body",v:"Park",h:[3.5,"Slow lowering builds the strength for full pull-ups, and the lowering itself is a strong stimulus."],x:"Step or jump to the top of a pull-up, then lower yourself as slowly as you can.",c:["Start with your chin over the bar.","Take 3–5 seconds to lower.","Step back up; don't pull."],d:2},
+  {n:"Yates Row",m:["Upper Back","Lats","Biceps"],e:"free",h:[4,"A more upright, underhand barbell row: heavy, with more lats and biceps."],x:"A barbell row with an underhand grip and the torso about 30° forward, pulled to the belly.",c:["Underhand grip, torso about 30° forward.","Pull the bar to your belly button.","Lower to straight arms."],d:3},
+  {n:"Kroc Row",m:["Upper Back","Lats","Biceps","Forearms"],e:"free",h:[4,"Heavy, high-rep one-arm rows: big back and grip work."],x:"A heavy one-arm dumbbell row for high reps, with a braced stance and a little controlled momentum.",c:["Brace one hand on a rack or bench.","Row the dumbbell to your hip.","A little body movement is fine; never jerk it."],d:3},
+  {n:"Helms Row",m:["Upper Back","Rear Delts","Biceps"],e:"free",h:[4,"Chest-supported rowing without a full bench setup; the lower back stays out of it."],x:"Standing behind an incline bench with your chest on its top edge, rowing two dumbbells.",c:["Chest on the top of an incline bench, feet behind.","Row both dumbbells to the lower ribs.","Keep your chest on the pad."],d:2},
+  {n:"Renegade Row",m:["Upper Back","Core","Lats"],e:"free",h:[2.5,"Rowing from a plank: more anti-rotation core work than back growth."],x:"A dumbbell row from a push-up position, alternating sides.",c:["Feet wide for balance.","Row one dumbbell without twisting the hips.","Set it down softly and switch."],d:3},
+  {n:"Scapular Pull-Up",m:["Lats","Upper Back"],e:"body",bw:0.3,h:[2,"Shoulder-blade control from a hang; a warm-up and pull-up progression, not a size move."],x:"From a dead hang, pulling the shoulders down without bending the arms: the first part of a pull-up.",c:["Hang with straight arms.","Pull your shoulders down, away from your ears.","Pause, then relax back into the hang."],d:1},
+  {n:"Muscle-Up",m:["Lats","Chest","Triceps"],e:"body",v:"Park",h:[3.5,"A skill move, pull and dip in one; train it for strength and control."],x:"A pull-up that carries on over the bar into a dip.",c:["Pull hard, high to the lower chest.","Lean forward and roll the wrists over the bar.","Press out of the dip to lockout."],d:5,no:["Don’t kip wildly before you have strict pull-ups and dips.","Don’t drop from the top — lower under control."]},
+  {n:"Rope Climb",m:["Lats","Biceps","Forearms"],e:"body",v:"Gym",bw:1,h:[3,"Big pulling and grip work; log each climb as a rep."],x:"Climbing a rope with the arms, using the legs at first.",c:["Lock the rope between your feet to start.","Pull with the arms, then reach high again.","Climb down hand over hand; don't slide."],d:4},
+  {n:"Kelso Shrug",m:["Upper Back"],e:"free",h:[3,"Squeezing the shoulder blades together works the mid-traps; light on stretch."],x:"A shrug lying chest-down on an incline bench, pulling the shoulder blades together rather than up.",c:["Chest on an incline bench, arms hanging.","Squeeze the shoulder blades together.","Keep the arms straight."],d:1},
+  // legs
+  {n:"Bodyweight Squat",m:["Quads","Glutes"],e:"body",bw:0.6,h:[2.5,"The base squat pattern. Light, so use it to learn or as a high-rep finisher."],x:"The plain squat with no weight: the movement every loaded squat builds on.",c:["Feet shoulder-width, toes turned slightly out.","Sit down between your heels, chest up.","Stand all the way up."],d:1},
+  {n:"Forward Lunge",m:["Quads","Glutes"],e:"free",v:"Home",h:[3.5,"Stepping forward adds a braking load on the knee; switch to reverse lunges if knees complain."],x:"Stepping forward into a lunge and pushing back to standing, with or without dumbbells.",c:["Big step forward; both knees to about 90°.","Front knee over the middle of the foot.","Push off the front foot back to standing."],d:3},
+  {n:"Lateral Lunge",m:["Adductors","Quads","Glutes"],e:"free",v:"Home",h:[3.5,"Stretches the inner thigh under load, in a side-to-side direction most training skips."],x:"A lunge out to the side, for inner thighs, quads and glutes.",c:["Step wide to one side and sit back into that hip.","Trailing leg straight, both feet flat.","Push back to the middle."],d:2},
+  {n:"Curtsy Lunge",m:["Glutes","Glute Med","Quads"],e:"free",v:"Home",h:[3,"Stepping behind and across shifts work to the outer glutes."],x:"A reverse lunge stepping behind and across the other leg, like a curtsy.",c:["Step one leg back and across behind you.","Keep the hips facing forward.","Drive through the front heel to stand."],d:2},
+  {n:"Zercher Squat",m:["Quads","Glutes","Upper Back"],e:"free",h:[4,"The bar in the elbows keeps you upright and deep: heavy on quads and core."],x:"A squat holding the barbell in the crooks of the elbows.",c:["Bar in the crooks of the elbows, hands together.","Sit straight down, chest up.","Wrap the bar in a pad if the arms complain."],d:4},
+  {n:"Heel-Elevated Squat",m:["Quads","Glutes"],e:"free",h:[4,"Raised heels let the knees travel further forward: a deep, quad-heavy squat."],x:"A squat with the heels on a wedge or plates (also called a cyclist squat).",c:["Heels on a slant board or plates, feet close.","Stay upright; knees forward over the toes.","Go as deep as you can control."],d:2},
+  {n:"Landmine Squat",m:["Quads","Glutes"],e:"free",h:[3.5,"An easy-to-learn front-loaded squat; the load caps at what you can hold at the chest."],x:"A squat holding the end of a landmine barbell at the chest.",c:["Hold the bar end at your chest with both hands.","Lean slightly into the bar and sit down.","Drive up through the whole foot."],d:2},
+  {n:"Single-Leg Leg Press",m:["Quads","Glutes"],e:"machine",h:[4,"One leg at a time on the press: deep, stable, and it evens out the sides."],x:"The leg press with one leg, so the stronger side can't carry the set.",c:["Foot in the middle of the platform.","Lower until the knee nears your chest, hips down.","Press without slamming the knee straight."],d:1},
+  {n:"Single-Leg Leg Extension",m:["Quads"],e:"machine",h:[3.5,"Each quad on its own; spend time in the bottom of the range."],x:"The leg extension one leg at a time, to even out a side-to-side difference.",c:["Pad just above the ankle.","Straighten fully and squeeze.","Lower slowly into a deep bend."],d:1},
+  {n:"Reverse Nordic",m:["Quads"],e:"body",v:"Home",bw:0.5,h:[3.5,"Loads the quads at long length with only bodyweight."],x:"Kneeling and leaning back in a straight line from knees to head.",c:["Kneel tall with the hips locked straight.","Lean back slowly as far as you can control.","Squeeze the quads to come back up."],d:3},
+  {n:"Kickstand RDL",m:["Hamstrings","Glutes"],e:"free",h:[4,"Most of the load on one leg with two-footed balance: an easy way into single-leg hinging."],x:"A Romanian deadlift with the back foot on its toes as a kickstand.",c:["Back foot on its toes, half a step behind.","Hinge at the hips, weight on the front heel.","Stand by driving the front hip forward."],d:3},
+  {n:"Slider Leg Curl",m:["Hamstrings","Glutes"],e:"body",v:"Home",bw:0.4,h:[3.5,"Hamstring curls at home on sliders or a towel; move to one leg to progress."],x:"Lying on your back with heels on sliders or a towel, bridging up and pulling the heels in.",c:["Bridge the hips up first.","Pull the heels toward you, hips high.","Slide back out slowly."],d:2},
+  {n:"Deficit Deadlift",m:["Hamstrings","Glutes","Lower Back"],e:"free",h:[3.5,"Standing on a plate lengthens the pull: strength off the floor more than size."],x:"A deadlift standing on a low platform, so the bar starts lower.",c:["Stand on a 2–5 cm plate or platform.","Same setup as the deadlift, hips a little lower.","Push the floor away, bar close."],d:5,no:["Don’t round the back to reach the lower start.","Don’t use a deficit you can't set up well in."]},
+  {n:"Seated Dumbbell Calf Raise",m:["Calves"],e:"free",h:[3.5,"Bent-knee calf work for the soleus when there's no seated calf machine."],x:"Sitting with dumbbells on your knees and raising the heels, for the soleus, the lower calf muscle.",c:["Balls of the feet on a plate or step.","Dumbbells resting on the knees.","Full stretch at the bottom, pause at the top."],d:1},
+  // glutes and hips
+  {n:"Monster Walk",m:["Glute Med"],e:"cable",h:[2.5,"Band walking for the side glutes: activation work."],x:"Walking forward and back in a half squat with a band around the legs.",c:["Band above the knees or around the ankles.","Half squat, feet wide.","Step diagonally, keeping the band tight."],d:1},
+  {n:"Donkey Kick",m:["Glutes"],e:"body",v:"Home",bw:0.12,h:[2.5,"Bodyweight glute kickback; add an ankle weight or a band to progress."],x:"On hands and knees, kicking one bent leg up toward the ceiling.",c:["Knee bent at 90°, back flat.","Drive the heel up toward the ceiling.","Don't arch the lower back."],d:1},
+  {n:"Fire Hydrant",m:["Glute Med","Glutes"],e:"body",v:"Home",h:[2,"Side-glute activation on all fours; light, best as a warm-up."],x:"On hands and knees, lifting one bent leg out to the side.",c:["Hands under shoulders, knees under hips.","Lift the knee out to the side, still bent.","Keep the hips level."],d:1},
+  {n:"Side-Lying Hip Adduction",m:["Adductors"],e:"body",v:"Home",bw:0.12,h:[2.5,"Inner-thigh work with no equipment; light, so add an ankle weight to progress."],x:"Lying on your side and lifting the bottom leg.",c:["Top leg bent, foot planted in front.","Lift the straight bottom leg.","Lower slowly."],d:1},
+  // core
+  {n:"Crunch",m:["Core"],e:"body",h:[3,"The basic ab curl. Hold a plate, or move to cable crunches, to keep progressing."],x:"Curling the shoulders off the floor toward the hips: the simplest direct ab exercise.",c:["Knees bent, lower back on the floor.","Curl the ribs toward the hips.","Lower with control; don't pull on your neck."],d:1},
+  {n:"Sit-Up",m:["Core"],e:"body",h:[3,"Full trunk flexion through a long range; anchor the feet or hold a plate."],x:"Sitting all the way up from lying down: abs and hip flexors through a long range.",c:["Feet anchored or knees bent.","Curl up one vertebra at a time.","Lower slowly back down."],d:1},
+  {n:"Oblique Crunch",m:["Core"],e:"body",h:[2.5,"A side-bending crunch for the obliques; light, so use it as a finisher."],x:"A crunch with the knees dropped to one side, bringing in the obliques.",c:["Knees dropped to one side.","Curl the ribs toward the top hip.","Slow on the way down."],d:1},
+  {n:"Heel Touches",m:["Core"],e:"body",bw:0.18,h:[2,"Side-to-side oblique endurance work, not a size driver."],x:"Lying with knees bent and shoulders lifted, reaching side to side to tap each heel.",c:["Shoulders off the floor the whole set.","Reach to one heel, then the other.","Keep the lower back down."],d:1},
+  {n:"Stability Ball Crunch",m:["Core"],e:"body",h:[3.5,"The ball lets the abs start from a stretch, for more range than a floor crunch."],x:"A crunch lying back over an exercise ball.",c:["Ball under your lower back, feet wide.","Let your upper back drape over the ball.","Crunch up to the ribs; don't sit all the way up."],d:1},
+  {n:"Jackknife Sit-Up",m:["Core"],e:"body",h:[3,"Arms and legs meet in the middle: hard work along the whole length of the abs."],x:"Lying flat and raising straight arms and straight legs to meet over the hips.",c:["Start long: arms overhead, legs straight.","Lift both to meet above the hips.","Lower slowly without touching down."],d:2},
+  {n:"Cable Side Bend",m:["Core"],e:"cable",h:[2.5,"Loaded side bending for the obliques with steady tension; keep it moderate."],x:"Standing side-on to a low pulley and bending away from it.",c:["Handle in the hand nearest the low pulley.","Bend away from the stack, then let it draw you back.","Keep the hips still."],d:1},
+  {n:"Hanging Oblique Knee Raise",m:["Core"],e:"body",h:[3,"Hanging knee raises to the side: obliques and lower abs together."],x:"From a hang, raising the knees up and toward one side, alternating.",c:["Hang still, no swing.","Bring both knees up toward one shoulder.","Lower under control, then switch sides."],d:3},
+  {n:"Hanging Windshield Wipers",m:["Core"],e:"body",bw:0.18,h:[3,"Advanced rotation from a hang; get strict toes-to-bar first."],x:"Hanging with the legs raised to the bar and sweeping them from side to side.",c:["Legs up at the bar, straight or bent.","Rotate them to one side, then the other.","Move slowly; don't swing."],d:5},
+  {n:"Dragon Flag",m:["Core"],e:"body",v:"Park",bw:0.3,h:[3.5,"An advanced full-body lever: very hard anti-extension work for the abs."],x:"Lying on a bench holding on behind your head, lifting the body straight up and lowering it as one rigid piece.",c:["Grip the bench behind your head.","Body rigid from shoulders to toes.","Lower slowly; bend the knees to make it easier."],d:5,no:["Don’t let the hips sag out of line.","Don’t rest on your neck — the weight sits on the upper back."]},
+  {n:"Plank Shoulder Taps",m:["Core"],e:"body",t:false,bw:0.3,h:[2.5,"Anti-rotation from a plank; add reps while the hips stay still."],x:"Tapping each shoulder from a high plank without letting the hips rock.",c:["High plank, feet wider than the hips.","Tap the opposite shoulder, one hand at a time.","Keep the hips level."],d:1},
+  {n:"Bear Crawl",m:["Core","Front Delts","Quads"],e:"body",t:true,h:[2,"Conditioning and shoulder stability more than size; log it in seconds."],x:"Crawling on hands and feet with the knees just off the floor.",c:["Knees a few centimetres off the floor, back flat.","Move the opposite hand and foot together.","Small steps, hips low."],d:2},
+  {n:"Body Saw",m:["Core"],e:"body",v:"Home",bw:0.3,h:[3.5,"Rocking back from a forearm plank loads the abs like an ab wheel."],x:"In a forearm plank with the feet on sliders, rocking the body forward and back from the shoulders.",c:["Forearm plank, feet on sliders or a towel.","Push back from the elbows, then pull forward.","Keep the hips in line."],d:3},
+  // grip
+  {n:"Wrist Roller",m:["Forearms"],e:"free",h:[3,"Works both sides of the forearm through a long range; count each full roll up and down as a rep."],x:"Rolling a weight up on a cord by twisting a bar in your hands.",c:["Arms straight out in front.","Roll the weight all the way up, one hand at a time.","Lower it by reversing slowly."],d:1},
+  {n:"Plate Pinch",m:["Forearms"],e:"free",t:true,hf:0,h:[2,"Pinch-grip holds for the thumb and fingers: grip work, not size. Log it in seconds."],x:"Holding two plates together, smooth sides out, pinched between fingers and thumb.",c:["Two plates, smooth sides out.","Pinch with the whole thumb and fingers.","Hold for time, then build the weight."],d:1},
+  {n:"Hand Gripper",m:["Forearms"],e:"free",h:[2,"Crushing grip strength for the fingers; small for size."],x:"Squeezing a spring hand gripper shut.",c:["Set the gripper deep in the hand.","Squeeze until the handles touch.","Open slowly."],d:1},
+  // conditioning
+  {n:"Thruster",m:["Quads","Front Delts","Glutes"],e:"free",h:[3,"A front squat straight into a press: conditioning-heavy, with legs and shoulders sharing the work."],x:"A front squat that drives straight into an overhead press.",c:["Bar or dumbbells racked at the shoulders.","Squat, then drive up and press in one motion.","Bring the weight back to the shoulders as you descend."],d:4},
+  {n:"Medicine Ball Slam",m:["Core","Lats"],e:"free",h:[2,"Explosive slams for power and conditioning, not size."],x:"Lifting a slam ball overhead and throwing it hard into the floor.",c:["Use a dead (non-bouncing) slam ball.","Reach tall, then slam with the whole body.","Squat to pick it up; don't round your back."],d:2},
+  {n:"Battle Ropes",m:["Front Delts","Core"],e:"free",t:true,hf:0,h:[2,"Conditioning: great for heart rate, not a muscle builder. Log it in seconds."],x:"Whipping heavy ropes in waves or slams for time.",c:["Half squat, core braced.","Drive the waves from the shoulders.","Work in intervals: 20–30 seconds on, then rest."],d:1},
+  {n:"Burpee",m:["Quads","Chest","Core"],e:"body",v:"Home",bw:0.4,h:[2,"Conditioning: great for work capacity, little for muscle size."],x:"Squat, jump back to a plank, jump in and leap up: full-body conditioning.",c:["Hands down, jump the feet back to a plank.","Chest to the floor, or skip the push-up.","Jump the feet in and leap up, arms overhead."],d:2},
+  {n:"Sled Push",m:["Quads","Glutes","Calves"],e:"machine",v:"Gym",h:[3,"Heavy leg work with no lowering phase: little soreness, good conditioning. Log lengths as reps."],x:"Driving a loaded sled across the floor.",c:["Hands on the poles, body leaning at about 45°.","Drive with short, powerful steps.","Count lengths; add plates to progress."],d:1},
+  {n:"Overhead Carry",m:["Front Delts","Core","Upper Back"],e:"free",h:[2.5,"Walking with a weight locked out overhead: shoulder stability and core, modest for size."],x:"Walking while holding a dumbbell or kettlebell locked out overhead.",c:["Arm locked straight, biceps by the ear.","Ribs down; walk tall and slow.","Switch arms each length."],d:2},
+];
+ADDED_EX.forEach(x=>{
+  LIBRARY.push(x.n); MUSCLES[x.n]=x.m; HSCORE[x.n]=x.h; EXPLAIN[x.n]={why:x.x, cues:x.c}; DIFF[x.n]=x.d;
+  EX_EQUIP[x.n]={key:x.e, label:EQ_LABEL[x.e]};
+  if(x.v) EX_VENUE[x.n]=x.v;
+  if(x.t!=null) EX_TIMED.set(x.n, x.t);
+  if(x.bw!=null) EX_BWF.set(x.n, x.bw);
+  if(x.hf!=null) EX_HOLDF.set(x.n, x.hf);
+  if(x.no) DONTS[x.n]=x.no;
+});
+// two existing labels the keyword rules got wrong: "kickback" read as a cable move and "abduction" as a band move, so
+// the dumbbell kickback and the seated hip abduction machine showed as "Cable / band"
+EX_EQUIP["Triceps Kickback"]={key:"free", label:EQ_LABEL.free};
+EX_EQUIP["Hip Abduction"]={key:"machine", label:EQ_LABEL.machine};
+HSCORE["Triceps Kickback"]=[3,"Squeezes the triceps fully shortened, but a dumbbell gives almost no tension at the bent-arm start."];
 function venueFor(name){
+  if(EX_VENUE[name]) return EX_VENUE[name];
   if(VENUE_GYM.indexOf(name)>=0) return "Gym";
   if(VENUE_HOME.indexOf(name)>=0) return "Home";
   const n=String(name).toLowerCase();
@@ -936,9 +1056,10 @@ function isBW(name){ return equipFor(name).key==="body"; }
 // ---- isometric / timed holds: logged by SECONDS, not reps (plank, hollow, wall sit, dead hang, L-sit…) ----
 // \bhang\b matches "dead hang" but not "hanging" (that's a rep move); \bhold\b covers any "… Hold".
 const TIMED_RE=/plank|hollow|\(sec\)|\bhold\b|wall sit|\bl-?sit\b|dead hang|\bhang\b|isometric/i;
-function isTimed(name){ return TIMED_RE.test(String(name)); }
+function isTimed(name){ return EX_TIMED.has(name) ? EX_TIMED.get(name) : TIMED_RE.test(String(name)); }
 // fraction of bodyweight a hold supports — used for the time-based volume proxy
-function holdFrac(name){ const n=String(name).toLowerCase();
+function holdFrac(name){ if(EX_HOLDF.has(name)) return EX_HOLDF.get(name);
+  const n=String(name).toLowerCase();
   if(/dead hang|\bhang\b/.test(n)) return 1;       // whole bodyweight on the grip/lats
   if(/handstand/.test(n)) return 0.9;              // matches BWLOAD's rep-load for the same movement
   if(/\bl-?sit\b/.test(n)) return 0.9;
@@ -954,6 +1075,7 @@ const HOLD_SEC_PER_REP=3;                          // ~3s of time-under-tension 
 function bwLoadFrac(name){
   const n=String(name).toLowerCase();
   if(isTimed(name)) return 0;   // holds use the time-based proxy (see setVol/effVolume), not rep-volume
+  if(EX_BWF.has(name)) return EX_BWF.get(name);
   // Postural / neck / scapular activation moves barely move bodyweight — counting them at the 0.65
   // default made e.g. Chin Tucks tally as much tonnage as a push-up. Treat them as a light fraction.
   if(/chin.?tuck|\bneck\b|wall slide|wall angel|scap(ula|ular)|snow.?angel|cat.?cow|bird.?dog|prone (y|t|w|i)\b|y-?raise|t-?raise|w-?raise/.test(n)) return 0.08;
@@ -6905,7 +7027,7 @@ function buildExRow(name, opts){
 // lifts stretches the session to that moment. On Finish each one is saved as its own cardio entry (src:"session"),
 // so it counts toward the weekly cardio goal and the stars like any other cardio, and the share image and the feed
 // post name it. The typed values ride in the draft (draft[sig].cd, in list order).
-const CD_COL="#9775fa", CD_GYM=["Cycling","Running","Rowing","Elliptical","Stair Climber","Walking","Jump Rope"];
+const CD_COL="#9775fa", CD_GYM=["Cycling","Running","Rowing","Ski Erg","Air Bike","Elliptical","Stair Climber","Walking","Jump Rope"];
 // a pulse line, not a heart: in the Add list a heart is the favourite button
 const CD_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 5 12 2.5-6h4"/></svg>';
 const CD_ZONES=()=>CZONES.map(z=>({ lbl:z.lbl, tip:z.sub.charAt(0).toUpperCase()+z.sub.slice(1) }));
@@ -7861,6 +7983,10 @@ const ACTIVITIES=[
   {n:"Jump Rope",   cat:"cardio",   cf:0.9,  muscles:["Calves","Quads"], rate:0.95, met:11.8, src:{met:"compendium24", emg:"jumpropeEMG"}},
   {n:"Skating",     cat:"cardio",   cf:1,    muscles:["Glutes","Quads"], rate:0.6, met:7.3, src:{met:"compendium24", emg:"skatingEMG"}},
   {n:"XC Skiing",   cat:"cardio",   cf:1,    muscles:["Back","Triceps","Core","Chest"], rate:0.7, met:8.5, src:{met:"compendium24", emg:"xcSkiEMG"}},
+  // Ski Erg: Compendium 02082, ski ergometer double poling at slow to moderate speed. Air Bike: the Compendium has no
+  // arms-and-legs fan-bike code, so 01200, stationary bicycling general; its EMG source is a linked arm-and-leg machine.
+  {n:"Ski Erg",     cat:"cardio",   cf:1,    muscles:["Back","Triceps","Chest","Core"], rate:0.85, met:10.5, src:{met:"compendium24", emg:"skiErgEMG"}},
+  {n:"Air Bike",    cat:"cardio",   cf:1,    muscles:["Quads","Hamstrings","Calves","Shoulders","Biceps","Triceps"], rate:0.55, met:6.8, src:{met:"compendium24", emg:"airBikeEMG"}},
   // — Activity (mixed sport): partial cardio credit by how aerobic it is; strength-y ones (mf) add a little to the radar —
   {n:"Boxing",      cat:"activity", cf:0.8,  mf:0.15, muscles:["Shoulders","Core","Back"], rate:0.9, met:9.0, src:{met:"compendium24", emg:"boxEMG"}},
   {n:"MMA",         cat:"activity", cf:0.8,  mf:0.2,  muscles:["Shoulders","Core","Back","Quads"], rate:1.0, met:10.3, src:{met:"compendium24", emg:"mmaEMG"}},
@@ -8157,7 +8283,7 @@ if($("cdGpx")) $("cdGpx").onchange=ev=>{ const file=ev.target.files&&ev.target.f
 // logged until Log cardio is tapped; the entry keeps the workout's own start time, and a workout whose start
 // minute is already in the log is skipped. Strength workouts are left out: yalla logs lifting itself.
 let cdWatch=null;   // the pending import: {start: ms or 0, key: start minute or 0, km}
-const WATCH_TYPES=[[/table\s*tennis|ping\s*pong|tennis\s*de\s*table|tischtennis/,"Table Tennis"],[/cross\s*country|nordic\s*ski|\bxc\b|ski\s*de\s*fond|langlauf/,"XC Skiing"],
+const WATCH_TYPES=[[/ski\s*-?erg/,"Ski Erg"],[/air\s*bike|assault\s*bike|echo\s*bike|fan\s*bike/,"Air Bike"],[/table\s*tennis|ping\s*pong|tennis\s*de\s*table|tischtennis/,"Table Tennis"],[/cross\s*country|nordic\s*ski|\bxc\b|ski\s*de\s*fond|langlauf/,"XC Skiing"],
   [/strength|weight|core\s*training|core-training|renforcement|musculation|kraft/,null],[/stair|escalier|treppe/,"Stair Climber"],
   [/run|jog|course|laufen|\blauf/,"Running"],[/cycl|bike|biking|spin|v[ée]lo|radfahr/,"Cycling"],[/swim|natation|schwimm/,"Swimming"],
   [/rowing|\brow\b|aviron|ruder/,"Rowing"],[/hik|randonn|wander/,"Hiking"],[/walk|marche|\bgeh/,"Walking"],[/ellipt|crosstrainer/,"Elliptical"],
