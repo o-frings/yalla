@@ -1350,6 +1350,15 @@
   .bodymap .bm{ height:200px; width:auto; overflow:visible; }
   .bodymap .bm-b{ fill:var(--fill); }
   .bodymap .bm-o{ fill:none; stroke:var(--l3); stroke-width:2; opacity:.5; vector-effect:non-scaling-stroke; }
+  /* the avatar card at the top of Me */
+  .panel.bodyav{ display:flex; flex-direction:row; align-items:center; gap:var(--s4); cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  .avfig{ flex:0 0 auto; width:110px; display:flex; justify-content:center; }
+  .avfig svg{ display:block; height:220px; width:auto; overflow:visible; }
+  .avtxt{ flex:1; min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:6px; }
+  .avh{ font-size:var(--t-lg); font-weight:var(--w-semi); letter-spacing:-.3px; }
+  .avl{ font-size:var(--t-md); color:var(--ink); line-height:1.35; }
+  .avn{ font-size:var(--t-sm); color:var(--l2); line-height:1.35; }
+  .avtxt .btn{ margin-top:4px; }
   /* the balance sheet's body map: tappable muscles, one picked at a time */
   .mmap{ padding-bottom:var(--s2); }
   .mmap .bm{ height:210px; }
