@@ -1350,6 +1350,20 @@
   .bodymap .bm{ height:200px; width:auto; overflow:visible; }
   .bodymap .bm-b{ fill:var(--fill); }
   .bodymap .bm-o{ fill:none; stroke:var(--l3); stroke-width:2; opacity:.5; vector-effect:non-scaling-stroke; }
+  /* the balance sheet's body map: tappable muscles, one picked at a time */
+  .mmap{ padding-bottom:var(--s2); }
+  .mmap .bm{ height:210px; }
+  .mmap .mm{ cursor:pointer; transition:opacity .2s; -webkit-tap-highlight-color:transparent; }
+  .mmap.picking .mm:not(.sel){ opacity:.3; }   /* the picked muscle stays bright, the rest step back */
+  .mmcap{ text-align:center; font-size:var(--t-xs); color:var(--l2); margin:0 0 var(--s3); }
+  .mmpick{ background:var(--surface,var(--row)); border-radius:var(--r-md); padding:var(--s3) var(--s4); margin:0 0 var(--s4); }
+  .mmh{ display:flex; align-items:center; gap:var(--s2); }
+  .mmh i{ width:10px; height:10px; border-radius:50%; flex:none; }
+  .mmh b{ font-size:var(--t-md); font-weight:var(--w-semi); }
+  .mmh span{ margin-left:auto; font-size:var(--t-sm); color:var(--l2); }
+  .mmline{ font-size:var(--t-sm); color:var(--l2); margin-top:6px; }
+  .mmline small{ color:var(--l2); }
+  .mmbtns{ display:flex; flex-wrap:wrap; gap:var(--s2); margin-top:var(--s3); }
   .infodiff{ display:flex; align-items:center; gap:8px; padding:0 0 12px; font-size:var(--t-sm); }
   .infodiff .dlabel{ color:var(--l2); font-weight:var(--w-semi); }
   .infodiff .ddots{ display:inline-flex; gap:3px; }

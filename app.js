@@ -4160,7 +4160,8 @@ async function saveMeasure(site, val){ const s=mSite(site); if(!s) return;
   measures.push({d:Date.now(), site, v}); await sset("measures",measures); renderMeasure(); renderMeasureRow(); haptic&&haptic(8); return true;
 }
 async function deleteMeasure(d){ const i=measures.findIndex(m=>m.d===d); if(i<0) return; measures.splice(i,1); await sset("measures",measures); renderMeasure(); renderMeasureRow(); }
-function openMeasure(){ renderMeasure(); openSheet("Measure"); }
+function openMeasure(site){ renderMeasure(); openSheet("Measure");
+  if(site){ const d=$("measureBody").querySelector('details.msite[data-site="'+site+'"]'); if(d){ d.open=true; setTimeout(()=>d.scrollIntoView({block:"center",behavior:"smooth"}),360); } } }
 // the exercise figure's body: height and sex from the profile, lengths and girths from the latest tape measurements
 function personalBody(){ const g=id=>{ const m=mLatest(id); return m?m.v:null; };
   return {H:settings.heightCm||null, sex:settings.sex==="female"?"f":"m", sit:g("sit"), knee:g("knee"), span:g("span"),
@@ -4170,7 +4171,7 @@ function personalBody(){ const g=id=>{ const m=mLatest(id); return m?m.v:null; }
     if(sv){ const det=sv.closest("details.msite"), inp=det.querySelector(".min"); saveMeasure(det.dataset.site, inp.value); }
     if(dl){ const d=+dl.dataset.d; confirmAsk("Delete this measurement?","Delete",()=>deleteMeasure(d)); } });
   box.addEventListener("keydown", e=>{ if(e.key==="Enter" && e.target.classList.contains("min")){ e.preventDefault(); const det=e.target.closest("details.msite"); saveMeasure(det.dataset.site, e.target.value); } });
-  if($("measureRow")) $("measureRow").onclick=openMeasure;
+  if($("measureRow")) $("measureRow").onclick=()=>openMeasure();
   if($("measureClose")) $("measureClose").onclick=()=>closeSheet("Measure");
   if($("scrimMeasure")) $("scrimMeasure").onclick=()=>closeSheet("Measure");
 })();
@@ -6167,7 +6168,42 @@ document.querySelectorAll("#musMetric .utab").forEach(s=> s.onclick=()=>{ musMet
 document.querySelectorAll("#musVolMode .utab").forEach(s=> s.onclick=()=>{ musVolMode=s.dataset.vm; renderMuscles(); });
 document.querySelectorAll("#musScale .utab").forEach(s=> s.onclick=()=>{ musScale=s.dataset.sc; renderMuscles(); });
 const MUS_TIP="This radar shows your logged weekly sets per muscle against the ~10-set growth target — a dent means that muscle is under-dosed. Each plan's own balance lives with the plan.";
-function openMuscles(){ if(!plans.some(p=>p.id===musSrc)) musSrc="log"; renderMuscles(); openSheet("Mus"); coach("muscles",MUS_TIP); }
+function openMuscles(){ musPick=null; if(!plans.some(p=>p.id===musSrc)) musSrc="log"; renderMuscles(); openSheet("Mus"); coach("muscles",MUS_TIP); }
+// ---- the body map on the balance sheet: each muscle tinted by this week's hard sets against the weekly target; tap one to
+// see its sets and the tape trend for that area, then grow it in the plan builder, protect it, or measure it ----
+const MAP_GROUP={ "front|chest":"Chest","front|deltoids":"Shoulders","back|deltoids":"Shoulders","front|biceps":"Biceps","front|triceps":"Triceps","back|triceps":"Triceps",
+  "front|abs":"Core","front|obliques":"Core","front|quadriceps":"Quads","back|hamstring":"Hamstrings","back|gluteal":"Glutes","front|calves":"Calves","back|calves":"Calves",
+  "back|upper-back":"Back","front|trapezius":"Back","back|trapezius":"Back" };
+const MAP_SITE={Chest:"chest",Back:"chest",Biceps:"arm",Triceps:"arm",Quads:"thigh",Hamstrings:"thigh",Glutes:"hips",Calves:"calf",Core:"waist"};   // where the tape shows that muscle
+const MAP_INJ={Shoulders:"shoulders",Chest:"shoulders",Back:"lowback",Biceps:"elbows",Triceps:"elbows",Quads:"knees",Hamstrings:"lowback",Glutes:"lowback",Calves:"ankle",Core:"lowback"};
+let musPick=null;
+function renderMusMap(){ const box=$("musMap"); if(!box) return;
+  const det=expandLegacyMtot(weeklyEquiv(muscleVolume(7,"sets","total").totals,7)||{}), val=g=>gaugeVal(det,g);
+  const view=v=>{ let h='<svg class="bm" viewBox="'+BODY_VB[v]+'" role="group" aria-label="'+(v==="front"?"Front":"Back")+' of the body"><path class="bm-o" d="'+BODY[v].o+'"/>';
+    Object.keys(BODY[v].r).forEach(r=>{ const g=MAP_GROUP[v+"|"+r]; BODY[v].r[r].forEach(d=>{
+      if(!g){ h+='<path class="bm-b" d="'+d+'"/>'; return; }
+      const x=val(g), op=.22+.78*Math.min(1,x/WEEKLY_SET_TARGET);
+      h+='<path class="mm'+(musPick===g?' sel':'')+'" data-g="'+g+'" d="'+d+'" fill="'+(x>0?(MCOLOR[g]||"#888"):'var(--fill)')+'"'+(x>0?' fill-opacity="'+op.toFixed(2)+'"':'')+'><title>'+esc(g)+'</title></path>'; }); });
+    return h+'</svg>'; };
+  let html='<div class="bodymap mmap'+(musPick?' picking':'')+'">'+view("front")+view("back")+'</div><div class="mmcap">Colour fills as a muscle nears '+WEEKLY_SET_TARGET+' hard sets this week. Tap a muscle.</div>';
+  if(musPick){ const g=musPick, x=Math.round(val(g)*10)/10, site=MAP_SITE[g], ser=site?mSeries(site):[];
+    html+='<div class="mmpick"><div class="mmh"><i style="background:'+(MCOLOR[g]||"#888")+'"></i><b>'+esc(g)+'</b><span>'+x+' of '+WEEKLY_SET_TARGET+' sets this week</span></div>';
+    if(site){ const st=mSite(site);
+      if(ser.length){ const l=ser[ser.length-1],f=ser[0],ch=l.v-f.v; html+='<div class="mmline">'+st.label+' '+mFmt(l,st)+(ser.length>1?' · '+(Math.abs(ch)<.3?'steady':(ch>0?'up ':'down ')+Math.abs(Math.round(ch*10)/10)+' cm')+' since '+mDate(f.d):'')+'</div>'; }
+      else html+='<div class="mmline">'+st.label+': not measured yet.</div>'; }
+    html+='<div class="mmbtns"><button class="btn tinted sm" type="button" data-act="grow">Grow this</button><button class="btn tinted sm" type="button" data-act="protect">Protect</button>'+(site?'<button class="btn tinted sm" type="button" data-act="measure">Measure</button>':'')+'</div></div>'; }
+  box.innerHTML=html; }
+function musMapAct(act,g){
+  if(act==="grow"){ const subs=SUBGROUPS[g]?emphMainSubs(g):[g];
+    subs.forEach(m=>{ const cur=build.emphasis[m]!=null?build.emphasis[m]:.5; build.emphasis[m]=Math.max(cur,.9); }); build.focus=[];
+    closeSheet("Mus"); showTab("workout"); openSheet("Build"); if(typeof syncEmphasisChips==="function") syncEmphasisChips(); updateBuildPreview();
+    toast(g+" raised in the plan builder. Build the plan to apply it."); return; }
+  if(act==="protect"){ closeSheet("Mus"); openInjurySheet(); const k=MAP_INJ[g]; if(k && !_pend[k]){ _pend[k]=2; renderInjurySheet(); } return; }
+  if(act==="measure"){ closeSheet("Mus"); openMeasure(MAP_SITE[g]); }
+}
+(function(){ const box=$("musMap"); if(!box) return;
+  box.addEventListener("click", e=>{ const b=e.target.closest("[data-act]"); if(b&&musPick){ musMapAct(b.dataset.act, musPick); return; }
+    const p=e.target.closest(".mm"); if(p){ musPick = musPick===p.dataset.g ? null : p.dataset.g; renderMusMap(); haptic&&haptic(6); } }); })();
 function fmtKg(v){ return v>=1000 ? round1(v/1000)+"t" : Math.round(v)+"kg"; }
 // target: if given, a spoke reaching the outer ring means that muscle hit `target` sets/week
 // (so the chart reads "am I training each muscle enough?"); if omitted, spokes scale to the largest
@@ -6495,6 +6531,7 @@ function musProjectedGain(){
   _musGainCache=gain; return gain;
 }
 function renderMuscles(){
+  renderMusMap();
   const isLog=true;   // the balance sheet always reflects YOUR logged training; each plan's balance lives with that plan
   let totals, byEx;
   document.querySelectorAll("#musSeg .utab").forEach(s=> s.setAttribute("aria-pressed", s.classList.toggle("active", +s.dataset.d===musWindow)));
