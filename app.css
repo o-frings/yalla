@@ -1292,6 +1292,8 @@
   .exfig-bad{ position:relative; flex:0 0 auto; height:36px; padding:0 14px; border:0; border-radius:var(--r-pill); background:var(--tint), var(--surface); color:var(--ink); font:inherit; font-size:var(--t-sm); font-weight:var(--w-semi); letter-spacing:0; cursor:pointer; -webkit-tap-highlight-color:transparent; }
   .exfig-bad::before{ content:""; position:absolute; inset:-4px 0; }   /* 44px tap box */
   .exfig-bad[aria-pressed=true]{ background:var(--red); color:#fff; }
+  .exfig-tip{ margin-top:var(--s2); padding:var(--s2) var(--s3); border-radius:var(--r-md); background:var(--accent-soft); font-size:var(--t-sm); line-height:1.4; color:var(--ink); }
+  .exfig-own{ margin-top:var(--s2); font-size:var(--t-xs); color:var(--l2); }
   /* peek (press and hold an exercise): a card over a dimmed screen with the figure or the muscle map, then Details */
   .peek{ position:fixed; inset:0; z-index:300; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,.45); opacity:0; transition:opacity .18s;
     padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 16px); }
@@ -1311,6 +1313,39 @@
   .exrow.peeking, #exlist .exhead.peeking{ transform:scale(.97); }
   /* muscle map (bodyMapHTML): front and back views side by side; untrained muscles in the neutral fill, worked ones in
      their group colour */
+  /* tape measurements: a summary block, then one fold per site with a picture of where the tape goes */
+  .mrow{ display:flex; align-items:center; gap:var(--s3); width:100%; min-height:48px; margin-top:var(--s3); padding:0; border:0; border-top:.5px solid var(--sep); background:transparent; color:var(--ink); font:inherit; font-size:var(--t-md); text-align:left; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  .mrow > span:nth-child(2){ flex:1; min-width:0; }
+  .mrow-ic{ display:inline-flex; color:var(--accent); }
+  .mrow-ic svg{ width:20px; height:20px; }
+  .msum{ background:var(--surface,var(--row)); border-radius:var(--r-md); padding:var(--s3) var(--s4); margin:0 0 var(--s3); }
+  .msum-top{ display:flex; align-items:center; justify-content:space-between; gap:var(--s3); }
+  .msum-v{ font-size:var(--t-xl); font-weight:var(--w-semi); }
+  .msum-v small{ font-size:var(--t-sm); color:var(--l2); font-weight:var(--w-med); margin-left:4px; }
+  .msum .spark{ width:120px; height:28px; }
+  .msum-cap{ font-size:var(--t-sm); color:var(--l2); line-height:1.4; margin-top:6px; }
+  .msum-cap b{ color:var(--ink); font-weight:var(--w-semi); }
+  .msite{ border-top:.5px solid var(--sep); }
+  .msite > summary{ list-style:none; display:flex; align-items:center; gap:var(--s2); min-height:48px; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  .msite > summary::-webkit-details-marker{ display:none; }
+  .msite .mk{ flex:1; font-size:var(--t-md); color:var(--ink); }
+  .msite .mv{ font-size:var(--t-md); font-weight:var(--w-semi); }
+  .msite .mv small{ font-size:var(--t-xs); color:var(--l2); font-weight:var(--w-med); margin-left:4px; }
+  .msite[open] > summary .injchev::before{ transform:translateY(-2px) rotate(135deg); }
+  .mbody{ padding:0 0 var(--s4); }
+  .mguide{ display:block; height:150px; width:auto; margin:0 auto var(--s2); overflow:visible; }
+  .mguide .bm-b{ fill:var(--fill); }
+  .mguide .bm-o{ fill:none; stroke:var(--l3); stroke-width:2; opacity:.5; vector-effect:non-scaling-stroke; }
+  .mguide .mtape{ stroke:var(--accent); stroke-width:3; stroke-dasharray:6 5; stroke-linecap:round; vector-effect:non-scaling-stroke; }
+  .mhow{ font-size:var(--t-sm); color:var(--l2); line-height:1.45; margin:0 0 var(--s3); }
+  .mbody .row{ gap:var(--s2); }
+  .mbody .min{ flex:1; min-width:0; }
+  .mhist{ margin-top:var(--s3); }
+  .mh{ display:flex; align-items:center; gap:var(--s3); min-height:36px; font-size:var(--t-sm); color:var(--l2); border-top:.5px solid var(--sep); }
+  .mh span:nth-child(2){ flex:1; text-align:right; color:var(--ink); font-weight:var(--w-semi); }
+  .mh small{ color:var(--l2); font-weight:var(--w-med); }
+  .mdel{ position:relative; width:32px; height:32px; border:0; border-radius:16px; background:transparent; color:var(--l3); font:inherit; cursor:pointer; }
+  .mdel::before{ content:""; position:absolute; inset:-6px; }
   .bodymap{ display:flex; justify-content:center; gap:var(--s5); padding:0 0 var(--s4); }
   .bodymap .bm{ height:200px; width:auto; overflow:visible; }
   .bodymap .bm-b{ fill:var(--fill); }

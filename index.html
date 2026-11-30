@@ -335,6 +335,8 @@
       <input id="bwInput" type="number" inputmode="decimal" placeholder="Log today's weight">
       <button class="btn sm" id="bwBtn">Log</button>
     </div>
+    <!-- tape measurements: the waist line and its ratio to height; the sheet holds every site with a picture of where the tape goes -->
+    <button class="mrow" id="measureRow" type="button"><span class="mrow-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="8" width="20" height="8" rx="2"/><path d="M6 8v3M10 8v4M14 8v3M18 8v4"/></svg></span><span id="measureRowTxt">Add tape measurements</span><span class="injchev">›</span></button>
     <!-- Goal weight lives here until it's set, then moves into Settings (see placeGoalBlock) -->
     <div id="goalHomeMe"><div id="goalBlock">
       <div class="ed-label">Goal weight</div>
@@ -1233,6 +1235,14 @@
       <div class="progcap" id="cdcPaceCap"></div>
     </div>
   </div>
+</div>
+
+<!-- TAPE MEASUREMENTS SHEET -->
+<div class="scrim" id="scrimMeasure"></div>
+<div class="sheet detailsheet" id="sheetMeasure">
+  <div class="grabber"></div>
+  <div class="sheethdr"><span class="t">Measurements</span><button class="btn plain sm" id="measureClose">Done</button></div>
+  <div class="sheetbody" id="measureBody"></div>
 </div>
 
 <!-- LEARN / COACH LIBRARY SHEET -->
