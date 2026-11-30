@@ -227,9 +227,9 @@
 
   /* ===== card system: the only place card chrome is declared, so later modifiers win ===== */
   .sheet{ --surface:var(--row); --surface-line:transparent; --surface-shadow:none; --surface-r:var(--r-md); }
-  .group,.panel,.profcard,.insight,.setcard,.planrow,.igroup,.pagebody .lsec > .stats{ background:var(--surface); border:.5px solid var(--surface-line);
+  .group,.panel,.profcard,.insight,.setcard,.planrow,.igroup,.pagebody > .stats{ background:var(--surface); border:.5px solid var(--surface-line);
     border-radius:var(--surface-r); box-shadow:var(--surface-shadow); margin-bottom:var(--gap-card); }
-  .group,.setcard,.igroup,.profcard,.pagebody .lsec > .stats{ overflow:hidden; }
+  .group,.setcard,.igroup,.profcard,.pagebody > .stats{ overflow:hidden; }
   .pad,.panel,.profcard,.insight{ padding:var(--pad-card); }
   /* exercise picker / log rows: same cell look, list spacing */
   .planrow.exrow{ --surface-r:var(--r-md); --gap-card:var(--s2); }
@@ -597,25 +597,13 @@
   .tabitem.active::before{ content:""; position:absolute; left:50%; top:50%; width:64px; height:40px; margin:-20px 0 0 -32px; border-radius:20px; background:var(--tint); }   /* a tinted capsule behind the active icon */
   .tabitem:active svg{ transform:scale(.86); }
   body.kb .tabbar{ display:none; }   /* keyboard up → hide the bar so it can't ride up above it (standalone PWA shrinks the viewport) */
-  /* phone landscape: the content stays a centred column (as on iPad), and the bottom gives back height: a slimmer tab
-     bar, with the pages' end padding following it down */
+  /* phone landscape: the bottom gives back height: a slimmer tab bar, with the pages' end padding following it down */
   @media (orientation:landscape) and (max-height:500px){ :root{ --tab-pad:4px; } }
-  /* Wide screens (a phone on its side, an iPad, a desktop window): the pages use the width, up to 1080px between the
-     safe areas, in two columns. Workout's exercise cards fill a grid in reading order (a superset's moves side by side
-     under its label); Overview's and Me's sections are dealt into two column boxes (flowColumns), never split. CSS
-     multi-column isn't used: WebKit leaves animated and GPU-drawn content in its second column unpainted. Sheets and
-     the tabs keep the phone column. */
+  /* Wide screens (a phone on its side, an iPad, a desktop window): one page, one column, using the whole width between
+     the safe areas (capped at 1080px so a desktop window doesn't stretch lines across the screen). Sheets and the tabs
+     keep the phone column. */
   @media (min-width:700px){
     :root{ --pad-x:max(calc(16px + env(safe-area-inset-left)), calc(16px + env(safe-area-inset-right)), calc(50vw - 540px)); }
-    #exlist, #exlist .secgrp{ display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); column-gap:var(--gap-card); align-items:start; }
-    #exlist > :not(.group), #exlist .secgrp > :not(.group){ grid-column:1 / -1; }
-    .group.ss-cont{ margin-top:0; }
-    .group.ss:has(+ .group.ss-cont), .group.ss-cont{ border-radius:var(--surface-r); }
-    .cols{ display:flex; align-items:flex-start; gap:var(--gap-card); }
-    .lcol{ flex:1 1 0; min-width:0; }
-    .lcol > .lsec:first-child > :first-child{ margin-top:0; }   /* the two columns start level */
-    #ovBody.cols{ margin-top:var(--s1); }
-    .lcol .discwrap{ margin-left:0; margin-right:0; padding-left:0; padding-right:0; }   /* the carousel stays in its column */
     /* the rest pill joins the title row, between the title and the session timer */
     .restbar{ order:1; flex:0 1 360px; height:44px; padding-left:8px; }
     .restadj button{ height:36px; }
@@ -1291,6 +1279,42 @@
   .infoarea .eqmus{ color:var(--l2); font-weight:var(--w-med); }
   .infoarea .eqmus .mdot{ width:8px; height:8px; margin-right:8px; }
   .infoarea .muskey{ flex-basis:100%; font-size:var(--t-xs); font-weight:var(--w-med); color:var(--l2); }
+  /* exercise figure (FIG), top of the info sheet: the looping figure on a tinted panel (tap pauses it), then the cue
+     caption and the common-mistake toggle. Figure ink is a neutral a step lighter than text; gear follows the accent */
+  :root{ --fig-ink:#3b3b42; } html.dark{ --fig-ink:#d6d6dc; }
+  .exfig{ margin:0 0 var(--s4); }
+  .exfig-fig{ display:block; width:100%; padding:var(--s2) 0; border:0; border-radius:var(--r-lg); background:var(--accent-soft); cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  .exfig-fig svg{ display:block; height:210px; width:auto; margin:0 auto; overflow:visible; }
+  .exfig-row{ display:flex; align-items:flex-start; gap:var(--s2); margin-top:var(--s2); min-height:40px; }
+  .exfig-cap{ flex:1; min-width:0; padding-top:9px; font-size:var(--t-sm); font-weight:var(--w-semi); line-height:1.35; color:var(--ink); opacity:0; transition:opacity .25s; }
+  .exfig-cap.on{ opacity:1; }
+  .exfig-cap.bad{ color:var(--red-page); }
+  .exfig-bad{ position:relative; flex:0 0 auto; height:36px; padding:0 14px; border:0; border-radius:var(--r-pill); background:var(--tint), var(--surface); color:var(--ink); font:inherit; font-size:var(--t-sm); font-weight:var(--w-semi); letter-spacing:0; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  .exfig-bad::before{ content:""; position:absolute; inset:-4px 0; }   /* 44px tap box */
+  .exfig-bad[aria-pressed=true]{ background:var(--red); color:#fff; }
+  /* peek (press and hold an exercise): a card over a dimmed screen with the figure or the muscle map, then Details */
+  .peek{ position:fixed; inset:0; z-index:300; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,.45); opacity:0; transition:opacity .18s;
+    padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 16px); }
+  .peek[hidden]{ display:none; }
+  .peek.show{ opacity:1; }
+  .peek-card{ width:100%; max-width:360px; max-height:100%; overflow-y:auto; overscroll-behavior:contain; background:var(--sheetbg); border-radius:22px; padding:var(--s4); box-shadow:0 20px 60px rgba(0,0,0,.4); transform:scale(.94); transition:transform .22s cubic-bezier(.2,.8,.2,1); }
+  .peek.show .peek-card{ transform:none; }
+  .peek-hd{ display:flex; flex-direction:column; gap:2px; margin:0 0 var(--s3); }
+  .peek-nm{ font-size:var(--t-lg); font-weight:var(--w-semi); letter-spacing:-.3px; }
+  .peek-meta{ font-size:var(--t-sm); color:var(--l2); font-weight:var(--w-med); display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; }
+  .peek-meta svg{ width:12px; height:12px; color:var(--accent); margin-right:-4px; }
+  .peek-meta .mdot{ width:8px; height:8px; margin-right:-3px; }
+  .peek .exfig{ margin-bottom:var(--s3); }
+  .peek .bodymap{ padding-bottom:var(--s3); }
+  /* the row or card header being held: a slight press-in while the hold runs */
+  .exrow[data-ex], #exlist .exhead{ transition:transform .35s ease; }
+  .exrow.peeking, #exlist .exhead.peeking{ transform:scale(.97); }
+  /* muscle map (bodyMapHTML): front and back views side by side; untrained muscles in the neutral fill, worked ones in
+     their group colour */
+  .bodymap{ display:flex; justify-content:center; gap:var(--s5); padding:0 0 var(--s4); }
+  .bodymap .bm{ height:200px; width:auto; overflow:visible; }
+  .bodymap .bm-b{ fill:var(--fill); }
+  .bodymap .bm-o{ fill:none; stroke:var(--l3); stroke-width:2; opacity:.5; vector-effect:non-scaling-stroke; }
   .infodiff{ display:flex; align-items:center; gap:8px; padding:0 0 12px; font-size:var(--t-sm); }
   .infodiff .dlabel{ color:var(--l2); font-weight:var(--w-semi); }
   .infodiff .ddots{ display:inline-flex; gap:3px; }
@@ -1565,7 +1589,7 @@
   /* one section-label recipe: 24 above, 8 below, 0 inset. Card mb (16) collapses into the 24 */
   .ed-label,.mezone,.fchd2,.mglabel{ font-size:var(--t-xs); font-weight:var(--w-bold); letter-spacing:.6px; text-transform:uppercase;
     color:var(--l2-page); margin:var(--gap-section) 0 var(--gap-label); padding:0; border:0; }
-  #ovBody > .lsec:first-child, #ovBody > .lsec:first-child > :first-child, .sheetbody > :is(.ed-label,.fchd2):first-child, .fcfoldbody > .fchd2:first-child{ margin-top:var(--s1); }
+  #ovBody > :first-child, .sheetbody > :is(.ed-label,.fchd2):first-child, .fcfoldbody > .fchd2:first-child{ margin-top:var(--s1); }
   :is(.pad,.panel,.scbody) .ed-label{ margin-top:var(--s4); }   /* labels inside a card */
   :is(.pad,.panel,.scbody) > .ed-label:first-child, #goalHomeSettings > #goalBlock > .ed-label:first-child{ margin-top:0; }
   .ed-label.edrow{ display:flex; justify-content:space-between; align-items:baseline; gap:12px; white-space:nowrap; }
