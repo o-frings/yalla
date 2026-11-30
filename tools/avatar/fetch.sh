@@ -12,4 +12,10 @@ for s in male female; do for m in minmuscle averagemuscle maxmuscle; do for w in
   curl -sfL "$B/data/targets/macrodetails/universal-$s-young-$m-$w.target" -o "$D/t/universal-$s-young-$m-$w.target"; done; done; done
 for m in neck-circ upperarm-circ bust-circ underbust-circ waist-circ hips-circ thigh-circ calf-circ upperleg-height lowerleg-height napetowaist-dist upperarm-length lowerarm-length shoulder-dist; do
   for d in incr decr; do curl -sfL "$B/data/targets/measure/measure-$m-$d.target" -o "$D/t/measure-$m-$d.target"; done; done
-echo "fetched into $D"
+
+# the skeleton, the hair and brows (MakeHuman system assets, CC0) and the animations (Quaternius, CC0)
+curl -sfL "$B/data/rigs/default.mhskel" -o "$D/default.mhskel"
+curl -sfL https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip -o "$D/sys.zip" && unzip -q -o "$D/sys.zip" -d "$D/assets"
+curl -sfL https://opengameart.org/sites/default/files/universal_animation_librarystandard.zip -o "$D/ual1.zip" && unzip -q -o -j "$D/ual1.zip" "*AnimationLibrary_Godot_Standard.glb" -d "$D" && mv "$D/AnimationLibrary_Godot_Standard.glb" "$D/ual1.glb"
+curl -sfL https://opengameart.org/sites/default/files/universal_animation_library_2standard.zip -o "$D/ual2.zip" && unzip -q -o -j "$D/ual2.zip" "*Unreal-Godot/UAL2_Standard.glb" -d "$D" && mv "$D/UAL2_Standard.glb" "$D/ual2.glb"
+echo "fetched the rig, assets and animations into $D"

@@ -4176,92 +4176,261 @@ function personalBody(){ const g=id=>{ const m=mLatest(id); return m?m.v:null; }
   if($("measureClose")) $("measureClose").onclick=()=>closeSheet("Measure");
   if($("scrimMeasure")) $("scrimMeasure").onclick=()=>closeSheet("Measure");
 })();
-// ---- the 3D avatar on Me: MakeHuman's base human (CC0 1.0, makehumancommunity.org), shaped to the person (see
-// avatarBody below): sex, weight, muscle, segment lengths, each tape girth fitted on MakeHuman's own measuring ring, then
-// scaled to their height. Drawn in the figures' grey with each muscle group tinted by this week's sets. Drag to turn it,
-// tap a muscle for its panel, double-tap the background to bring it back to its resting turn. The mesh (avatar.bin.gz, about 0.5 MB) loads the first time Me
-// shows it and is kept by the service worker; without WebGL or gzip streams the flat figure stays. ----
+// ---- the 3D avatar on Me: MakeHuman's base human (CC0 1.0, makehumancommunity.org) shaped to the person (avatarBody
+// below: sex, weight, muscle, segment lengths, each tape girth fitted on MakeHuman's own measuring ring, then their
+// height), with their skin tone, hair and gym kit (shorts, a sports top for women, trainers), each trained muscle group
+// tinted by this week's sets and the borders between muscles shaded for definition.
+// It moves on a skeleton: MakeHuman's default rig (163 bones), its skin bending at the joints by the rig's own weights.
+// The movements are Quaternius's Universal Animation Library clips (CC0 1.0), retargeted to that rig in tools/avatar: an
+// idle stance (breathing, small weight shifts), a flinch for a poke to the body or the head, a nod and a head shake; the
+// flex is posed here. Physics: both feet stay planted where the idle stance puts them (two-bone leg IK, the knee in the
+// plane the animation gives it, the hips lowered when a leg could not reach), soles on the floor; the knees and elbows
+// only bend the way they can; the centre of mass stays over the feet (checked in the tests). Drag to turn it; poke it
+// and it reacts (a trained muscle: a flex for the arms, a nod elsewhere; an untrained one: a head shake; the rest a
+// flinch) and the muscle's panel opens. The mesh (avatar.bin.gz, about 1 MB) loads the first time Me shows it and is kept
+// by the service worker; without WebGL or gzip streams the flat figure stays. ----
 const AV3=(function(){
-  const NAMES=["","Chest","Shoulders","Biceps","Triceps","Core","Back","Glutes","Quads","Hamstrings","Calves","Forearms","Lower Back"];
-  const Y0=.42, ARMS=.45, SRC="avatar.bin.gz?v=1";
-  let data=null, loading=null, gl=null, cv=null, prog=null, U={}, A={}, B={}, P=null, N=null, nTri=0, ok=null;
-  let yaw=Y0, pitch=.05, vyaw=0, raf=0, shapeKey="", tint={}, pick=0, onPick=null, onLost=null, ctr=[0,90,0], H=180, RW=55, t0=0;
-  const bound=new WeakSet(), reduce=()=>!!(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const NAMES=["","Chest","Shoulders","Biceps","Triceps","Core","Back","Glutes","Quads","Hamstrings","Calves","Forearms","Lower Back"], HEAD=99;
+  const Y0=.42, SRC="avatar.bin.gz?v=2", FPS=30;
+  const SKIN={"1":"#f3d9c6","2":"#e6bd9c","3":"#c9966f","4":"#9d6b48","5":"#6c4530","6":"#46291c"};
+  const HAIRC={black:"#211c19",brown:"#4b3123",blonde:"#c5a06a",red:"#8c3c22",grey:"#9b9a9e"};
+  let data=null, loading=null, gl=null, cv=null, prog=null, U={}, A={}, B={}, nTri=0, ok=null;
+  let yaw=Y0, pitch=.05, vyaw=0, raf=0, shapeKey="", lookKey="", tint={}, pick=0, onPick=null, onLost=null, ctr=[0,90,0], H=180, RW=55, t0=0;
+  let look={skin:"3",hair:"short02",hairColor:"brown",sex:"m"}, visible=true, lastPose=0, clock=0, frozen=false;
+  // the shaped body at rest (Q), its joints (J0), the planted ankles, and what is drawn now (P, N, C)
+  let Q=null, J0=null, plant=null, P=null, N=null, C=null, nDraw=0, hair=null, brow=null, part=null, hairOff=0, browOff=0, triAll=null;
+  let react=null;   // {clip, start, dur, flex}
+  const reduce=()=>!!(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches);
   function supported(){ if(ok!==null) return ok;
     try{ const c=document.createElement("canvas"); ok=!!(window.WebGLRenderingContext && typeof DecompressionStream!=="undefined" && (c.getContext("webgl")||c.getContext("experimental-webgl"))); }catch(e){ ok=false; } return ok; }
+  // ---- quaternions [x,y,z,w] ----
+  const qmul=(a,b)=>[a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];
+  const qcon=a=>[-a[0],-a[1],-a[2],a[3]];
+  const qnorm=a=>{ const l=Math.hypot(a[0],a[1],a[2],a[3])||1; return [a[0]/l,a[1]/l,a[2]/l,a[3]/l]; };
+  const qlerp=(a,b,t)=>{ const s=(a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3])<0?-1:1; return qnorm([a[0]+(s*b[0]-a[0])*t,a[1]+(s*b[1]-a[1])*t,a[2]+(s*b[2]-a[2])*t,a[3]+(s*b[3]-a[3])*t]); };
+  function qrot(q,v){ const x=q[0],y=q[1],z=q[2],w=q[3],ix=w*v[0]+y*v[2]-z*v[1],iy=w*v[1]+z*v[0]-x*v[2],iz=w*v[2]+x*v[1]-y*v[0],iw=-x*v[0]-y*v[1]-z*v[2];
+    return [ix*w+iw*-x+iy*-z-iz*-y, iy*w+iw*-y+iz*-x-ix*-z, iz*w+iw*-z+ix*-y-iy*-x]; }
+  function qbetween(a,b){ const la=Math.hypot(...a)||1,lb=Math.hypot(...b)||1,u=[a[0]/la,a[1]/la,a[2]/la],v=[b[0]/lb,b[1]/lb,b[2]/lb],d=u[0]*v[0]+u[1]*v[1]+u[2]*v[2];
+    if(d<-.9999) return [0,1,0,0]; return qnorm([u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0],1+d]); }
+  const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]], addv=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]], len=a=>Math.hypot(a[0],a[1],a[2]);
+  // ---- loading ----
   async function bytes(){ const r=await fetch(SRC); if(!r.ok) throw new Error("avatar "+r.status); const ab=await r.arrayBuffer(), u=new Uint8Array(ab,0,2);
     if(u[0]!==0x1f||u[1]!==0x8b) return ab;   // a server that already unzipped it
     return new Response(new Blob([ab]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(); }
   function load(){ if(!loading) loading=bytes().then(ab=>{
       const dv=new DataView(ab), hl=dv.getUint32(0,true), h=JSON.parse(new TextDecoder().decode(new Uint8Array(ab,4,hl))), o=4+hl, T={};
       h.targets.forEach(t=>{ T[t.name]={idx:new Uint16Array(ab,o+t.off,t.n), d:new Int8Array(ab,o+t.off+2*t.n,3*t.n), s:t.scale}; });
-      const d={h, base:new Float32Array(ab,o+h.pos,3*h.n), tri:new Uint16Array(ab,o+h.tri,3*h.tris), reg:new Uint8Array(ab,o+h.reg,h.n), arm:h.arm!=null?new Uint8Array(ab,o+h.arm,h.n):null, T};
-      // neighbours of every vertex (compressed rows), for the nipple smoothing and the soft edges between muscle colours
-      const deg=new Uint16Array(h.n), t=d.tri; for(let i=0;i<t.length;i++) deg[t[i]]+=2;
-      const st=new Uint32Array(h.n+1); for(let v=0;v<h.n;v++) st[v+1]=st[v]+deg[v]; const nb=new Uint16Array(st[h.n]), fill=st.slice(0,h.n);
+      const d={h, n:h.n, nR:h.nR, base:new Float32Array(ab,o+h.pos,3*h.n), tri:new Uint16Array(ab,o+h.tri,3*h.tris), reg:new Uint8Array(ab,o+h.reg,h.n), T,
+        wi:new Uint8Array(ab,o+h.wi,4*h.n), ww:new Uint8Array(ab,o+h.ww,4*h.n), skel:h.skel, nb:h.skel.length};
+      // neighbours of every drawn vertex (compressed rows), for the nipple smoothing and the soft edges between colours
+      const n=h.nR, deg=new Uint16Array(n), t=d.tri; for(let i=0;i<t.length;i++) deg[t[i]]+=2;
+      const st=new Uint32Array(n+1); for(let v=0;v<n;v++) st[v+1]=st[v]+deg[v]; const nb=new Uint16Array(st[n]), fill=st.slice(0,n);
       for(let i=0;i<t.length;i+=3) for(let k=0;k<3;k++){ const v=t[i+k]; nb[fill[v]++]=t[i+(k+1)%3]; nb[fill[v]++]=t[i+(k+2)%3]; }
-      d.st=st; d.nb=nb; data=d; return d; }).catch(e=>{ loading=null; throw e; });
+      d.st=st; d.nbr=nb;
+      // the skeleton: parents, children, and named bones
+      d.par=d.skel.map(b=>b.parent); d.kids=d.skel.map(()=>[]); d.par.forEach((p,k)=>{ if(p>=0) d.kids[p].push(k); });
+      d.bi={}; d.skel.forEach((b,k)=>{ d.bi[b.name]=k; });
+      const sub=k=>{ const out=[k]; for(let i=0;i<out.length;i++) out.push(...d.kids[out[i]]); return out; }; d.sub=d.skel.map((b,k)=>sub(k));
+      // the clips, turned into each bone's turn relative to its parent per frame (so layers blend without tearing the hands off)
+      d.clips={}; h.clips.forEach(c=>{ const q=new Int16Array(ab,o+c.q,c.frames*c.bones.length*4), tr=new Float32Array(ab,o+c.tr,c.frames*3), L=new Float32Array(c.frames*d.nb*4);
+        for(let f=0;f<c.frames;f++){ const W=new Array(d.nb); const drv={}; c.bones.forEach((b,i)=>{ const s=(f*c.bones.length+i)*4; drv[b]=qnorm([q[s]/32767,q[s+1]/32767,q[s+2]/32767,q[s+3]/32767]); });
+          for(let k=0;k<d.nb;k++){ const p=d.par[k]; W[k]=drv[k]||(p>=0?W[p]:[0,0,0,1]); const l=p>=0?qmul(qcon(W[p]),W[k]):W[k]; L.set(l,(f*d.nb+k)*4); } }
+        d.clips[c.name]={L, tr, frames:c.frames, dur:c.dur}; });
+      // hair and brows: each vertex hangs from three body vertices (weights and an offset scaled by the body's size)
+      d.clo={}; h.clothes.forEach(c=>{ d.clo[c.name]={n:c.n, idx:new Uint16Array(ab,o+c.idx,3*c.n), w:new Float32Array(ab,o+c.w,3*c.n), off:new Float32Array(ab,o+c.off,3*c.n), tri:new Uint16Array(ab,o+c.tri,3*c.tris), scale:c.scale}; });
+      // what each drawn vertex is: a muscle region, the head (and neck, face, eyes), or clothing zones set when shaped
+      const headB=new Set(d.sub[d.bi.neck01]); d.isHead=new Uint8Array(n); for(let v=0;v<n;v++) d.isHead[v]=headB.has(d.wi[4*v])?1:0;
+      data=d; return d; }).catch(e=>{ loading=null; throw e; });
     return loading; }
-  // morph targets: sparse int8 deltas; deltaAt gives one vertex's delta (to measure a ring with a target applied)
+  // ---- shaping (morph targets) ----
   const lut={};
   function deltaAt(name,v){ const t=data.T[name]; if(!t) return null; let m=lut[name]; if(!m){ m=lut[name]=new Map(); for(let i=0;i<t.idx.length;i++) m.set(t.idx[i],i); }
     const i=m.get(v); return i==null?null:[t.d[3*i]*t.s,t.d[3*i+1]*t.s,t.d[3*i+2]*t.s]; }
   function add(Q,name,w){ const t=data.T[name]; if(!t||!w) return; const k=t.s*w; for(let i=0;i<t.idx.length;i++){ const j=3*t.idx[i]; Q[j]+=t.d[3*i]*k; Q[j+1]+=t.d[3*i+1]*k; Q[j+2]+=t.d[3*i+2]*k; } }
   function ringLen(Q,name,tg,w){ const r=data.h.rings[name]; if(!r) return 0; let L=0,a=null;
     for(let i=0;i<r.length;i++){ const v=r[i],d=tg?deltaAt(tg,v):null,p=[Q[3*v]+(d?d[0]*w:0),Q[3*v+1]+(d?d[1]*w:0),Q[3*v+2]+(d?d[2]*w:0)]; if(a) L+=Math.hypot(p[0]-a[0],p[1]-a[1],p[2]-a[2]); a=p; } return L; }
-  // bring a ring to `want` (model units) with its own measure target; the ring is linear in the target's weight
   function fit(Q,site,want){ const L0=ringLen(Q,site); if(!(L0>0)||!(want>0)) return; const tg=site+(want>L0?":incr":":decr"),dL=ringLen(Q,site,tg,1)-L0; if(Math.abs(dL)<1e-6) return;
     add(Q,tg,Math.max(0,Math.min(1.6,(want-L0)/dL))); }
-  function span(Q){ let lo=1e9,hi=-1e9; for(let i=1;i<Q.length;i+=3){ if(Q[i]<lo) lo=Q[i]; if(Q[i]>hi) hi=Q[i]; } return [lo,hi]; }
-  // b: {sex:"m"|"f", H (cm), wt (−1…1, MakeHuman's lightest to heaviest), lift (0…1, how muscular), girths:{ring:cm},
-  // dlen:{ring:cm longer (+) or shorter than the standard body}}
+  function span(Q){ let lo=1e9,hi=-1e9; for(let i=1;i<3*data.nR;i+=3){ if(Q[i]<lo) lo=Q[i]; if(Q[i]>hi) hi=Q[i]; } return [lo,hi]; }
+  // b: {sex:"m"|"f", H (cm), wt (−1…1, MakeHuman's lightest to heaviest), lift (0…1, how muscular), girths:{ring:cm}, dlen:{ring:cm}}
   function shape(b){ const Q=new Float32Array(data.base),sx=b.sex==="f"?"female":"male",wt=Math.max(-1,Math.min(1,b.wt||0)); add(Q,sx,1);
-    add(Q,sx+(wt>=0?":weight+":":weight-"),Math.abs(wt));
-    add(Q,sx+":muscle+",Math.max(0,Math.min(1,b.lift||0)));
+    add(Q,sx+(wt>=0?":weight+":":weight-"),Math.abs(wt)); add(Q,sx+":muscle+",Math.max(0,Math.min(1,b.lift||0)));
     let [lo,hi]=span(Q),k=b.H/(hi-lo);
     Object.keys(b.dlen||{}).forEach(site=>{ const d=b.dlen[site]; if(Math.abs(d)>=.3) fit(Q,site,ringLen(Q,site)+d/k); });
     [lo,hi]=span(Q); k=b.H/(hi-lo);
     Object.keys(b.girths||{}).forEach(site=>{ const g=b.girths[site]; if(g) fit(Q,site,g/k); });
-    // the nipples smoothed flat (Laplacian passes over a small patch), so the body reads as a mannequin
-    const sm=data.h.smooth||[]; for(let it=0;it<8;it++) sm.forEach(v=>{ let x=0,y=0,z=0; const a=data.st[v],e=data.st[v+1];
-      for(let i=a;i<e;i++){ const u=data.nb[i]; x+=Q[3*u];y+=Q[3*u+1];z+=Q[3*u+2]; } const m=e-a; if(!m) return; Q[3*v]+=(x/m-Q[3*v])*.6; Q[3*v+1]+=(y/m-Q[3*v+1])*.6; Q[3*v+2]+=(z/m-Q[3*v+2])*.6; });
-    // the arms swung down from MakeHuman's A-pose (about 40° out) to hang about 14° from the body: each vertex turns about
-    // the shoulder joint, in the body's frontal plane, by its share in the arm, so the shoulder bends smoothly
-    if(data.arm && data.h.pivot) ["l","r"].forEach(sd=>{ const pv=data.h.pivot[sd],c=[0,0,0]; pv.ids.forEach(v=>{ c[0]+=Q[3*v]; c[1]+=Q[3*v+1]; }); c[0]=c[0]/pv.ids.length+pv.off[0]; c[1]=c[1]/pv.ids.length+pv.off[1];
-      const sg=sd==="l"?1:-1, A=-sg*ARMS; for(let v=0;v<data.h.n;v++){ const w=data.arm[v]; if(!w||Q[3*v]*sg<=0) continue; const a=A*w/255,ca=Math.cos(a),sa=Math.sin(a),x=Q[3*v]-c[0],y=Q[3*v+1]-c[1];
-        Q[3*v]=c[0]+x*ca-y*sa; Q[3*v+1]=c[1]+x*sa+y*ca; } });
+    // the nipples smoothed flat (Laplacian passes over a small patch); the top and its shading cover the chest anyway
+    const sm=data.h.smooth||[]; for(let it=0;it<16;it++) sm.forEach(v=>{ let x=0,y=0,z=0; const a=data.st[v],e=data.st[v+1];
+      for(let i=a;i<e;i++){ const u=data.nbr[i]; x+=Q[3*u];y+=Q[3*u+1];z+=Q[3*u+2]; } const m=e-a; if(!m) return; Q[3*v]+=(x/m-Q[3*v])*.6; Q[3*v+1]+=(y/m-Q[3*v+1])*.6; Q[3*v+2]+=(z/m-Q[3*v+2])*.6; });
     [lo,hi]=span(Q); k=b.H/(hi-lo); for(let i=0;i<Q.length;i+=3){ Q[i]*=k; Q[i+1]=(Q[i+1]-lo)*k; Q[i+2]*=k; }
-    H=b.H; ctr=[0,b.H*.5,0]; RW=0; for(let i=0;i<Q.length;i+=3){ const r=Math.hypot(Q[i],Q[i+2]); if(r>RW) RW=r; } return Q; }   // RW: the widest reach from the body's axis, at any turn
-  function normals(Q){ const n=data.h.n,Nn=new Float32Array(3*n),t=data.tri;
-    for(let i=0;i<t.length;i+=3){ const a=3*t[i],b=3*t[i+1],c=3*t[i+2],ux=Q[b]-Q[a],uy=Q[b+1]-Q[a+1],uz=Q[b+2]-Q[a+2],vx=Q[c]-Q[a],vy=Q[c+1]-Q[a+1],vz=Q[c+2]-Q[a+2],x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;
-      Nn[a]+=x;Nn[a+1]+=y;Nn[a+2]+=z;Nn[b]+=x;Nn[b+1]+=y;Nn[b+2]+=z;Nn[c]+=x;Nn[c+1]+=y;Nn[c+2]+=z; }
-    for(let i=0;i<Nn.length;i+=3){ const l=Math.hypot(Nn[i],Nn[i+1],Nn[i+2])||1; Nn[i]/=l;Nn[i+1]/=l;Nn[i+2]/=l; } return Nn; }
+    H=b.H; ctr=[0,b.H*.5,0]; RW=0; for(let i=0;i<3*data.nR;i+=3){ const r=Math.hypot(Q[i],Q[i+2]); if(r>RW) RW=r; }
+    return Q; }
+  // the joints of the shaped body: each the middle of its hidden marker vertices
+  function joints(Q){ const J=new Float32Array(data.nb*3);
+    data.skel.forEach((b,k)=>{ let x=0,y=0,z=0; b.h.forEach(v=>{ x+=Q[3*v]; y+=Q[3*v+1]; z+=Q[3*v+2]; }); const m=b.h.length; J[3*k]=x/m; J[3*k+1]=y/m; J[3*k+2]=z/m; }); return J; }
+  const jp=(J,k)=>[J[3*k],J[3*k+1],J[3*k+2]];
+  // hair or brows at rest on the shaped body
+  function cloRest(c){ const s={}; ["x","y","z"].forEach((a,i)=>{ const sc=c.scale[a]; s[a]=sc?Math.abs(Q[3*sc[0]+i]-Q[3*sc[1]+i])/sc[2]:1; });
+    const out=new Float32Array(3*c.n); for(let v=0;v<c.n;v++){ for(let i=0;i<3;i++){ let x=0; for(let r=0;r<3;r++) x+=c.w[3*v+r]*Q[3*c.idx[3*v+r]+i]; out[3*v+i]=x+c.off[3*v+i]*s["xyz"[i]]; } } return out; }
+  // ---- posing ----
+  function sample(name,time,loop){ const c=data.clips[name],f=Math.max(0,(loop?((time%c.dur)+c.dur)%c.dur:Math.min(time,c.dur))*FPS),f0=Math.min(c.frames-1,Math.floor(f)),f1=Math.min(c.frames-1,f0+1),u=f-f0;
+    const L=new Array(data.nb); for(let k=0;k<data.nb;k++){ const a=(f0*data.nb+k)*4,b=(f1*data.nb+k)*4; L[k]=qlerp([c.L[a],c.L[a+1],c.L[a+2],c.L[a+3]],[c.L[b],c.L[b+1],c.L[b+2],c.L[b+3]],u); }
+    const tr=[0,1,2].map(i=>c.tr[f0*3+i]*(1-u)+c.tr[f1*3+i]*u); return {L,tr}; }
+  // world turns (R) and joint positions (X) from parent-relative turns; the root moves by the clip's hip travel, scaled to this body
+  function fk(L,tr){ const nb=data.nb,R=new Array(nb),X=new Array(nb),kh=J0[1]/91.7;
+    for(let k=0;k<nb;k++){ const p=data.par[k]; if(p<0){ R[k]=L[k]; X[k]=[J0[3*k]+tr[0]*kh,J0[3*k+1]+tr[1]*kh,J0[3*k+2]+tr[2]*kh]; }
+      else { R[k]=qmul(R[p],L[k]); X[k]=addv(X[p],qrot(R[p],sub(jp(J0,k),jp(J0,p)))); } } return {R,X}; }
+  // turn a bone and everything below it by q about point c
+  function turn(S,k,q,c){ data.sub[k].forEach(b=>{ S.R[b]=qmul(q,S.R[b]); S.X[b]=addv(c,qrot(q,sub(S.X[b],c))); }); }
+  // the double-biceps flex: upper arms out level, forearms up, by weight w (the hands and fingers ride along)
+  function flex(S,w){ ["L","R"].forEach(sd=>{ const sx=sd==="L"?1:-1;
+    [["upperarm01."+sd,[sx*.97,.2,-.1]],["lowerarm01."+sd,[-sx*.28,.95,.12]]].forEach(([nm,goal])=>{ const k=data.bi[nm],cur=limb(S,nm),q=qlerp([0,0,0,1],qbetween(cur,goal),w); turn(S,k,q,S.X[k]); }); }); }
+  // an arm segment's direction now: shoulder to elbow, or elbow to wrist
+  function limb(S,nm){ const sd=nm.slice(-1),bi=data.bi; return /^upper/.test(nm)?sub(S.X[bi["lowerarm01."+sd]],S.X[bi["upperarm01."+sd]]):sub(S.X[bi["wrist."+sd]],S.X[bi["lowerarm01."+sd]]); }
+  const qaa=(ax,deg)=>{ const h=deg*Math.PI/360,s=Math.sin(h),l=Math.hypot(...ax)||1; return [ax[0]/l*s,ax[1]/l*s,ax[2]/l*s,Math.cos(h)]; };
+  // two-bone leg IK: hip–knee–ankle reaches the foot's target, the knee kept in the plane it already bends in (forward);
+  // each foot then takes its own turn (flat, toes turned out a little, or tipped while it steps)
+  function legs(S,feet){ const L1=[],L2=[],sides=["L","R"].map(sd=>({h:data.bi["upperleg01."+sd],k:data.bi["lowerleg01."+sd],f:data.bi["foot."+sd]}));
+    // first lower the whole body if a leg could not reach its foot (a knee never locks past straight)
+    let drop=0; sides.forEach((s,i)=>{ const l1=len(sub(jp(J0,s.k),jp(J0,s.h))),l2=len(sub(jp(J0,s.f),jp(J0,s.k))),Lm=(l1+l2)*.997,h=S.X[s.h],a=feet[i].p,dx=h[0]-a[0],dz=h[2]-a[2];
+      const need=(h[1]-a[1])-Math.sqrt(Math.max(0,Lm*Lm-dx*dx-dz*dz)); if(need>drop) drop=need; L1.push(l1); L2.push(l2); });
+    if(drop>0) S.X.forEach(x=>{ x[1]-=drop; });
+    sides.forEach((s,i)=>{ const Hp=S.X[s.h],T=feet[i].p,l1=L1[i],l2=L2[i];
+      // the knee's bending plane: the leg's own forward (the pelvis's forward, turned with the toes) keeps it from bowing out
+      const fwd=qrot(S.R[data.bi.root],[0,0,1]);
+      let d=len(sub(T,Hp)); const u=sub(T,Hp).map(x=>x/(d||1)); d=Math.max(Math.abs(l1-l2)+.01,Math.min(l1+l2-.01,d));
+      const a=(l1*l1-l2*l2+d*d)/(2*d),r=Math.sqrt(Math.max(0,l1*l1-a*a)),fd=fwd[0]*u[0]+fwd[1]*u[1]+fwd[2]*u[2];
+      let pp=[fwd[0]-u[0]*fd,fwd[1]-u[1]*fd,fwd[2]-u[2]*fd]; const pl=len(pp); pp=pl>1e-4?pp.map(x=>x/pl):[0,0,1];
+      const K=S.X[s.k],K2=[Hp[0]+u[0]*a+pp[0]*r,Hp[1]+u[1]*a+pp[1]*r,Hp[2]+u[2]*a+pp[2]*r];
+      turn(S,s.h,qbetween(sub(K,Hp),sub(K2,Hp)),Hp);
+      turn(S,s.k,qbetween(sub(S.X[s.f],S.X[s.k]),sub(T,S.X[s.k])),S.X[s.k]);
+      turn(S,s.f,qmul(feet[i].r,qcon(S.R[s.f])),S.X[s.f]); }); }
+  // ---- standing at ease: MakeHuman's own proportions, posed. Feet about hip-width under the hips, toes out 7°; arms
+  // hanging at the sides with the elbows a little bent; the fingers loosely curled (the animation library's resting
+  // hand). The person waits the way people do: the weight drifts from one leg to the other every few seconds (the
+  // pelvis moves over the loaded foot and drops on the free side, so that knee softens, and the trunk tilts back so the
+  // head stays level), the free foot now and then steps to a new spot (only once the weight is fully on the other foot,
+  // so the centre of mass is over the foot that stands), the chest rises with each breath, and the head looks around. ----
+  let idl=null, seed=7;
+  const rnd=()=>{ seed=(seed*16807)%2147483647; return seed/2147483647; };
+  function idleReset(){ seed=7; const base=["L","R"].map(sd=>{ const sx=sd==="L"?1:-1,hp=jp(J0,data.bi["upperleg01."+sd]),an=jp(J0,data.bi["foot."+sd]);
+      return {p:[hp[0]*.92,an[1],an[2]+1.5*H/170],yaw:sx*7}; });
+    idl={base, feet:base.map(b=>({p:b.p.slice(),yaw:b.yaw,from:null,to:null,t:0})), w:0,wFrom:0,wTo:0,wt:1,wDur:1, hold:2.5, look:[0,0],lookTo:[0,0],lookHold:2, breath:0, step:-1, steps:0}; }
+  const ss=x=>{ x=Math.max(0,Math.min(1,x)); return x*x*(3-2*x); };
+  function idleStep(dt){ const I=idl;
+    // weight: a smooth move to a new share, then a hold
+    if(I.wt<1){ I.wt=Math.min(1,I.wt+dt/I.wDur); I.w=I.wFrom+(I.wTo-I.wFrom)*ss(I.wt); }
+    else if(I.step<0&&(I.hold-=dt)<=0){
+      // fully on one leg: perhaps step with the free foot first
+      if(Math.abs(I.w)>.99&&rnd()<.55){ const fi=I.w>0?1:0,b=I.base[fi],f=I.feet[fi],s=H/170; f.from=f.p.slice(); f.to=[b.p[0]+(rnd()-.5)*4*s,b.p[1],b.p[2]+(rnd()-.5)*6*s]; f.fy=f.yaw; f.ty=b.yaw+(rnd()-.5)*10; f.t=0; I.step=fi; I.steps++; I.hold=.6+rnd()*1.2; }
+      else { const opts=[-1,-.45,0,.45,1].filter(x=>Math.abs(x-I.w)>.3); I.wFrom=I.w; I.wTo=opts[Math.floor(rnd()*opts.length)]; I.wt=0; I.wDur=1.1+rnd()*.9; I.hold=1.5+rnd()*3.5; } }
+    // a step: the free foot lifts about 4 cm, moves and sets down flat over half a second
+    if(I.step>=0){ const f=I.feet[I.step]; f.t=Math.min(1,f.t+dt/.55); const e=ss(f.t),lift=Math.sin(Math.PI*f.t)*4*H/170;
+      f.p=[f.from[0]+(f.to[0]-f.from[0])*e,f.from[1]+(f.to[1]-f.from[1])*e+lift,f.from[2]+(f.to[2]-f.from[2])*e]; f.yaw=f.fy+(f.ty-f.fy)*e; if(f.t>=1) I.step=-1; }
+    // the head looks somewhere else now and then, easing toward it
+    if((I.lookHold-=dt)<=0){ I.lookTo=[(rnd()-.5)*34,(rnd()-.6)*10]; I.lookHold=1.8+rnd()*3.5; }
+    const k=1-Math.exp(-dt*2.2); I.look=[I.look[0]+(I.lookTo[0]-I.look[0])*k,I.look[1]+(I.lookTo[1]-I.look[1])*k]; I.breath+=dt; }
+  // the standing pose for the current state: parent-relative turns, the pelvis over the loaded foot, the arms hanging
+  function stand(){ const I=idl,nb=data.nb,L=new Array(nb).fill(null).map(()=>[0,0,0,1]),w=I.w,bi=data.bi,s=H/170;
+    const hx=jp(J0,bi["upperleg01.L"])[0], br=Math.sin(I.breath*2*Math.PI/4.4);
+    L[bi.root]=qaa([0,0,1],-w*4.5);                                    // the pelvis drops on the free side
+    L[bi.spine04]=qaa([0,0,1],w*2.6); L[bi.spine03]=qaa([0,0,1],w*1.8); // the trunk tilts back so the head stays level
+    L[bi.spine02]=qaa([1,0,0],-1.2*br); L[bi.spine01]=qaa([1,0,0],-.6*br);
+    ["neck01","neck02"].forEach(n=>{ L[bi[n]]=qmul(qaa([0,1,0],I.look[0]*.2),qaa([1,0,0],I.look[1]*.25)); });
+    L[bi.head]=qmul(qaa([0,1,0],I.look[0]*.6),qaa([1,0,0],I.look[1]*.5));
+    // the fingers' rest from the animation library's idle (relative to the hand, so they curl the same on any arm)
+    const c=data.clips.idle; for(let k=0;k<nb;k++) if(/^finger/.test(data.skel[k].name)){ const o=k*4; L[k]=[c.L[o],c.L[o+1],c.L[o+2],c.L[o+3]]; }
+    const S=fk(L,[0,-Math.abs(w)*.4,0]);
+    // the arms hang: goals in the chest's frame, so they ride along as the trunk sways
+    const Rc=S.R[bi.spine01];
+    ["L","R"].forEach(sd=>{ const sx=sd==="L"?1:-1,sw=-w*.03*sx;
+      [["upperarm01."+sd,[sx*.16+sw,-.985,.04]],["lowerarm01."+sd,[sx*.05,-.95,.3]]].forEach(([nm,g])=>{ const k=bi[nm],goal=qrot(Rc,g);
+        turn(S,k,qbetween(limb(S,nm),goal),S.X[k]); }); });
+    return S; }
+  const UPPER=()=>data._upper||(data._upper=new Set(data.sub[data.bi.spine04]));
+  // the pose now: standing at ease, a running reaction blended on the upper body (the legs keep standing), the flex,
+  // then the feet where they stand
+  function poseAt(time){ let S=stand(),fw=0;
+    if(react){ const e=time-react.start,inn=.1,out=.3,w=Math.max(0,Math.min(1,e/inn,(react.dur-e)/out));
+      if(e>react.dur) react=null;
+      else if(react.flex) fw=w*w*(3-2*w);
+      else { const sm=sample(react.clip,e,false),up=UPPER(),L=S.R.map((q,k)=>data.par[k]<0?q:qmul(qcon(S.R[data.par[k]]),q));
+        for(const k of up) L[k]=qlerp(L[k],sm.L[k],w*(k===data.bi.spine04?.6:1));
+        const X0=S.X[data.bi.root],R0=S.R[data.bi.root],nb=data.nb,R=new Array(nb),X=new Array(nb);
+        for(let k=0;k<nb;k++){ const p=data.par[k]; if(p<0){ R[k]=R0; X[k]=X0; } else { R[k]=qmul(R[p],L[k]); X[k]=addv(X[p],qrot(R[p],sub(jp(J0,k),jp(J0,p)))); } }
+        S={R,X}; } }
+    if(fw>0) flex(S,fw);
+    // balance: the body above the feet moves so its centre of mass is over mid-foot (3 cm in front of the ankle), between
+    // the feet by how the weight is shared, over the loaded foot when it is all on one leg; then the legs reach the feet
+    const F=idl.feet,c=com(S),wl=(1+idl.w)/2,tx=F[1].p[0]+(F[0].p[0]-F[1].p[0])*wl,tz=F[1].p[2]+(F[0].p[2]-F[1].p[2])*wl+3*H/170;
+    S.X.forEach(x=>{ x[0]+=tx-c[0]; x[2]+=tz-c[2]; });
+    legs(S,F.map(f=>({p:f.p,r:qaa([0,1,0],f.yaw)})));
+    return S; }
+  // centre of mass from Winter's segment masses (shares of body mass) at their centres along each segment
+  const SEGM=[["root","neck01",.497,.5],["upperarm01.L","lowerarm01.L",.028,.436],["upperarm01.R","lowerarm01.R",.028,.436],["lowerarm01.L","wrist.L",.016,.43],["lowerarm01.R","wrist.R",.016,.43],
+    ["upperleg01.L","lowerleg01.L",.1,.433],["upperleg01.R","lowerleg01.R",.1,.433],["lowerleg01.L","foot.L",.0465,.433],["lowerleg01.R","foot.R",.0465,.433]];
+  function com(S){ const b=data.bi,X=S.X; let m=0; const c=[0,0,0],put=(p,w)=>{ m+=w; c[0]+=p[0]*w; c[1]+=p[1]*w; c[2]+=p[2]*w; };
+    SEGM.forEach(([a,e,w,f])=>{ const A=X[b[a]],E=X[b[e]]; put([A[0]+(E[0]-A[0])*f,A[1]+(E[1]-A[1])*f,A[2]+(E[2]-A[2])*f],w); });
+    put(X[b.head],.081); ["L","R"].forEach(sd=>{ put(X[b["wrist."+sd]],.006); put(X[b["foot."+sd]],.0145); }); return c.map(x=>x/m); }
+  // skin: every drawn vertex follows its four strongest bones; hair and brows ride on the head
+  function skin(S){ const nb=data.nb,M=new Float32Array(nb*12);
+    for(let k=0;k<nb;k++){ const q=S.R[k],x=q[0],y=q[1],z=q[2],w=q[3],m=[1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w),2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w),2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)];
+      const j=jp(J0,k),t=[S.X[k][0]-(m[0]*j[0]+m[1]*j[1]+m[2]*j[2]),S.X[k][1]-(m[3]*j[0]+m[4]*j[1]+m[5]*j[2]),S.X[k][2]-(m[6]*j[0]+m[7]*j[1]+m[8]*j[2])];
+      M.set(m,k*12); M[k*12+9]=t[0]; M[k*12+10]=t[1]; M[k*12+11]=t[2]; }
+    const wi=data.wi,ww=data.ww;
+    for(let v=0;v<data.nR;v++){ const x=Q[3*v],y=Q[3*v+1],z=Q[3*v+2]; let ox=0,oy=0,oz=0;
+      for(let i=0;i<4;i++){ const w=ww[4*v+i]; if(!w) continue; const o=wi[4*v+i]*12,f=w/255;
+        ox+=f*(M[o]*x+M[o+1]*y+M[o+2]*z+M[o+9]); oy+=f*(M[o+3]*x+M[o+4]*y+M[o+5]*z+M[o+10]); oz+=f*(M[o+6]*x+M[o+7]*y+M[o+8]*z+M[o+11]); }
+      P[3*v]=ox; P[3*v+1]=oy; P[3*v+2]=oz; }
+    const hk=data.bi.head,o=hk*12; [[hair,hairOff],[brow,browOff]].forEach(([c,off])=>{ if(!c) return;
+      for(let v=0;v<c.length/3;v++){ const x=c[3*v],y=c[3*v+1],z=c[3*v+2],d=3*(off+v); P[d]=M[o]*x+M[o+1]*y+M[o+2]*z+M[o+9]; P[d+1]=M[o+3]*x+M[o+4]*y+M[o+5]*z+M[o+10]; P[d+2]=M[o+6]*x+M[o+7]*y+M[o+8]*z+M[o+11]; } }); }
+  function normals(){ N.fill(0); const t=triAll;
+    for(let i=0;i<t.length;i+=3){ const a=3*t[i],b=3*t[i+1],c=3*t[i+2],ux=P[b]-P[a],uy=P[b+1]-P[a+1],uz=P[b+2]-P[a+2],vx=P[c]-P[a],vy=P[c+1]-P[a+1],vz=P[c+2]-P[a+2],x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;
+      N[a]+=x;N[a+1]+=y;N[a+2]+=z;N[b]+=x;N[b+1]+=y;N[b+2]+=z;N[c]+=x;N[c+1]+=y;N[c+2]+=z; }
+    for(let i=0;i<N.length;i+=3){ const l=Math.hypot(N[i],N[i+1],N[i+2])||1; N[i]/=l;N[i+1]/=l;N[i+2]/=l; } }
+  let S0=null;   // the last pose, for the tests and for picking
+  function pose(time){ S0=poseAt(time); skin(S0); normals(); if(gl){ upload("p",P); upload("n",N); } }
+  // ---- colour ----
   const rgb=c=>{ c=(c||"").trim(); if(c.startsWith("rgb")){ const m=c.match(/[\d.]+/g)||[136,136,136]; return [m[0]/255,m[1]/255,m[2]/255]; } if(!/^#[0-9a-f]{3,6}$/i.test(c)) return [.53,.53,.53];
     if(c.length===4) c="#"+c[1]+c[1]+c[2]+c[2]+c[3]+c[3]; const v=parseInt(c.slice(1,7),16); return [(v>>16&255)/255,(v>>8&255)/255,(v&255)/255]; };
-  // per-vertex colour: the body grey, a muscle group mixed toward its colour by this week's share of the set target (the
-  // picked one stays bright and the rest fade); two neighbour-averaging passes soften the borders between groups
-  function colors(){ const n=data.h.n,cs=getComputedStyle(document.documentElement),base=rgb(cs.getPropertyValue("--av-base")||"#e4e4ea"),tc=[base];
-    for(let r=1;r<NAMES.length;r++){ const g=NAMES[r],a=tint[g]>0?(.25+.75*Math.min(1,tint[g])):0,m=rgb((typeof MCOLOR!=="undefined"&&MCOLOR[g])||"#888"),w=pick===r?Math.max(a,.55):(pick?a*.3:a);
-      tc[r]=[0,1,2].map(i=>base[i]+(m[i]-base[i])*w); }
-    let Cc=new Float32Array(3*n); for(let v=0;v<n;v++){ const c=tc[data.reg[v]]||base; Cc[3*v]=c[0];Cc[3*v+1]=c[1];Cc[3*v+2]=c[2]; }
-    for(let it=0;it<2;it++){ const O=new Float32Array(3*n); for(let v=0;v<n;v++){ const a=data.st[v],e=data.st[v+1]; let x=0,y=0,z=0; for(let i=a;i<e;i++){ const u=3*data.nb[i]; x+=Cc[u];y+=Cc[u+1];z+=Cc[u+2]; }
-      const m=e-a||1; O[3*v]=(Cc[3*v]+x/m)/2; O[3*v+1]=(Cc[3*v+1]+y/m)/2; O[3*v+2]=(Cc[3*v+2]+z/m)/2; } Cc=O; }
+  const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+  // what each drawn body vertex wears, from the shaped body's own landmarks: shorts from the waist to mid-thigh, a sports
+  // top for women from under the bust to above it, trainers below the ankle; the eyes' irises face forward
+  function zones(){ const n=data.nR,z=new Uint8Array(n),bn=k=>data.skel[k].name,J=k=>jp(J0,data.bi[k]),s=H/170;
+    const hip=J("upperleg01.L"),knee=J("lowerleg01.L"),ank=J("foot.L"),thighCut=knee[1]+(hip[1]-knee[1])*.5,waist=hip[1]+10*s;
+    const ub=data.h.rings["underbust-circ"],ubY=ub.reduce((a,v)=>a+Q[3*v+1],0)/ub.length;
+    const ec={}; for(let v=0;v<n;v++){ const nm=bn(data.wi[4*v]); if(/^eye\./.test(nm)){ const e=ec[nm]||(ec[nm]={x:0,y:0,z:0,n:0,zmax:-1e9}); e.x+=Q[3*v];e.y+=Q[3*v+1];e.z+=Q[3*v+2];e.n++; if(Q[3*v+2]>e.zmax) e.zmax=Q[3*v+2]; } }
+    for(let v=0;v<n;v++){ const nm=bn(data.wi[4*v]),y=Q[3*v+1],arm=/arm|wrist|finger|metacarpal|hand/.test(nm),leg=/upperleg|pelvis|root|spine05|spine04/.test(nm);
+      if(/^eye\./.test(nm)){ const e=ec[nm],cz=e.z/e.n; z[v]=Q[3*v+2]>cz+(e.zmax-cz)*.72?5:4; continue; }
+      if(/^(foot|toe)/.test(nm)&&y<ank[1]+3*s){ z[v]=y<1.3*s?3:2; continue; }
+      if(!arm&&(leg||/upperleg/.test(nm))&&y>thighCut&&y<waist){ z[v]=1; continue; }
+      if(look.sex==="f"&&!arm&&/spine0[123]|breast|clavicle/.test(nm)&&y>ubY-2*s&&y<ubY+15*s){ z[v]=6; continue; } }
+    return z; }
+  // per-vertex colour: skin, kit, eyes, hair; a muscle group mixed toward its colour by this week's share of the set target
+  // (the picked one stays bright, the rest fade); borders between muscle groups shaded; two averaging passes soften edges
+  function colors(){ const n=data.nR,cs=getComputedStyle(document.documentElement),acc=rgb(cs.getPropertyValue("--accent")||"#ff6a2b"),sk=rgb(SKIN[look.skin]||SKIN["3"]),hc=rgb(HAIRC[look.hairColor]||HAIRC.brown);
+    const KIT=[null,rgb("#2a2c33"),rgb("#f0f0f3"),rgb("#c6c7cd"),rgb("#f2efe8"),rgb("#3a2a20"),acc], Cc=new Float32Array(3*nDraw);
+    const tw=[0]; for(let r=1;r<NAMES.length;r++){ const a=tint[NAMES[r]]>0?(.18+.42*Math.min(1,tint[NAMES[r]])):0; tw[r]=pick===r?Math.max(a,.62):(pick?a*.35:a); }   // a wash on the skin, strong only for the picked muscle
+    for(let v=0;v<n;v++){ const zz=part.z[v],r=data.reg[v]; let c=zz?KIT[zz]:sk;
+      if(!zz&&!data.isHead[v]){ let edge=0; for(let i=data.st[v];i<data.st[v+1];i++){ const rr=data.reg[data.nbr[i]]; if(rr!==r&&(rr||r)) { edge=1; break; } } if(edge) c=c.map(x=>x*.86); }
+      if(r&&tw[r]>0&&zz!==2&&zz!==3) c=mix(c,rgb((typeof MCOLOR!=="undefined"&&MCOLOR[NAMES[r]])||"#888"),tw[r]*(zz?.3:1));
+      Cc[3*v]=c[0];Cc[3*v+1]=c[1];Cc[3*v+2]=c[2]; }
+    for(let it=0;it<2;it++){ const O=Cc.slice(); for(let v=0;v<n;v++){ if(part.z[v]>=4) continue; const a=data.st[v],e=data.st[v+1]; let x=0,y=0,z=0; for(let i=a;i<e;i++){ const u=3*data.nbr[i]; x+=Cc[u];y+=Cc[u+1];z+=Cc[u+2]; }
+      const m=e-a||1; O[3*v]=(Cc[3*v]+x/m)/2; O[3*v+1]=(Cc[3*v+1]+y/m)/2; O[3*v+2]=(Cc[3*v+2]+z/m)/2; } Cc.set(O.subarray(0,3*n)); }
+    for(let v=n;v<nDraw;v++){ const c=v>=browOff?hc.map(x=>x*.7):hc; Cc[3*v]=c[0];Cc[3*v+1]=c[1];Cc[3*v+2]=c[2]; }
     return Cc; }
-  // ---- WebGL 1: one draw of the whole body; light fixed to the camera, a soft darker rim where the surface turns away ----
+  // ---- WebGL 1: light from the camera's upper left, a soft sheen, a darker rim where the surface turns away ----
   const VS="attribute vec3 p;attribute vec3 n;attribute vec3 c;uniform mat4 PV;uniform mat3 R;uniform vec3 O;varying vec3 vn;varying vec3 vc;varying vec3 vp;void main(){vec3 w=R*(p-O);vn=R*n;vc=c;vp=w;gl_Position=PV*vec4(w,1.0);}";
-  const FS="precision mediump float;varying vec3 vn;varying vec3 vc;varying vec3 vp;uniform vec3 eye;void main(){vec3 N=normalize(vn),V=normalize(eye-vp),L=normalize(vec3(-.35,.55,.75));float d=max(dot(N,L),0.0),r=max(dot(N,V),0.0);vec3 col=vc*(.6+.46*d);col*=mix(.68,1.0,pow(r,.5));gl_FragColor=vec4(col,1.0);}";
+  const FS="precision mediump float;varying vec3 vn;varying vec3 vc;varying vec3 vp;uniform vec3 eye;void main(){vec3 N=normalize(vn),V=normalize(eye-vp),L=normalize(vec3(-.35,.55,.75));float d=max(dot(N,L),0.0),r=max(dot(N,V),0.0),s=pow(max(dot(reflect(-L,N),V),0.0),24.0);vec3 col=vc*(.55+.5*d)+vec3(.09)*s;col*=mix(.7,1.0,pow(r,.5));gl_FragColor=vec4(col,1.0);}";
   function sh(type,src){ const s=gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s); if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
   function init(canvas){ const g=canvas.getContext("webgl",{antialias:true,alpha:true,premultipliedAlpha:true})||canvas.getContext("experimental-webgl"); if(!g) return false; gl=g; cv=canvas;
     prog=gl.createProgram(); gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS)); gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS)); gl.linkProgram(prog); gl.useProgram(prog);
-    ["PV","R","O","eye"].forEach(u=>{ U[u]=gl.getUniformLocation(prog,u); }); ["p","n","c"].forEach(a=>{ A[a]=gl.getAttribLocation(prog,a); B[a]=gl.createBuffer(); });
-    B.i=gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,B.i); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,data.tri,gl.STATIC_DRAW); nTri=data.tri.length; gl.enable(gl.DEPTH_TEST); return true; }
+    ["PV","R","O","eye"].forEach(u=>{ U[u]=gl.getUniformLocation(prog,u); }); ["p","n","c"].forEach(a=>{ A[a]=gl.getAttribLocation(prog,a); B[a]=gl.createBuffer(); }); B.i=gl.createBuffer(); gl.enable(gl.DEPTH_TEST); return true; }
   function upload(name,arr){ gl.bindBuffer(gl.ARRAY_BUFFER,B[name]); gl.bufferData(gl.ARRAY_BUFFER,arr,gl.DYNAMIC_DRAW); }
-  function rot(){ const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);   // turn about y, then tilt about x (column-major)
-    return [cy,sp*sy,-cp*sy, 0,cp,sp, sy,-sp*cy,cp*cy]; }
-  // camera on +z looking at the body's middle, far enough back that the whole height (and the arms' width) fits
+  function rot(){ const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch); return [cy,sp*sy,-cp*sy, 0,cp,sp, sy,-sp*cy,cp*cy]; }
   function view(){ const w=cv.clientWidth||300,h=cv.clientHeight||300,asp=w/h,tf=Math.tan(14*Math.PI/180),f=1/tf,dist=Math.max(H*.585/tf,RW*1.08/(tf*asp)),n=dist*.3,fa=dist*2;
     const P4=[f/asp,0,0,0, 0,f,0,0, 0,0,(fa+n)/(n-fa),-1, 0,0,2*fa*n/(n-fa),0], M=new Array(16);
-    for(let c=0;c<4;c++) for(let r=0;r<4;r++) M[c*4+r]=P4[c*4+r]+(c===3?-dist*P4[8+r]:0);   // perspective × move back by dist
+    for(let c=0;c<4;c++) for(let r=0;r<4;r++) M[c*4+r]=P4[c*4+r]+(c===3?-dist*P4[8+r]:0);
     return {PV:M,eye:[0,0,dist],dist,f,asp}; }
   function draw(){ if(!gl||!P||!cv.isConnected) return; const dpr=Math.min(2,window.devicePixelRatio||1),w=Math.round(cv.clientWidth*dpr),h=Math.round(cv.clientHeight*dpr); if(!w||!h) return;
     if(cv.width!==w||cv.height!==h){ cv.width=w; cv.height=h; }
@@ -4269,23 +4438,31 @@ const AV3=(function(){
     const v=view(); gl.uniformMatrix4fv(U.PV,false,new Float32Array(v.PV)); gl.uniformMatrix3fv(U.R,false,new Float32Array(rot())); gl.uniform3fv(U.O,new Float32Array(ctr)); gl.uniform3fv(U.eye,new Float32Array(v.eye));
     ["p","n","c"].forEach(a=>{ gl.bindBuffer(gl.ARRAY_BUFFER,B[a]); gl.enableVertexAttribArray(A[a]); gl.vertexAttribPointer(A[a],3,gl.FLOAT,false,0,0); });
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,B.i); gl.drawElements(gl.TRIANGLES,nTri,gl.UNSIGNED_SHORT,0); }
-  // the first appearance turns the body in from the side and eases to rest; a flick keeps turning and slows down
+  // the loop: 30 poses a second while the card is on screen; the first appearance turns the body in from the side
   function loop(now){ raf=0; let more=false;
     if(t0){ const k=Math.min(1,(now-t0)/1100),e=1-Math.pow(1-k,3); yaw=Y0-1.3*(1-e); if(k<1) more=true; else t0=0; }
     if(Math.abs(vyaw)>.0005){ yaw+=vyaw; vyaw*=.92; more=true; }
-    draw(); if(more) raf=requestAnimationFrame(loop); }
+    const live=visible&&!document.hidden&&!reduce()&&!frozen;
+    if(live&&now-lastPose>=1000/FPS-2){ const dt=Math.min(.1,(now-(lastPose||now))/1000); clock+=dt; idleStep(dt); lastPose=now; pose(clock); }
+    if(!live) lastPose=0;
+    draw(); if(more||live||react) raf=requestAnimationFrame(loop); }
   const kick=()=>{ if(!raf) raf=requestAnimationFrame(loop); };
-  // the muscle under a point of the canvas: a ray from the camera against every triangle of the turned body (Möller–Trumbore)
-  function pickAt(x,y){ const v=view(),w=cv.clientWidth,h=cv.clientHeight,dx=(2*x/w-1)*v.asp/v.f,dy=(1-2*y/h)/v.f,R=rot(),t=data.tri,n=data.h.n,W=new Float32Array(3*n);
-    for(let i=0;i<n;i++){ const a=P[3*i]-ctr[0],b=P[3*i+1]-ctr[1],c=P[3*i+2]-ctr[2]; W[3*i]=R[0]*a+R[3]*b+R[6]*c; W[3*i+1]=R[1]*a+R[4]*b+R[7]*c; W[3*i+2]=R[2]*a+R[5]*b+R[8]*c; }
+  // ---- picking: a ray from the camera against every drawn triangle (Möller–Trumbore); hair and face count as the head ----
+  function pickAt(x,y){ const v=view(),w=cv.clientWidth,h=cv.clientHeight,dx=(2*x/w-1)*v.asp/v.f,dy=(1-2*y/h)/v.f,Rm=rot(),t=triAll,W=new Float32Array(3*nDraw);
+    for(let i=0;i<nDraw;i++){ const a=P[3*i]-ctr[0],b=P[3*i+1]-ctr[1],c=P[3*i+2]-ctr[2]; W[3*i]=Rm[0]*a+Rm[3]*b+Rm[6]*c; W[3*i+1]=Rm[1]*a+Rm[4]*b+Rm[7]*c; W[3*i+2]=Rm[2]*a+Rm[5]*b+Rm[8]*c; }
     const oz=v.dist; let best=1e9,hit=-1;
     for(let i=0;i<t.length;i+=3){ const a=3*t[i],b=3*t[i+1],c=3*t[i+2],e1x=W[b]-W[a],e1y=W[b+1]-W[a+1],e1z=W[b+2]-W[a+2],e2x=W[c]-W[a],e2y=W[c+1]-W[a+1],e2z=W[c+2]-W[a+2];
       const px=dy*e2z+e2y,py=-e2x-dx*e2z,pz=dx*e2y-dy*e2x,det=e1x*px+e1y*py+e1z*pz; if(Math.abs(det)<1e-9) continue;   // p = D × e2 with D = (dx, dy, −1)
-      const inv=1/det,sx=-W[a],sy=-W[a+1],sz=oz-W[a+2],u=(sx*px+sy*py+sz*pz)*inv; if(u<-1e-5||u>1+1e-5) continue;   // a little slack, so a ray along a shared edge can't slip between two triangles
+      const inv=1/det,sx=-W[a],sy=-W[a+1],sz=oz-W[a+2],u=(sx*px+sy*py+sz*pz)*inv; if(u<-1e-5||u>1+1e-5) continue;   // a little slack, so a ray along a shared edge can't slip through
       const qx=sy*e1z-sz*e1y,qy=sz*e1x-sx*e1z,qz=sx*e1y-sy*e1x,vv=(dx*qx+dy*qy-qz)*inv; if(vv<-1e-5||u+vv>1+1e-5) continue;
-      const tt=(e2x*qx+e2y*qy+e2z*qz)*inv; if(tt>0&&tt<best){ best=tt; const r0=data.reg[t[i]],r1=data.reg[t[i+1]]; hit=r0===r1||r0===data.reg[t[i+2]]?r0:r1; } }
+      const tt=(e2x*qx+e2y*qy+e2z*qz)*inv; if(tt>0&&tt<best){ best=tt; const k=part.code,r0=k[t[i]],r1=k[t[i+1]]; hit=r0===r1||r0===k[t[i+2]]?r0:r1; } }
     return hit; }
-  function setPick(r){ pick=r; upload("c",colors()); kick(); onPick&&onPick(pick?NAMES[pick]:null); }
+  // a poke: the reaction where it landed, then the muscle's panel
+  function poke(hit){ if(reduce()||!data) return;
+    const g=NAMES[hit]||"", share=tint[g]||0, arm=/Biceps|Triceps|Forearms|Shoulders/.test(g);
+    const r=hit===HEAD?{clip:"hitHead"}:hit<=0?{clip:"hitChest"}:share>=.8?(arm?{flex:1,dur:1.6}:{clip:"yes",dur:1.7}):share<=0?{clip:"no",dur:1.7}:{clip:"hitChest"};
+    react={clip:r.clip,flex:!!r.flex,start:clock,dur:r.dur||(data.clips[r.clip].dur+.25)}; kick(); return r.flex?"flex":r.clip; }
+  function setPick(r){ pick=r; C=colors(); upload("c",C); kick(); onPick&&onPick(pick?NAMES[pick]:null); }
   function bind(canvas){ let down=null,last=null,moved=false,lastTap=0;
     canvas.addEventListener("pointerdown",e=>{ down={x:e.clientX,y:e.clientY}; last={x:e.clientX,y:e.clientY,t:performance.now()}; moved=false; vyaw=0; t0=0; });
     canvas.addEventListener("pointermove",e=>{ if(!down||!gl) return;
@@ -4294,18 +4471,35 @@ const AV3=(function(){
     canvas.addEventListener("pointerup",e=>{ if(!down||!gl) return; down=null; if(moved){ if(reduce()) vyaw=0; return; }
       const r=canvas.getBoundingClientRect(),hit=pickAt(e.clientX-r.left,e.clientY-r.top),now=performance.now();
       if(hit<0){ if(now-lastTap<350){ yaw=Y0; pitch=.05; vyaw=0; kick(); } lastTap=now; if(pick) setPick(0); return; }
-      lastTap=0; setPick(hit&&pick!==hit?hit:0); });
+      lastTap=0; poke(hit); setPick(hit>0&&hit!==HEAD&&pick!==hit?hit:0); });
     canvas.addEventListener("pointercancel",()=>{ down=null; });
     canvas.addEventListener("click",e=>e.stopPropagation());
     canvas.addEventListener("webglcontextlost",e=>{ e.preventDefault(); gl=null; cv=null; shapeKey=""; });
-    canvas.addEventListener("webglcontextrestored",()=>{ onLost&&onLost(); }); }
-  // draws the body on a canvas; later calls reshape or recolour only what changed. body: see shape(); tints: {group: share of the weekly target}
-  async function show(canvas,body,tints,cb,lost){ onPick=cb; onLost=lost; await load();
-    if(cv!==canvas||!gl){ if(!init(canvas)) throw new Error("webgl"); if(!bound.has(canvas)){ bind(canvas); bound.add(canvas); } shapeKey=""; pick=0; yaw=Y0; if(!reduce()) t0=performance.now(); }
-    const key=JSON.stringify(body); if(key!==shapeKey){ shapeKey=key; P=shape(body); N=normals(P); upload("p",P); upload("n",N); }
-    tint=tints||{}; upload("c",colors()); kick(); }
-  return {supported, show, load, NAMES, clear:()=>{ if(pick&&gl) setPick(0); }, redraw:()=>{ if(gl){ upload("c",colors()); kick(); } },
-    _pickAt:(x,y)=>pickAt(x,y), _state:()=>({yaw,pitch,pick,H,n:data&&data.h.n,anim:!!(t0||raf)}), _setYaw:v=>{ yaw=v; t0=0; vyaw=0; kick(); }, _ring:site=>P?ringLen(P,site):null, _span:()=>P?span(P):null};
+    canvas.addEventListener("webglcontextrestored",()=>{ onLost&&onLost(); });
+    if(window.IntersectionObserver) new IntersectionObserver(es=>{ visible=es[es.length-1].isIntersecting; if(visible) kick(); }).observe(canvas);
+    document.addEventListener("visibilitychange",()=>{ if(!document.hidden) kick(); }); }
+  // builds what is drawn: the body's drawn vertices, then the hair, then the brows; their triangles; what each vertex is
+  function assemble(){ const n=data.nR,hc=look.hair&&look.hair!=="none"?data.clo[look.hair]:null,bc=data.clo.eyebrow001;
+    hair=hc?cloRest(hc):null; brow=bc?cloRest(bc):null; hairOff=n; browOff=n+(hair?hc.n:0); nDraw=browOff+(brow?bc.n:0);
+    const tri=new Uint16Array(data.tri.length+(hc?hc.tri.length:0)+(bc?bc.tri.length:0)); tri.set(data.tri); let o=data.tri.length;
+    if(hc){ for(let i=0;i<hc.tri.length;i++) tri[o+i]=hc.tri[i]+hairOff; o+=hc.tri.length; } if(bc) for(let i=0;i<bc.tri.length;i++) tri[o+i]=bc.tri[i]+browOff;
+    triAll=tri; nTri=tri.length; P=new Float32Array(3*nDraw); N=new Float32Array(3*nDraw);
+    const code=new Uint8Array(nDraw); for(let v=0;v<n;v++) code[v]=data.isHead[v]?HEAD:data.reg[v]; code.fill(HEAD,n);
+    part={z:zones(),code}; if(gl){ gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,B.i); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,tri,gl.STATIC_DRAW); } }
+  // draws the body on a canvas; later calls reshape, re-dress or recolour only what changed. body: see shape(); tints:
+  // {group: share of the weekly target}; lk: {skin, hair, hairColor, sex}
+  async function show(canvas,body,tints,cb,lost,lk){ onPick=cb; onLost=lost; await load();
+    if(cv!==canvas||!gl){ if(!init(canvas)) throw new Error("webgl"); if(!bound.has(canvas)){ bind(canvas); bound.add(canvas); } shapeKey=""; lookKey=""; pick=0; yaw=Y0; if(!reduce()) t0=performance.now(); }
+    look=Object.assign({},look,lk||{},{sex:body.sex});
+    const key=JSON.stringify(body),lkey=JSON.stringify(look);
+    if(key!==shapeKey){ shapeKey=key; lookKey=""; Q=shape(body); J0=joints(Q); idl=null; }
+    if(lkey!==lookKey){ lookKey=lkey; assemble(); }
+    if(!idl||key!==idl.key){ idleReset(); idl.key=key; }
+    tint=tints||{}; pose(clock); C=colors(); upload("c",C); kick(); }
+  const bound=new WeakSet();
+  return {supported, show, load, NAMES, SKIN, HAIRC, HAIRS:["short02","short04","bob02","ponytail01","afro01","none"], clear:()=>{ if(pick&&gl) setPick(0); }, redraw:()=>{ if(gl&&part){ C=colors(); upload("c",C); kick(); } },
+    _pickAt:(x,y)=>pickAt(x,y), _poke:h=>poke(h), _react:(clip,flexOn)=>{ react={clip,flex:!!flexOn,start:clock,dur:flexOn?1.6:(data.clips[clip].dur+.25)}; return react; }, _sim:(sec,dtt)=>{ const out=[]; dtt=dtt||1/30; for(let t=0;t<sec;t+=dtt){ clock+=dtt; idleStep(dtt); const S=poseAt(clock); out.push({X:S.X.map(x=>x.slice()),step:idl.step,w:idl.w,feet:idl.feet.map(f=>f.p.slice())}); } return out; }, _idle:()=>idl, _freeze:v=>{ frozen=!!v; if(!v) kick(); }, _pose:t=>{ pose(t); return {R:S0.R,X:S0.X,P,nR:data.nR}; }, _info:()=>({bi:data.bi,par:data.par,skel:data.skel.map(b=>b.name),J0,wi:data.wi,clips:Object.keys(data.clips).map(k=>[k,data.clips[k].dur]),react,clock}),
+    _state:()=>({yaw,pitch,pick,H,n:data&&data.nR,anim:!!(t0||raf),nDraw}), _setYaw:v=>{ yaw=v; t0=0; vyaw=0; kick(); }, _ring:site=>Q?ringLen(Q,site):null, _span:()=>Q?span(Q):null};
 })();
 // ---- the avatar on Me: the person's body in 3D (AV3 above), or the exercise figure's body (FIG) where WebGL is missing,
 // standing at the top of the page with its muscles tinted by this week's sets. On the 3D body a tap on a muscle opens
@@ -4328,6 +4522,8 @@ function avatarBody(){ const pb=personalBody(),sx=pb.sex,R=AV_REF[sx],H=pb.H||(s
   if(pb.knee) dlen["lowerleg-height"]=dk;
   if(pb.span){ const da=(pb.span-R.span*k)/2; dlen["upperarm-length"]=da*.52; dlen["lowerarm-length"]=da*.48; }
   return {sex:sx, H:Math.round(H*10)/10, wt:+cl(wt,-1,1).toFixed(3), lift:+cl(lift,0,1).toFixed(3), girths, dlen}; }
+// the avatar's look: skin tone, hair style and colour (settings, so they sync); a woman gets a ponytail until she picks
+function avLook(){ const f=settings.sex==="female"; return {skin:settings.avSkin||"3", hair:settings.avHair||(f?"ponytail01":"short02"), hairColor:settings.avHairColor||"brown"}; }
 function avTints(){ const det=expandLegacyMtot(weeklyEquiv(muscleVolume(7,"sets","total").totals,7)||{}), tint={};
   GAUGE_GROUPS.concat(["Forearms","Lower Back"]).forEach(g=>{ const v=gaugeVal(det,g); if(v>0) tint[g]=v/WEEKLY_SET_TARGET; });
   return {det, tint}; }
@@ -4345,7 +4541,7 @@ function renderAvatar(){ const box=$("meBody"); if(!box) return;
   const fig=box.querySelector(".avfig"), cv=fig.querySelector("canvas");
   box.classList.toggle("is3d", !!cv);
   if(cv){ const flat=fig.querySelector(".avflat"); if(!fig.classList.contains("ready")) flat.innerHTML=FIG.avatar(tint);   // the flat figure stands in while the mesh loads
-    AV3.show(cv, avatarBody(), tint, g=>{ avPick=g; renderAvText(); }, renderAvatar).then(()=>fig.classList.add("ready"))
+    AV3.show(cv, avatarBody(), tint, g=>{ avPick=g; renderAvText(); }, renderAvatar, avLook()).then(()=>fig.classList.add("ready"))
       .catch(()=>{ av3Failed=true; avPick=null; box.innerHTML=""; renderAvatar(); }); }
   else fig.innerHTML=FIG.avatar(tint);
   renderAvText(det); }
@@ -4355,11 +4551,25 @@ function renderAvText(det){ const box=$("meBody"), t=box&&box.querySelector(".av
   const onT=GAUGE_GROUPS.filter(g=>gaugeVal(det,g)>=WEEKLY_SET_MIN).length;
   t.innerHTML='<div class="avh">Your body</div>'
     +'<div class="avl">'+(Object.keys(hist).length?onT+' of '+GAUGE_GROUPS.length+' muscle groups trained enough this week':'Your muscles light up here as you train')+'</div>'
-    +'<div class="avn">'+(FIG.own?'Shaped to your height and measurements.':'A standard body until you add your height and measurements.')+(is3d?' Drag to turn it, tap a muscle.':'')+'</div>'
-    +'<button class="btn tinted sm" type="button" id="avMeasure">'+(FIG.own?'Measurements':'Make it yours')+'</button>'; }
+    +'<div class="avn">'+(FIG.own?'Shaped to your height and measurements.':'A standard body until you add your height and measurements.')+(is3d?' Drag to turn it, poke a muscle.':'')+'</div>'
+    +'<div class="avbtns"><button class="btn tinted sm" type="button" id="avMeasure">'+(FIG.own?'Measurements':'Make it yours')+'</button>'+(is3d?'<button class="btn tinted sm" type="button" id="avLookBtn">Look</button>':'')+'</div>'; }
+// the look sheet: skin tone, hair style and hair colour for the 3D body
+const AV_HAIR={short02:"Short",short04:"Cropped",bob02:"Bob",ponytail01:"Ponytail",afro01:"Afro",none:"None"};
+const AV_HAIRC={black:"Black",brown:"Brown",blonde:"Blonde",red:"Red",grey:"Grey"};
+function renderLook(){ const box=$("lookBody"); if(!box) return; const L=avLook();
+  const sw=(kind,val,col,label)=>'<button class="lsw'+(L[kind]===val?' on':'')+'" type="button" data-k="'+kind+'" data-v="'+val+'" style="background:'+col+'" aria-label="'+label+'" aria-pressed="'+(L[kind]===val)+'"></button>';
+  box.innerHTML='<div class="lsec"><div class="lh">Skin</div><div class="lrow">'+Object.keys(AV3.SKIN).map((k,i)=>sw("skin",k,AV3.SKIN[k],"Skin tone "+(i+1))).join("")+'</div></div>'
+    +'<div class="lsec"><div class="lh">Hair</div><div class="lrow">'+Object.keys(AV_HAIR).map(k=>'<button class="btn sm '+(L.hair===k?'tinted on':'plain')+'" type="button" data-k="hair" data-v="'+k+'" aria-pressed="'+(L.hair===k)+'">'+AV_HAIR[k]+'</button>').join("")+'</div></div>'
+    +'<div class="lsec"><div class="lh">Hair colour</div><div class="lrow">'+Object.keys(AV_HAIRC).map(k=>sw("hairColor",k,AV3.HAIRC[k],AV_HAIRC[k])).join("")+'</div></div>'; }
+(function(){ const box=$("lookBody"); if(!box) return;
+  box.addEventListener("click", async e=>{ const b=e.target.closest("[data-k]"); if(!b) return; const key={skin:"avSkin",hair:"avHair",hairColor:"avHairColor"}[b.dataset.k];
+    settings[key]=b.dataset.v; await sset("settings",settings); renderLook(); renderAvatar(); haptic&&haptic(6); });
+  if($("lookClose")) $("lookClose").onclick=()=>closeSheet("Look");
+  if($("scrimLook")) $("scrimLook").onclick=()=>closeSheet("Look"); })();
 (function(){ const b=$("meBody"); if(!b) return; const go=()=>{ if(typeof _editing==="function"&&_editing()) return; openMuscles(); };
   b.addEventListener("click", e=>{ if(e.target.closest("canvas")) return;
     const act=e.target.closest("[data-act]"); if(act && avPick){ const g=avPick; AV3.clear(); avPick=null; renderAvText(); musMapAct(act.dataset.act, g); return; }
+    if(e.target.closest("#avLookBtn")){ renderLook(); openSheet("Look"); return; }
     if(e.target.closest("#avMeasure")){ if(!settings.heightCm && !FIG.own) toast("Add your height in Settings and a few tape measurements.",true); openMeasure(); return; }
     if(!e.target.closest("button")) go(); });
   b.addEventListener("keydown", e=>{ if((e.key==="Enter"||e.key===" ")&&e.target===b){ e.preventDefault(); go(); } }); })();
