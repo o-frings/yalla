@@ -13,7 +13,7 @@
  * worker; the new SW then re-fetches the shell with cache:"reload" (bypassing the HTTP cache) and deletes the old
  * cache on activate, so a friend on weak signal still gets the update once it has downloaded.
  */
-const CACHE = "yalla-v254";
+const CACHE = "yalla-v255";
 // Split so one optional asset can't take the install down. addAll is all-or-nothing, so a single 404 or
 // a flaky 750 KB icon used to leave the worker "installed" with an EMPTY cache — the trailing catch made
 // the failure invisible, and skipWaiting was chained after addAll so it was skipped too.
@@ -21,6 +21,10 @@ const SHELL = ["./", "./index.html", "./app.css", "./app.js", "./evidence.json"]
 const EXTRAS = ["./manifest.webmanifest", "./icon-1024.png"];                       // nice to have offline
 const OWN = new Set(SHELL.map((u) => new URL(u, self.location.href).pathname));     // paths served from the cached set
 const WAIT = 2000;   // ms a launch waits for the fresh set before it opens the cached one
+// Big files that change only with their ?v= (the 3D body's mesh): cache-first in a cache that survives deploys, so a
+// phone downloads them once; a new ?v= replaces the old copy.
+const KEEP = "yalla-keep";
+const KEPT = /\/avatar\.bin\.gz$/;
 
 self.addEventListener("install", (e) => {
   // Pre-cache with cache:"reload" so install ALWAYS bypasses the browser's HTTP cache
@@ -41,7 +45,7 @@ self.addEventListener("activate", (e) => {
     // Only sweep the old caches once the new one actually holds the app. Otherwise a half-installed
     // worker deletes the last good cache and an offline cold start has nothing to serve.
     caches.open(CACHE).then((c) => c.match("./app.js")).then((ok) =>
-      ok ? caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))) : null
+      ok ? caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== KEEP).map((k) => caches.delete(k)))) : null
     ).then(() => self.clients.claim())
   );
 });
@@ -52,6 +56,7 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(req.url);
   if (url.origin === self.location.origin && OWN.has(url.pathname))
     e.respondWith((req.mode === "navigate" ? refresh() : Promise.resolve()).then(() => saved(req)));
+  else if (url.origin === self.location.origin && KEPT.test(url.pathname)) e.respondWith(kept(req, url));
   else e.respondWith(fresh(req));
 });
 
@@ -78,6 +83,18 @@ function refresh() {
       .catch(() => {})
       .then(() => { clearTimeout(t); done(); });
   });
+}
+
+// A kept file: the stored copy, or fetch it once, store it and drop older versions of the same path.
+function kept(req, url) {
+  return caches.open(KEEP).then((c) => c.match(req).then((hit) => hit || fetch(req).then((res) => {
+    if (res.ok) {
+      const copy = res.clone();   // now, before the page reads the body
+      c.keys().then((ks) => Promise.all(ks.filter((k) => new URL(k.url).pathname === url.pathname && k.url !== req.url).map((k) => c.delete(k))))
+        .then(() => c.put(req, copy)).catch(() => {});
+    }
+    return res;
+  })));
 }
 
 // Everything else: network-first, cache fallback.

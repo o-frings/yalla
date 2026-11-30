@@ -1359,6 +1359,23 @@
   .avl{ font-size:var(--t-md); color:var(--ink); line-height:1.35; }
   .avn{ font-size:var(--t-sm); color:var(--l2); line-height:1.35; }
   .avtxt .btn{ margin-top:4px; }
+  /* the 3D body: a tall canvas beside the text; the flat figure shows until the mesh has loaded. pan-y leaves a vertical
+     drag to the page scroll, so only a sideways drag turns the body */
+  :root{ --av-base:#e4e4ea; } html.dark{ --av-base:#8c8c94; }
+  .panel.bodyav.is3d{ align-items:stretch; padding-left:var(--s2); }
+  .avfig.av3{ position:relative; width:46%; max-width:230px; height:300px; }
+  .avfig.av3 canvas{ position:absolute; inset:0; width:100%; height:100%; touch-action:pan-y; cursor:grab; opacity:0; transition:opacity .35s; }
+  .avfig.av3.ready canvas{ opacity:1; }
+  .avfig.av3 .avflat{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; transition:opacity .35s; }
+  .avfig.av3 .avflat svg{ height:240px; }
+  .avfig.av3.ready .avflat{ opacity:0; pointer-events:none; }
+  .is3d .avtxt{ justify-content:center; }
+  .avpick{ margin:0; width:100%; padding:var(--s3); }
+  .avpick .mmh{ flex-wrap:wrap; row-gap:2px; }
+  .avpick .mmh span{ margin-left:0; flex-basis:100%; }
+  .avpick .mmbtns{ gap:6px; }
+  .avpick .mmbtns .btn{ min-height:32px; padding:5px 12px; }
+  @media (prefers-reduced-motion: reduce){ .avfig.av3 canvas, .avfig.av3 .avflat{ transition:none; } }
   /* the balance sheet's body map: tappable muscles, one picked at a time */
   .mmap{ padding-bottom:var(--s2); }
   .mmap .bm{ height:210px; }

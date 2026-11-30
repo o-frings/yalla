@@ -4176,20 +4176,192 @@ function personalBody(){ const g=id=>{ const m=mLatest(id); return m?m.v:null; }
   if($("measureClose")) $("measureClose").onclick=()=>closeSheet("Measure");
   if($("scrimMeasure")) $("scrimMeasure").onclick=()=>closeSheet("Measure");
 })();
-// ---- the avatar on Me: the exercise figure's body (the person's own proportions, or the standard body) standing at the
-// top of the page, its muscles tinted by this week's sets; tap it for the balance sheet, or measure to make it yours ----
+// ---- the 3D avatar on Me: MakeHuman's base human (CC0 1.0, makehumancommunity.org), shaped to the person (see
+// avatarBody below): sex, weight, muscle, segment lengths, each tape girth fitted on MakeHuman's own measuring ring, then
+// scaled to their height. Drawn in the figures' grey with each muscle group tinted by this week's sets. Drag to turn it,
+// tap a muscle for its panel, double-tap the background to bring it back to its resting turn. The mesh (avatar.bin.gz, about 0.5 MB) loads the first time Me
+// shows it and is kept by the service worker; without WebGL or gzip streams the flat figure stays. ----
+const AV3=(function(){
+  const NAMES=["","Chest","Shoulders","Biceps","Triceps","Core","Back","Glutes","Quads","Hamstrings","Calves","Forearms","Lower Back"];
+  const Y0=.42, ARMS=.45, SRC="avatar.bin.gz?v=1";
+  let data=null, loading=null, gl=null, cv=null, prog=null, U={}, A={}, B={}, P=null, N=null, nTri=0, ok=null;
+  let yaw=Y0, pitch=.05, vyaw=0, raf=0, shapeKey="", tint={}, pick=0, onPick=null, onLost=null, ctr=[0,90,0], H=180, RW=55, t0=0;
+  const bound=new WeakSet(), reduce=()=>!!(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches);
+  function supported(){ if(ok!==null) return ok;
+    try{ const c=document.createElement("canvas"); ok=!!(window.WebGLRenderingContext && typeof DecompressionStream!=="undefined" && (c.getContext("webgl")||c.getContext("experimental-webgl"))); }catch(e){ ok=false; } return ok; }
+  async function bytes(){ const r=await fetch(SRC); if(!r.ok) throw new Error("avatar "+r.status); const ab=await r.arrayBuffer(), u=new Uint8Array(ab,0,2);
+    if(u[0]!==0x1f||u[1]!==0x8b) return ab;   // a server that already unzipped it
+    return new Response(new Blob([ab]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(); }
+  function load(){ if(!loading) loading=bytes().then(ab=>{
+      const dv=new DataView(ab), hl=dv.getUint32(0,true), h=JSON.parse(new TextDecoder().decode(new Uint8Array(ab,4,hl))), o=4+hl, T={};
+      h.targets.forEach(t=>{ T[t.name]={idx:new Uint16Array(ab,o+t.off,t.n), d:new Int8Array(ab,o+t.off+2*t.n,3*t.n), s:t.scale}; });
+      const d={h, base:new Float32Array(ab,o+h.pos,3*h.n), tri:new Uint16Array(ab,o+h.tri,3*h.tris), reg:new Uint8Array(ab,o+h.reg,h.n), arm:h.arm!=null?new Uint8Array(ab,o+h.arm,h.n):null, T};
+      // neighbours of every vertex (compressed rows), for the nipple smoothing and the soft edges between muscle colours
+      const deg=new Uint16Array(h.n), t=d.tri; for(let i=0;i<t.length;i++) deg[t[i]]+=2;
+      const st=new Uint32Array(h.n+1); for(let v=0;v<h.n;v++) st[v+1]=st[v]+deg[v]; const nb=new Uint16Array(st[h.n]), fill=st.slice(0,h.n);
+      for(let i=0;i<t.length;i+=3) for(let k=0;k<3;k++){ const v=t[i+k]; nb[fill[v]++]=t[i+(k+1)%3]; nb[fill[v]++]=t[i+(k+2)%3]; }
+      d.st=st; d.nb=nb; data=d; return d; }).catch(e=>{ loading=null; throw e; });
+    return loading; }
+  // morph targets: sparse int8 deltas; deltaAt gives one vertex's delta (to measure a ring with a target applied)
+  const lut={};
+  function deltaAt(name,v){ const t=data.T[name]; if(!t) return null; let m=lut[name]; if(!m){ m=lut[name]=new Map(); for(let i=0;i<t.idx.length;i++) m.set(t.idx[i],i); }
+    const i=m.get(v); return i==null?null:[t.d[3*i]*t.s,t.d[3*i+1]*t.s,t.d[3*i+2]*t.s]; }
+  function add(Q,name,w){ const t=data.T[name]; if(!t||!w) return; const k=t.s*w; for(let i=0;i<t.idx.length;i++){ const j=3*t.idx[i]; Q[j]+=t.d[3*i]*k; Q[j+1]+=t.d[3*i+1]*k; Q[j+2]+=t.d[3*i+2]*k; } }
+  function ringLen(Q,name,tg,w){ const r=data.h.rings[name]; if(!r) return 0; let L=0,a=null;
+    for(let i=0;i<r.length;i++){ const v=r[i],d=tg?deltaAt(tg,v):null,p=[Q[3*v]+(d?d[0]*w:0),Q[3*v+1]+(d?d[1]*w:0),Q[3*v+2]+(d?d[2]*w:0)]; if(a) L+=Math.hypot(p[0]-a[0],p[1]-a[1],p[2]-a[2]); a=p; } return L; }
+  // bring a ring to `want` (model units) with its own measure target; the ring is linear in the target's weight
+  function fit(Q,site,want){ const L0=ringLen(Q,site); if(!(L0>0)||!(want>0)) return; const tg=site+(want>L0?":incr":":decr"),dL=ringLen(Q,site,tg,1)-L0; if(Math.abs(dL)<1e-6) return;
+    add(Q,tg,Math.max(0,Math.min(1.6,(want-L0)/dL))); }
+  function span(Q){ let lo=1e9,hi=-1e9; for(let i=1;i<Q.length;i+=3){ if(Q[i]<lo) lo=Q[i]; if(Q[i]>hi) hi=Q[i]; } return [lo,hi]; }
+  // b: {sex:"m"|"f", H (cm), wt (−1…1, MakeHuman's lightest to heaviest), lift (0…1, how muscular), girths:{ring:cm},
+  // dlen:{ring:cm longer (+) or shorter than the standard body}}
+  function shape(b){ const Q=new Float32Array(data.base),sx=b.sex==="f"?"female":"male",wt=Math.max(-1,Math.min(1,b.wt||0)); add(Q,sx,1);
+    add(Q,sx+(wt>=0?":weight+":":weight-"),Math.abs(wt));
+    add(Q,sx+":muscle+",Math.max(0,Math.min(1,b.lift||0)));
+    let [lo,hi]=span(Q),k=b.H/(hi-lo);
+    Object.keys(b.dlen||{}).forEach(site=>{ const d=b.dlen[site]; if(Math.abs(d)>=.3) fit(Q,site,ringLen(Q,site)+d/k); });
+    [lo,hi]=span(Q); k=b.H/(hi-lo);
+    Object.keys(b.girths||{}).forEach(site=>{ const g=b.girths[site]; if(g) fit(Q,site,g/k); });
+    // the nipples smoothed flat (Laplacian passes over a small patch), so the body reads as a mannequin
+    const sm=data.h.smooth||[]; for(let it=0;it<8;it++) sm.forEach(v=>{ let x=0,y=0,z=0; const a=data.st[v],e=data.st[v+1];
+      for(let i=a;i<e;i++){ const u=data.nb[i]; x+=Q[3*u];y+=Q[3*u+1];z+=Q[3*u+2]; } const m=e-a; if(!m) return; Q[3*v]+=(x/m-Q[3*v])*.6; Q[3*v+1]+=(y/m-Q[3*v+1])*.6; Q[3*v+2]+=(z/m-Q[3*v+2])*.6; });
+    // the arms swung down from MakeHuman's A-pose (about 40° out) to hang about 14° from the body: each vertex turns about
+    // the shoulder joint, in the body's frontal plane, by its share in the arm, so the shoulder bends smoothly
+    if(data.arm && data.h.pivot) ["l","r"].forEach(sd=>{ const pv=data.h.pivot[sd],c=[0,0,0]; pv.ids.forEach(v=>{ c[0]+=Q[3*v]; c[1]+=Q[3*v+1]; }); c[0]=c[0]/pv.ids.length+pv.off[0]; c[1]=c[1]/pv.ids.length+pv.off[1];
+      const sg=sd==="l"?1:-1, A=-sg*ARMS; for(let v=0;v<data.h.n;v++){ const w=data.arm[v]; if(!w||Q[3*v]*sg<=0) continue; const a=A*w/255,ca=Math.cos(a),sa=Math.sin(a),x=Q[3*v]-c[0],y=Q[3*v+1]-c[1];
+        Q[3*v]=c[0]+x*ca-y*sa; Q[3*v+1]=c[1]+x*sa+y*ca; } });
+    [lo,hi]=span(Q); k=b.H/(hi-lo); for(let i=0;i<Q.length;i+=3){ Q[i]*=k; Q[i+1]=(Q[i+1]-lo)*k; Q[i+2]*=k; }
+    H=b.H; ctr=[0,b.H*.5,0]; RW=0; for(let i=0;i<Q.length;i+=3){ const r=Math.hypot(Q[i],Q[i+2]); if(r>RW) RW=r; } return Q; }   // RW: the widest reach from the body's axis, at any turn
+  function normals(Q){ const n=data.h.n,Nn=new Float32Array(3*n),t=data.tri;
+    for(let i=0;i<t.length;i+=3){ const a=3*t[i],b=3*t[i+1],c=3*t[i+2],ux=Q[b]-Q[a],uy=Q[b+1]-Q[a+1],uz=Q[b+2]-Q[a+2],vx=Q[c]-Q[a],vy=Q[c+1]-Q[a+1],vz=Q[c+2]-Q[a+2],x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;
+      Nn[a]+=x;Nn[a+1]+=y;Nn[a+2]+=z;Nn[b]+=x;Nn[b+1]+=y;Nn[b+2]+=z;Nn[c]+=x;Nn[c+1]+=y;Nn[c+2]+=z; }
+    for(let i=0;i<Nn.length;i+=3){ const l=Math.hypot(Nn[i],Nn[i+1],Nn[i+2])||1; Nn[i]/=l;Nn[i+1]/=l;Nn[i+2]/=l; } return Nn; }
+  const rgb=c=>{ c=(c||"").trim(); if(c.startsWith("rgb")){ const m=c.match(/[\d.]+/g)||[136,136,136]; return [m[0]/255,m[1]/255,m[2]/255]; } if(!/^#[0-9a-f]{3,6}$/i.test(c)) return [.53,.53,.53];
+    if(c.length===4) c="#"+c[1]+c[1]+c[2]+c[2]+c[3]+c[3]; const v=parseInt(c.slice(1,7),16); return [(v>>16&255)/255,(v>>8&255)/255,(v&255)/255]; };
+  // per-vertex colour: the body grey, a muscle group mixed toward its colour by this week's share of the set target (the
+  // picked one stays bright and the rest fade); two neighbour-averaging passes soften the borders between groups
+  function colors(){ const n=data.h.n,cs=getComputedStyle(document.documentElement),base=rgb(cs.getPropertyValue("--av-base")||"#e4e4ea"),tc=[base];
+    for(let r=1;r<NAMES.length;r++){ const g=NAMES[r],a=tint[g]>0?(.25+.75*Math.min(1,tint[g])):0,m=rgb((typeof MCOLOR!=="undefined"&&MCOLOR[g])||"#888"),w=pick===r?Math.max(a,.55):(pick?a*.3:a);
+      tc[r]=[0,1,2].map(i=>base[i]+(m[i]-base[i])*w); }
+    let Cc=new Float32Array(3*n); for(let v=0;v<n;v++){ const c=tc[data.reg[v]]||base; Cc[3*v]=c[0];Cc[3*v+1]=c[1];Cc[3*v+2]=c[2]; }
+    for(let it=0;it<2;it++){ const O=new Float32Array(3*n); for(let v=0;v<n;v++){ const a=data.st[v],e=data.st[v+1]; let x=0,y=0,z=0; for(let i=a;i<e;i++){ const u=3*data.nb[i]; x+=Cc[u];y+=Cc[u+1];z+=Cc[u+2]; }
+      const m=e-a||1; O[3*v]=(Cc[3*v]+x/m)/2; O[3*v+1]=(Cc[3*v+1]+y/m)/2; O[3*v+2]=(Cc[3*v+2]+z/m)/2; } Cc=O; }
+    return Cc; }
+  // ---- WebGL 1: one draw of the whole body; light fixed to the camera, a soft darker rim where the surface turns away ----
+  const VS="attribute vec3 p;attribute vec3 n;attribute vec3 c;uniform mat4 PV;uniform mat3 R;uniform vec3 O;varying vec3 vn;varying vec3 vc;varying vec3 vp;void main(){vec3 w=R*(p-O);vn=R*n;vc=c;vp=w;gl_Position=PV*vec4(w,1.0);}";
+  const FS="precision mediump float;varying vec3 vn;varying vec3 vc;varying vec3 vp;uniform vec3 eye;void main(){vec3 N=normalize(vn),V=normalize(eye-vp),L=normalize(vec3(-.35,.55,.75));float d=max(dot(N,L),0.0),r=max(dot(N,V),0.0);vec3 col=vc*(.6+.46*d);col*=mix(.68,1.0,pow(r,.5));gl_FragColor=vec4(col,1.0);}";
+  function sh(type,src){ const s=gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s); if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+  function init(canvas){ const g=canvas.getContext("webgl",{antialias:true,alpha:true,premultipliedAlpha:true})||canvas.getContext("experimental-webgl"); if(!g) return false; gl=g; cv=canvas;
+    prog=gl.createProgram(); gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS)); gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS)); gl.linkProgram(prog); gl.useProgram(prog);
+    ["PV","R","O","eye"].forEach(u=>{ U[u]=gl.getUniformLocation(prog,u); }); ["p","n","c"].forEach(a=>{ A[a]=gl.getAttribLocation(prog,a); B[a]=gl.createBuffer(); });
+    B.i=gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,B.i); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,data.tri,gl.STATIC_DRAW); nTri=data.tri.length; gl.enable(gl.DEPTH_TEST); return true; }
+  function upload(name,arr){ gl.bindBuffer(gl.ARRAY_BUFFER,B[name]); gl.bufferData(gl.ARRAY_BUFFER,arr,gl.DYNAMIC_DRAW); }
+  function rot(){ const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);   // turn about y, then tilt about x (column-major)
+    return [cy,sp*sy,-cp*sy, 0,cp,sp, sy,-sp*cy,cp*cy]; }
+  // camera on +z looking at the body's middle, far enough back that the whole height (and the arms' width) fits
+  function view(){ const w=cv.clientWidth||300,h=cv.clientHeight||300,asp=w/h,tf=Math.tan(14*Math.PI/180),f=1/tf,dist=Math.max(H*.585/tf,RW*1.08/(tf*asp)),n=dist*.3,fa=dist*2;
+    const P4=[f/asp,0,0,0, 0,f,0,0, 0,0,(fa+n)/(n-fa),-1, 0,0,2*fa*n/(n-fa),0], M=new Array(16);
+    for(let c=0;c<4;c++) for(let r=0;r<4;r++) M[c*4+r]=P4[c*4+r]+(c===3?-dist*P4[8+r]:0);   // perspective × move back by dist
+    return {PV:M,eye:[0,0,dist],dist,f,asp}; }
+  function draw(){ if(!gl||!P||!cv.isConnected) return; const dpr=Math.min(2,window.devicePixelRatio||1),w=Math.round(cv.clientWidth*dpr),h=Math.round(cv.clientHeight*dpr); if(!w||!h) return;
+    if(cv.width!==w||cv.height!==h){ cv.width=w; cv.height=h; }
+    gl.viewport(0,0,w,h); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT); gl.useProgram(prog);
+    const v=view(); gl.uniformMatrix4fv(U.PV,false,new Float32Array(v.PV)); gl.uniformMatrix3fv(U.R,false,new Float32Array(rot())); gl.uniform3fv(U.O,new Float32Array(ctr)); gl.uniform3fv(U.eye,new Float32Array(v.eye));
+    ["p","n","c"].forEach(a=>{ gl.bindBuffer(gl.ARRAY_BUFFER,B[a]); gl.enableVertexAttribArray(A[a]); gl.vertexAttribPointer(A[a],3,gl.FLOAT,false,0,0); });
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,B.i); gl.drawElements(gl.TRIANGLES,nTri,gl.UNSIGNED_SHORT,0); }
+  // the first appearance turns the body in from the side and eases to rest; a flick keeps turning and slows down
+  function loop(now){ raf=0; let more=false;
+    if(t0){ const k=Math.min(1,(now-t0)/1100),e=1-Math.pow(1-k,3); yaw=Y0-1.3*(1-e); if(k<1) more=true; else t0=0; }
+    if(Math.abs(vyaw)>.0005){ yaw+=vyaw; vyaw*=.92; more=true; }
+    draw(); if(more) raf=requestAnimationFrame(loop); }
+  const kick=()=>{ if(!raf) raf=requestAnimationFrame(loop); };
+  // the muscle under a point of the canvas: a ray from the camera against every triangle of the turned body (Möller–Trumbore)
+  function pickAt(x,y){ const v=view(),w=cv.clientWidth,h=cv.clientHeight,dx=(2*x/w-1)*v.asp/v.f,dy=(1-2*y/h)/v.f,R=rot(),t=data.tri,n=data.h.n,W=new Float32Array(3*n);
+    for(let i=0;i<n;i++){ const a=P[3*i]-ctr[0],b=P[3*i+1]-ctr[1],c=P[3*i+2]-ctr[2]; W[3*i]=R[0]*a+R[3]*b+R[6]*c; W[3*i+1]=R[1]*a+R[4]*b+R[7]*c; W[3*i+2]=R[2]*a+R[5]*b+R[8]*c; }
+    const oz=v.dist; let best=1e9,hit=-1;
+    for(let i=0;i<t.length;i+=3){ const a=3*t[i],b=3*t[i+1],c=3*t[i+2],e1x=W[b]-W[a],e1y=W[b+1]-W[a+1],e1z=W[b+2]-W[a+2],e2x=W[c]-W[a],e2y=W[c+1]-W[a+1],e2z=W[c+2]-W[a+2];
+      const px=dy*e2z+e2y,py=-e2x-dx*e2z,pz=dx*e2y-dy*e2x,det=e1x*px+e1y*py+e1z*pz; if(Math.abs(det)<1e-9) continue;   // p = D × e2 with D = (dx, dy, −1)
+      const inv=1/det,sx=-W[a],sy=-W[a+1],sz=oz-W[a+2],u=(sx*px+sy*py+sz*pz)*inv; if(u<-1e-5||u>1+1e-5) continue;   // a little slack, so a ray along a shared edge can't slip between two triangles
+      const qx=sy*e1z-sz*e1y,qy=sz*e1x-sx*e1z,qz=sx*e1y-sy*e1x,vv=(dx*qx+dy*qy-qz)*inv; if(vv<-1e-5||u+vv>1+1e-5) continue;
+      const tt=(e2x*qx+e2y*qy+e2z*qz)*inv; if(tt>0&&tt<best){ best=tt; const r0=data.reg[t[i]],r1=data.reg[t[i+1]]; hit=r0===r1||r0===data.reg[t[i+2]]?r0:r1; } }
+    return hit; }
+  function setPick(r){ pick=r; upload("c",colors()); kick(); onPick&&onPick(pick?NAMES[pick]:null); }
+  function bind(canvas){ let down=null,last=null,moved=false,lastTap=0;
+    canvas.addEventListener("pointerdown",e=>{ down={x:e.clientX,y:e.clientY}; last={x:e.clientX,y:e.clientY,t:performance.now()}; moved=false; vyaw=0; t0=0; });
+    canvas.addEventListener("pointermove",e=>{ if(!down||!gl) return;
+      if(!moved && Math.hypot(e.clientX-down.x,e.clientY-down.y)>6){ moved=true; try{ canvas.setPointerCapture(e.pointerId); }catch(_){} }
+      if(moved){ const dx=e.clientX-last.x,dy=e.clientY-last.y,now=performance.now(); yaw+=dx*.012; pitch=Math.max(-.3,Math.min(.4,pitch+dy*.004)); vyaw=dx*.012*Math.min(1,16/Math.max(1,now-last.t)); last={x:e.clientX,y:e.clientY,t:now}; kick(); } });
+    canvas.addEventListener("pointerup",e=>{ if(!down||!gl) return; down=null; if(moved){ if(reduce()) vyaw=0; return; }
+      const r=canvas.getBoundingClientRect(),hit=pickAt(e.clientX-r.left,e.clientY-r.top),now=performance.now();
+      if(hit<0){ if(now-lastTap<350){ yaw=Y0; pitch=.05; vyaw=0; kick(); } lastTap=now; if(pick) setPick(0); return; }
+      lastTap=0; setPick(hit&&pick!==hit?hit:0); });
+    canvas.addEventListener("pointercancel",()=>{ down=null; });
+    canvas.addEventListener("click",e=>e.stopPropagation());
+    canvas.addEventListener("webglcontextlost",e=>{ e.preventDefault(); gl=null; cv=null; shapeKey=""; });
+    canvas.addEventListener("webglcontextrestored",()=>{ onLost&&onLost(); }); }
+  // draws the body on a canvas; later calls reshape or recolour only what changed. body: see shape(); tints: {group: share of the weekly target}
+  async function show(canvas,body,tints,cb,lost){ onPick=cb; onLost=lost; await load();
+    if(cv!==canvas||!gl){ if(!init(canvas)) throw new Error("webgl"); if(!bound.has(canvas)){ bind(canvas); bound.add(canvas); } shapeKey=""; pick=0; yaw=Y0; if(!reduce()) t0=performance.now(); }
+    const key=JSON.stringify(body); if(key!==shapeKey){ shapeKey=key; P=shape(body); N=normals(P); upload("p",P); upload("n",N); }
+    tint=tints||{}; upload("c",colors()); kick(); }
+  return {supported, show, load, NAMES, clear:()=>{ if(pick&&gl) setPick(0); }, redraw:()=>{ if(gl){ upload("c",colors()); kick(); } },
+    _pickAt:(x,y)=>pickAt(x,y), _state:()=>({yaw,pitch,pick,H,n:data&&data.h.n,anim:!!(t0||raf)}), _setYaw:v=>{ yaw=v; t0=0; vyaw=0; kick(); }, _ring:site=>P?ringLen(P,site):null, _span:()=>P?span(P):null};
+})();
+// ---- the avatar on Me: the person's body in 3D (AV3 above), or the exercise figure's body (FIG) where WebGL is missing,
+// standing at the top of the page with its muscles tinted by this week's sets. On the 3D body a tap on a muscle opens
+// its panel in the card (sets, tape trend, grow / protect / measure); a tap on the text opens the balance sheet ----
+let avPick=null, av3Failed=false;
+const AV_RING={neck:"neck-circ",chest:"bust-circ",waist:"waist-circ",hips:"hips-circ",thigh:"thigh-circ",calf:"calf-circ",arm:"upperarm-circ"};
+const AV_REF={m:{H:175.5,sit:91.8,knee:55.3,span:181.2},f:{H:162.6,sit:85.7,knee:51,span:165.7}};   // ANSUR II medians, as in FIG's REF
+// the 3D body's inputs. Weight: the fat-mass index when body fat is known (so muscle doesn't read as fat), else the BMI;
+// muscle: the fat-free mass index (FFMI 19 men / 15 women = none, +6 / +5 = MakeHuman's most muscular), else the stated
+// experience. Lengths: sitting height, knee height and arm span against the median body of that height.
+function avatarBody(){ const pb=personalBody(),sx=pb.sex,R=AV_REF[sx],H=pb.H||(sx==="f"?162.6:180),k=H/R.H,m2=(H/100)*(H/100);
+  const kg=bw&&bw.length&&settings.heightCm?bwNow():null, bf=+settings.bodyfatPct||0, ref=sx==="f"?22.5:24, cl=(v,a,c)=>Math.max(a,Math.min(c,v));
+  let wt=0, lift=0;
+  if(kg && bf>2 && bf<60){ const fmi=kg*bf/100/m2, ffmi=kg*(1-bf/100)/m2, f0=sx==="f"?6.8:4.8;
+    wt=fmi>=f0?(fmi-f0)/(sx==="f"?8:7):-(f0-fmi)/(sx==="f"?3:2.5); lift=(ffmi-(sx==="f"?15:19))/(sx==="f"?5:6); }
+  else { if(kg){ const bmi=kg/m2; wt=bmi>=ref?(bmi-ref)/12:-(ref-bmi)/6; } lift={beginner:.1,intermediate:.25,advanced:.4}[settings.exp]||0; }
+  const girths={}; Object.keys(AV_RING).forEach(s=>{ if(pb[s]) girths[AV_RING[s]]=pb[s]; });
+  const dlen={}, ds=pb.sit?pb.sit-R.sit*k:0, dk=pb.knee?pb.knee-R.knee*k:0;
+  if(pb.sit){ dlen["napetowaist-dist"]=ds; dlen["upperleg-height"]=-ds-dk; } else if(pb.knee) dlen["upperleg-height"]=-dk;   // the same stature: a longer trunk or shin takes from the thigh
+  if(pb.knee) dlen["lowerleg-height"]=dk;
+  if(pb.span){ const da=(pb.span-R.span*k)/2; dlen["upperarm-length"]=da*.52; dlen["lowerarm-length"]=da*.48; }
+  return {sex:sx, H:Math.round(H*10)/10, wt:+cl(wt,-1,1).toFixed(3), lift:+cl(lift,0,1).toFixed(3), girths, dlen}; }
+function avTints(){ const det=expandLegacyMtot(weeklyEquiv(muscleVolume(7,"sets","total").totals,7)||{}), tint={};
+  GAUGE_GROUPS.concat(["Forearms","Lower Back"]).forEach(g=>{ const v=gaugeVal(det,g); if(v>0) tint[g]=v/WEEKLY_SET_TARGET; });
+  return {det, tint}; }
+// a muscle's panel, shared by the balance sheet's map and the avatar card: this week's sets, the tape trend where the
+// tape shows that muscle, and the actions
+function musPickHTML(g, det){ const x=Math.round(gaugeVal(det,g)*10)/10, site=MAP_SITE[g], ser=site?mSeries(site):[];
+  let h='<div class="mmh"><i style="background:'+(MCOLOR[g]||"#888")+'"></i><b>'+esc(g)+'</b><span>'+(NO_TARGET.has(g)?x+' sets this week':x+' of '+WEEKLY_SET_TARGET+' sets this week')+'</span></div>';
+  if(site){ const st=mSite(site);
+    if(ser.length){ const l=ser[ser.length-1],f=ser[0],ch=l.v-f.v; h+='<div class="mmline">'+st.label+' '+mFmt(l,st)+(ser.length>1?' · '+(Math.abs(ch)<.3?'steady':(ch>0?'up ':'down ')+Math.abs(Math.round(ch*10)/10)+' cm')+' since '+mDate(f.d):'')+'</div>'; }
+    else h+='<div class="mmline">'+st.label+': not measured yet.</div>'; }
+  return h+'<div class="mmbtns"><button class="btn tinted sm" type="button" data-act="grow">Grow this</button><button class="btn tinted sm" type="button" data-act="protect">Protect</button>'+(site?'<button class="btn tinted sm" type="button" data-act="measure">Measure</button>':'')+'</div>'; }
 function renderAvatar(){ const box=$("meBody"); if(!box) return;
-  const det=expandLegacyMtot(weeklyEquiv(muscleVolume(7,"sets","total").totals,7)||{}), tint={};
-  GAUGE_GROUPS.forEach(g=>{ const v=gaugeVal(det,g); if(v>0) tint[g]=v/WEEKLY_SET_TARGET; });
+  const {det,tint}=avTints(), use3d=!av3Failed && AV3.supported();
+  if(!box.querySelector(".avfig")) box.innerHTML='<div class="avfig'+(use3d?' av3':'')+'">'+(use3d?'<div class="avflat"></div><canvas aria-label="Your body in 3D: drag to turn it, tap a muscle"></canvas>':'')+'</div><div class="avtxt"></div>';
+  const fig=box.querySelector(".avfig"), cv=fig.querySelector("canvas");
+  box.classList.toggle("is3d", !!cv);
+  if(cv){ const flat=fig.querySelector(".avflat"); if(!fig.classList.contains("ready")) flat.innerHTML=FIG.avatar(tint);   // the flat figure stands in while the mesh loads
+    AV3.show(cv, avatarBody(), tint, g=>{ avPick=g; renderAvText(); }, renderAvatar).then(()=>fig.classList.add("ready"))
+      .catch(()=>{ av3Failed=true; avPick=null; box.innerHTML=""; renderAvatar(); }); }
+  else fig.innerHTML=FIG.avatar(tint);
+  renderAvText(det); }
+function renderAvText(det){ const box=$("meBody"), t=box&&box.querySelector(".avtxt"); if(!t) return; det=det||avTints().det;
+  const is3d=box.classList.contains("is3d");
+  if(is3d && avPick){ t.innerHTML='<div class="mmpick avpick">'+musPickHTML(avPick,det)+'</div>'; return; }
   const onT=GAUGE_GROUPS.filter(g=>gaugeVal(det,g)>=WEEKLY_SET_MIN).length;
-  box.innerHTML='<div class="avfig">'+FIG.avatar(tint)+'</div><div class="avtxt"><div class="avh">Your body</div>'
+  t.innerHTML='<div class="avh">Your body</div>'
     +'<div class="avl">'+(Object.keys(hist).length?onT+' of '+GAUGE_GROUPS.length+' muscle groups trained enough this week':'Your muscles light up here as you train')+'</div>'
-    +'<div class="avn">'+(FIG.own?'Drawn to your height and measurements.':'A standard body until you add your height and measurements.')+'</div>'
-    +'<button class="btn tinted sm" type="button" id="avMeasure">'+(FIG.own?'Measurements':'Make it yours')+'</button></div>';
-  $("avMeasure").onclick=e=>{ e.stopPropagation(); if(!settings.heightCm && !FIG.own){ openMeasure(); toast("Add your height in Settings and a few tape measurements.",true); } else openMeasure(); };
-}
+    +'<div class="avn">'+(FIG.own?'Shaped to your height and measurements.':'A standard body until you add your height and measurements.')+(is3d?' Drag to turn it, tap a muscle.':'')+'</div>'
+    +'<button class="btn tinted sm" type="button" id="avMeasure">'+(FIG.own?'Measurements':'Make it yours')+'</button>'; }
 (function(){ const b=$("meBody"); if(!b) return; const go=()=>{ if(typeof _editing==="function"&&_editing()) return; openMuscles(); };
-  b.addEventListener("click", e=>{ if(!e.target.closest("button")) go(); });
+  b.addEventListener("click", e=>{ if(e.target.closest("canvas")) return;
+    const act=e.target.closest("[data-act]"); if(act && avPick){ const g=avPick; AV3.clear(); avPick=null; renderAvText(); musMapAct(act.dataset.act, g); return; }
+    if(e.target.closest("#avMeasure")){ if(!settings.heightCm && !FIG.own) toast("Add your height in Settings and a few tape measurements.",true); openMeasure(); return; }
+    if(!e.target.closest("button")) go(); });
   b.addEventListener("keydown", e=>{ if((e.key==="Enter"||e.key===" ")&&e.target===b){ e.preventDefault(); go(); } }); })();
 // ---- weekly progress bars (Me sheet) ----
 const PROG_WEEKS=10;
@@ -6191,7 +6363,7 @@ const MAP_GROUP={ "front|chest":"Chest","front|deltoids":"Shoulders","back|delto
   "front|abs":"Core","front|obliques":"Core","front|quadriceps":"Quads","back|hamstring":"Hamstrings","back|gluteal":"Glutes","front|calves":"Calves","back|calves":"Calves",
   "back|upper-back":"Back","front|trapezius":"Back","back|trapezius":"Back" };
 const MAP_SITE={Chest:"chest",Back:"chest",Biceps:"arm",Triceps:"arm",Quads:"thigh",Hamstrings:"thigh",Glutes:"hips",Calves:"calf",Core:"waist"};   // where the tape shows that muscle
-const MAP_INJ={Shoulders:"shoulders",Chest:"shoulders",Back:"lowback",Biceps:"elbows",Triceps:"elbows",Quads:"knees",Hamstrings:"lowback",Glutes:"lowback",Calves:"ankle",Core:"lowback"};
+const MAP_INJ={Shoulders:"shoulders",Chest:"shoulders",Back:"lowback",Biceps:"elbows",Triceps:"elbows",Quads:"knees",Hamstrings:"lowback",Glutes:"lowback",Calves:"ankle",Core:"lowback",Forearms:"elbows","Lower Back":"lowback"};
 let musPick=null, musMapMode="muscles";
 function renderMusMap(){ const box=$("musMap"); if(!box) return;
   const det=expandLegacyMtot(weeklyEquiv(muscleVolume(7,"sets","total").totals,7)||{}), val=g=>gaugeVal(det,g);
@@ -6212,12 +6384,7 @@ function renderMusMap(){ const box=$("musMap"); if(!box) return;
     box.innerHTML=sw+'<div class="bodymap mmap">'+h+'</div><div class="mmcap"><b>'+mins+'</b> of '+tgt+' effort-adjusted minutes this week. Cardio is its own axis, apart from the muscles.</div>';
     return; }
   let html=sw+'<div class="bodymap mmap'+(musPick?' picking':'')+'">'+view("front")+view("back")+'</div><div class="mmcap">Colour fills as a muscle nears '+WEEKLY_SET_TARGET+' hard sets this week. Tap a muscle.</div>';
-  if(musPick){ const g=musPick, x=Math.round(val(g)*10)/10, site=MAP_SITE[g], ser=site?mSeries(site):[];
-    html+='<div class="mmpick"><div class="mmh"><i style="background:'+(MCOLOR[g]||"#888")+'"></i><b>'+esc(g)+'</b><span>'+x+' of '+WEEKLY_SET_TARGET+' sets this week</span></div>';
-    if(site){ const st=mSite(site);
-      if(ser.length){ const l=ser[ser.length-1],f=ser[0],ch=l.v-f.v; html+='<div class="mmline">'+st.label+' '+mFmt(l,st)+(ser.length>1?' · '+(Math.abs(ch)<.3?'steady':(ch>0?'up ':'down ')+Math.abs(Math.round(ch*10)/10)+' cm')+' since '+mDate(f.d):'')+'</div>'; }
-      else html+='<div class="mmline">'+st.label+': not measured yet.</div>'; }
-    html+='<div class="mmbtns"><button class="btn tinted sm" type="button" data-act="grow">Grow this</button><button class="btn tinted sm" type="button" data-act="protect">Protect</button>'+(site?'<button class="btn tinted sm" type="button" data-act="measure">Measure</button>':'')+'</div></div>'; }
+  if(musPick) html+='<div class="mmpick">'+musPickHTML(musPick,det)+'</div>';
   box.innerHTML=html; }
 function musMapAct(act,g){
   if(act==="grow"){ const subs=SUBGROUPS[g]?emphMainSubs(g):[g];
@@ -6644,6 +6811,7 @@ function applyTheme(){
   const mode = settings.theme || "auto";
   const dark = mode==="dark" || (mode==="auto" && systemDark());
   document.documentElement.classList.toggle("dark", dark);
+  try{ AV3.redraw(); }catch(e){}   // recolour the 3D body (AV3 may not exist yet on the first call)
   document.documentElement.style.background = dark ? "#121214" : "#f2f2f7";
   try{ localStorage.setItem("yallaTheme", mode); }catch(e){}
   document.querySelectorAll("#appSeg .s").forEach(s=> s.classList.toggle("active", s.dataset.th===mode));
