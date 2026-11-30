@@ -105,6 +105,15 @@
         <span class="tmrlbl" id="tmrLbl"></span>
       </div>
     </div>
+    <!-- rest ("pause") timer between sets: pinned with the title row, on a line of its own under the title on a phone,
+         beside the session timer on a wide screen. Showing it keeps the cards where they are (restShow). -->
+    <div class="restbar" id="restBar">
+      <div class="restprog" id="restProg"></div>
+      <button class="restx" id="restSkip" type="button" aria-label="Skip rest">✕</button>
+      <span class="restlbl">Rest</span>
+      <span class="resttime" id="restTime">0:00</span>
+      <span class="restadj"><button id="restMinus" type="button">−15</button><button id="restPlus" type="button">+15</button></span>
+    </div>
   </div>
   <small id="planSub"></small>
 </div>
@@ -122,14 +131,6 @@
 <!-- WORKOUT -->
 <div class="utabs" id="seg"></div>
 <div id="startAction"></div>
-<!-- rest ("pause") timer between sets: the pager setup moves it into #shell, where it floats above the tab bar -->
-<div class="restbar" id="restBar">
-  <div class="restprog" id="restProg"></div>
-  <button class="restx" id="restSkip" aria-label="Skip rest">✕</button>
-  <span class="restlbl">Rest</span>
-  <span class="resttime" id="restTime">0:00</span>
-  <span class="restadj"><button id="restMinus">−15</button><button id="restPlus">+15</button></span>
-</div>
 <!-- social panels drop full-width at the top of the workout; each is a dismissable card -->
 <div class="spanel livepanel" id="livePanel" hidden>
   <button class="spanel-x" id="livePanelX" type="button" aria-label="Close">✕</button>
@@ -1018,11 +1019,13 @@
 
 <!-- ADD EXERCISE SHEET -->
 <div class="scrim" id="scrimAdd"></div>
-<div class="sheet" id="sheetAdd">
+<!-- a search sheet keeps one height and holds its field above the list, so what you type stays in view as the results
+     change and while the keyboard is up (fitSheetsToKeyboard) -->
+<div class="sheet searchsheet" id="sheetAdd">
   <div class="grabber"></div>
   <div class="sheethdr"><span class="t">Add exercise</span><button class="btn plain sm" id="addClose">Done</button></div>
+  <div class="sheetsearch"><input id="addSearch" type="search" placeholder="Search, or type a new exercise" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false"></div>
   <div class="sheetbody">
-    <input id="addSearch" placeholder="Search, or type a new exercise">
     <div class="seg appearance" id="addLevelSeg" aria-label="Equipment" style="margin-top:12px;">
       <div class="s active" data-lv="gym">Full gym</div>
       <div class="s" data-lv="park">Park</div>
@@ -1232,12 +1235,12 @@
 
 <!-- LEARN / COACH LIBRARY SHEET -->
 <div class="scrim" id="scrimLibrary"></div>
-<div class="sheet" id="sheetLibrary">
+<div class="sheet searchsheet" id="sheetLibrary">
   <div class="grabber"></div>
   <div class="sheethdr"><span class="t">Learn</span><button class="btn plain sm" id="libClose">Done</button></div>
+  <div class="sheetsearch"><input id="libSearch" type="search" placeholder="Search advice…" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false"></div>
   <div class="sheetbody">
     <p class="sheetintro">Every piece of coaching advice in Yalla, with the research behind it. Tap any card to open the study.</p>
-    <input id="libSearch" type="search" placeholder="Search advice…">
     <div class="seg wrap" id="libChips" aria-label="Category" style="margin-bottom:14px;"></div>
     <div id="libList"></div>
   </div>

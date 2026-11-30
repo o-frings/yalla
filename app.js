@@ -2613,8 +2613,8 @@ async function renderFeed(){
     if(fresh){ const who=names[fresh.user_id]||"A friend", s=fresh.summary||{};
       const c=document.createElement("div"); c.className="group ovnudge ovfriend";
       c.innerHTML='<div class="pad"><div class="ovbig sm">'+esc(who)+' just trained 🔥</div><p class="ovp" style="margin-top:8px;">'+esc(s.name||"A workout")+' · '+esc(agoStr(Date.parse(fresh.created_at)))+' — your move?</p></div>';
-      host.insertBefore(c, host.firstChild);
-      const lbl=document.createElement("div"); lbl.className="ed-label ovfriend"; lbl.textContent="Friend update"; host.insertBefore(lbl, c);
+      const lbl=document.createElement("div"); lbl.className="ed-label ovfriend"; lbl.textContent="Friend update";
+      const sec=document.createElement("div"); sec.className="lsec ovfriend"; sec.append(lbl, c); host.insertBefore(sec, host.firstChild); flowColumns(host);
     }
   }
 }
@@ -2811,8 +2811,8 @@ function updateTrainingState(){ const on=sessionUnderway(); document.body.classL
   const tb=$("timersBar"); if(tb) tb.classList.toggle("idle", !on);   // no timer before a session: the first logged set starts it
   const ps=$("planSwitch"); if(ps) ps.disabled=on;   // no plan switching mid-session
   updateClearBtn(); }
-// Pin the Workout title row, with the session timer in it, to the top while a workout's underway (active timer OR a
-// running rest). .stick makes the row sticky; .under fades in its frosted backdrop once the page has scrolled, so at the
+// Pin the Workout title row, with the session and rest timers in it, to the top while a workout's underway (active timer
+// OR a running rest). .stick makes the row sticky; .under fades in its frosted backdrop once the page has scrolled, so at the
 // top of the page nothing changes.
 function updateTimerStick(){
   const w=$("largeTitle"); if(!w) return;
@@ -2863,10 +2863,19 @@ function restRender(){ const t=rest.elapsed; $("restTime").textContent=tmrFmt(t)
 // counts UP from 0; called fresh every time a set is finished so rest never carries over between sets
 function restStart(sec){ _lastSetEl=tmrElapsed(); _lastSetAt=Date.now(); _absenceAsked=false;
   rest.target=Math.max(5, sec||settings.restSec||180); rest.elapsed=0; rest.startedAt=Date.now(); rest.alerted=false; ensureNotifyPerm();
-  $("restBar").classList.add("show"); $("restBar").classList.remove("done"); restRender(); updateTimerStick(); acquireWake();
+  $("restBar").classList.remove("done"); restRender(); restShow(true); acquireWake();
   if(rest.iv) clearInterval(rest.iv);
   rest.iv=setInterval(()=>{ rest.elapsed=Math.max(0,Math.round((Date.now()-rest.startedAt)/1000)); restRender(); if(!rest.alerted && rest.elapsed>=rest.target) restReached(); }, 250); }
-function restStop(){ if(rest.iv){ clearInterval(rest.iv); rest.iv=null; } rest.startedAt=null; $("restBar").classList.remove("show","done"); updateTimerStick(); if(!timer.running) releaseWake(); }
+function restStop(){ if(rest.iv){ clearInterval(rest.iv); rest.iv=null; } rest.startedAt=null; $("restBar").classList.remove("done"); restShow(false); if(!timer.running) releaseWake(); }
+// The rest pill lives in the pinned title row, so showing or hiding it changes how far down the cards start. The page
+// scrolls by the same amount, so the cards stay put: the rest starts as a set is completed, often by a tap on the next
+// field, and that field must not slide away from the finger.
+function restShow(on){ const rb=$("restBar"), pg=$("pageWorkout"), ref=$("strengthWrap");
+  if(rb.classList.contains("show")===on){ updateTimerStick(); return; }
+  const y0=ref ? ref.getBoundingClientRect().top : 0;
+  rb.classList.toggle("show", on); updateTimerStick();
+  const d=ref ? ref.getBoundingClientRect().top-y0 : 0;
+  if(pg && d) pg.scrollTop=Math.max(0, pg.scrollTop+d); }
 function restReached(){ rest.alerted=true;
   if(navigator.vibrate) try{ navigator.vibrate([0,220,120,220]); }catch(e){}
   try{ if(window.Notification && Notification.permission==="granted") new Notification("Rest done 💪", {body:"Time for your next set.", tag:"yalla-rest", renotify:true}); }catch(e){}
@@ -3633,6 +3642,34 @@ function decideTip(){
   }
   ssetQuiet("settings", settings);   // launch bookkeeping: never makes this row look newer before the reconcile
 }
+// Group each section label with the blocks under it (blocks before the first label make one section). On a wide screen
+// Overview and Me flow these sections down two columns, which never part a label from its card; on a phone a section is
+// a plain box that changes nothing.
+function sectionize(host){ if(!host) return; let sec=null;
+  [...host.children].forEach(el=>{
+    if(el.classList.contains("lsec")){ sec=null; return; }
+    if(!sec || el.matches(".ed-label,.mezone")){ sec=document.createElement("div"); sec.className="lsec"; host.insertBefore(sec, el); }
+    sec.appendChild(el); }); }
+// Wide screens: deal those sections into two columns, top to bottom, split where the columns come out most even (the
+// same width, so a section measures the same in either). A section only changes column on a render, a tab change or a
+// resize, never while a field in the page has the keyboard. On a phone the sections sit straight in the page again.
+function isWide(){ return !!(window.matchMedia && matchMedia("(min-width:700px)").matches); }   // the wide layout in app.css
+function flowColumns(host){ if(!host) return;
+  const secs=[...host.querySelectorAll(":scope > .lsec, :scope > .lcol > .lsec")];
+  let cols=[...host.querySelectorAll(":scope > .lcol")];
+  if(!isWide()){
+    if(cols.length){ secs.forEach(s=>host.insertBefore(s, cols[0])); cols.forEach(c=>c.remove()); }
+    host.classList.remove("cols"); return; }
+  if(cols.length && host.contains(document.activeElement) && document.activeElement!==document.body) return;
+  if(!cols.length){ cols=[0,1].map(()=>{ const c=document.createElement("div"); c.className="lcol"; host.appendChild(c); return c; }); host.classList.add("cols"); }
+  if(secs.some(s=>s.parentNode===host)) secs.forEach(s=>cols[0].appendChild(s));   // measure everything at the column's width
+  const h=secs.map(s=>s.offsetHeight), tot=h.reduce((a,b)=>a+b,0);
+  let k=0, run=0, best=Infinity;
+  for(let i=0;i<=secs.length;i++){ const m=Math.max(run, tot-run); if(m<best){ best=m; k=i; } run+=h[i]||0; }
+  if(secs.every((s,i)=> s.parentNode===cols[i<k?0:1])) return;
+  secs.forEach((s,i)=> cols[i<k?0:1].appendChild(s)); }
+function flowAllColumns(){ flowColumns($("ovBody")); flowColumns(document.querySelector("#pageMe .pagebody")); }
+(function(){ let raf=0; window.addEventListener("resize", ()=>{ cancelAnimationFrame(raf); raf=requestAnimationFrame(flowAllColumns); }); })();
 function renderOverview(){
   const host=$("ovBody"); if(!host) return;
   $("ovGreet").textContent=ovGreeting();
@@ -3721,7 +3758,7 @@ function renderOverview(){
   if(shown.length){ h+='<div class="group"><div class="pad"><ul class="ovtodo">'+shown.map(it=>'<li class="ovtap" data-act="'+it.act+'">'+it.t+'<span class="ovchev">›</span></li>').join('')
     +(more>0?'<li class="ovmore">+'+more+' more</li>':'')+'</ul></div></div>'; }
   else { h+='<div class="group"><div class="pad"><p class="ovp">On track for '+esc(obj.label)+' — every muscle your plan targets is getting enough volume. Keep showing up. 👏</p></div></div>'; }
-  host.innerHTML=h;
+  host.innerHTML=h; sectionize(host); flowColumns(host);
   const sb=host.querySelector(".ovstart"); if(sb) sb.onclick=()=>showTab("workout");
   const hb=host.querySelector(".ovhome"); if(hb) hb.onclick=startHomeWorkout;
   const sp=host.querySelector(".ovspon"); if(sp) sp.onclick=openSpontaneous;
@@ -5245,6 +5282,7 @@ $("closePlans").onclick=()=>closeSheet("Plans");
 $("scrimPlans").onclick=()=>closeSheet("Plans");
 // move the "set-once" groups (body details, appearance, account, data) off Me into the Settings sheet
 (function(){ const body=$("settingsBody"); if(!body) return; ["setBody","setMisc"].forEach(id=>{ const el=$(id); if(el) body.appendChild(el); }); })();
+sectionize(document.querySelector("#pageMe .pagebody")); flowColumns(document.querySelector("#pageMe .pagebody"));
 // Goal weight: prompt for it on the Me page while unset; once filled it moves into Settings to keep Me uncluttered.
 function placeGoalBlock(){
   const blk=$("goalBlock"); if(!blk) return;
@@ -5318,7 +5356,7 @@ function showTab(name){
   if(name==="me"){
     $("goalStart").value=settings.goalStart||""; $("goalTarget").value=settings.goalTarget||"";
     $("heightIn").value=settings.heightCm||""; $("bfIn").value=settings.bodyfatPct||""; $("nameIn").value=settings.name||""; if($("ageIn")) $("ageIn").value=settings.age||"";
-    renderDash(); renderAccount(); animateProgBars();
+    renderDash(); renderAccount(); animateProgBars(); flowColumns(document.querySelector("#pageMe .pagebody"));
     const t=Date.now(); setTimeout(()=>maybeStarIntro(t), 450);   // once, after the first count of your history
   } else if(name==="workout"){
     if(settings.surprise && !sessionUnderway() && !(draft["free"]&&draft["free"].spon)) loadSurprise();
@@ -5376,9 +5414,6 @@ document.querySelectorAll(".tabitem").forEach(t=> t.onclick=()=> showTab(t.datas
   shell.appendChild(pager);
   pages.forEach(p=> track.appendChild(p));               // all three pages move into the swipe track, in tab order
   const tabbar=document.querySelector(".tabbar"); if(tabbar) shell.appendChild(tabbar);  // overlay tab bar, painted last
-  // the rest timer floats just above the tab bar (outside the page flow), so starting it never pushes the page
-  // down under a finger that's on its way to the next set
-  const rb=$("restBar"); if(rb) shell.insertBefore(rb, tabbar||null);
   // Shell height is pure CSS 100vh — NO JS height-setting (see the #shell rule). On the installed iOS PWA,
   // reading visualViewport.height/innerHeight at launch returns a stale/short value (the DYNAMIC viewport
   // isn't initialized until a geometry change), which is exactly the cold-launch blank-strip bug; 100dvh has
@@ -5457,6 +5492,21 @@ document.querySelectorAll(".tabitem").forEach(t=> t.onclick=()=> showTab(t.datas
   document.addEventListener("touchend", ()=> setTimeout(show, 0), {passive:true});   // a tap always restores it if no field is focused
   window.addEventListener("pageshow", ()=> setTimeout(show, 0));
   if(vv){ vv.addEventListener("resize", show); }   // resize only — scroll fires constantly and would churn
+  // fitSheetsToKeyboard: the keyboard covers the bottom of the screen without shrinking the page, so a sheet anchored
+  // there would keep its lower part, and the field you type in, under the keys, and iOS would scroll the whole app to
+  // chase the field. While a field has the keyboard, open sheets stand on it instead (html.kbsheet, --kb) and fit the
+  // visible height (--vvh). The keyboard's height is what the visual viewport lost from the bottom of the layout one.
+  if(!vv) return;
+  const root=document.documentElement; let raf=0;
+  const fit=()=>{ raf=0;
+    const kb=Math.max(0, Math.round(root.clientHeight - vv.height - vv.offsetTop));
+    const on=kb>80 && isField(document.activeElement) && !!document.querySelector(".sheet.show");
+    if(on){ root.style.setProperty("--kb", kb+"px"); root.style.setProperty("--vvh", Math.round(vv.height)+"px"); }
+    root.classList.toggle("kbsheet", on); };
+  const req=()=>{ if(!raf) raf=requestAnimationFrame(fit); };
+  vv.addEventListener("resize", req); vv.addEventListener("scroll", req);
+  document.addEventListener("focusin", req, true);
+  document.addEventListener("focusout", ()=> setTimeout(req, 80), true);
 })();
 $("bodySave").onclick=async()=>{
   const h=parseFloat($("heightIn").value), bf=parseFloat($("bfIn").value), a=parseInt($("ageIn").value);
@@ -5796,7 +5846,7 @@ if($("sponClose")) $("sponClose").onclick=()=>closeSheet("Spon");
 if($("scrimSpon")) $("scrimSpon").onclick=()=>closeSheet("Spon");
 $("libClose").onclick=()=>closeSheet("Library");
 $("scrimLibrary").onclick=()=>closeSheet("Library");
-$("libSearch").oninput=function(){ libQuery=this.value; renderLibrary(); };
+$("libSearch").oninput=function(){ libQuery=this.value; renderLibrary(); scrollToResults("sheetLibrary", "libList", libQuery.trim()); };
 $("meLearn").onclick=()=>openLibrary();
 // ---- per-plan "about" / coach notes ----
 // consistent attributes line for any plan: days (+home) · duration · level
@@ -6748,7 +6798,16 @@ async function toggleFav(name){
 function favFirst(arr){ return arr.slice().sort((a,b)=> (isFav(b)?1:0)-(isFav(a)?1:0)); }
 $("addClose").onclick=()=>closeSheet("Add");
 $("scrimAdd").onclick=()=>closeSheet("Add");
-$("addSearch").addEventListener("input", e=>renderAddList(e.target.value));
+// While a query is typed its results lead the list, so they show in the space above the keyboard; the filters above
+// them are one scroll up. An empty query goes back to the top.
+function scrollToResults(sheetId, listId, q){ const sh=$(sheetId), b=sh && sh.querySelector(".sheetbody"), l=$(listId); if(!b || !l) return;
+  b.scrollTop = q ? Math.max(0, l.offsetTop - b.offsetTop - 8) : 0; }
+// one render per frame however fast you type
+let _addRaf=0;
+$("addSearch").addEventListener("input", ()=>{ cancelAnimationFrame(_addRaf); _addRaf=requestAnimationFrame(()=>{
+  const q=$("addSearch").value; renderAddList(q); scrollToResults("sheetAdd", "addList", q.trim()); }); });
+// the keyboard's Search key puts the keyboard away, so the whole list shows
+["addSearch","libSearch"].forEach(id=>{ const el=$(id); if(el) el.addEventListener("keydown", e=>{ if(e.key==="Enter"){ e.preventDefault(); el.blur(); } }); });
 function syncLevelSeg(){ document.querySelectorAll('#addLevelSeg .s, #swapLevelSeg .s').forEach(s=> s.classList.toggle('active', s.dataset.lv===equipLevel)); }
 function syncSortBtns(){ document.querySelectorAll(".sortbtn").forEach(btn=>{ btn.classList.toggle("on", exSort==="score"); btn.innerHTML=ICON.sort+'<span>'+(exSort==="score"?"By hypertrophy ★":"A–Z")+'</span>'; }); }
 function toggleExSort(){ exSort = exSort==="score"?"az":"score"; syncSortBtns();

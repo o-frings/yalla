@@ -60,7 +60,7 @@
     --bar-fade:16px;
     --col:540px;   /* the app's column: the pages' content, sheets and the tabs stay within it */
     --pad-x:max(16px, calc(50vw - var(--col) / 2 + 16px));   /* the pages' side padding: 16px on a phone; on a wider screen (landscape, iPad) it keeps the content in the centred column while the bars run edge to edge */
-    --tab-pad:12px;   /* the tab bar's padding above and below its 32px icons; the rest pill and the pages' end padding follow it */
+    --tab-pad:12px;   /* the tab bar's padding above and below its 32px icons; the pages' end padding follows it */
     --accent-hi:#ff7a3a;     /* accent on the always-dark toast (the reduced-motion ✦) */
     --accent-hi-b:#ff5a68;   /* its second hue: the star sky and the coach card */
     --grad-hi:linear-gradient(135deg,var(--accent-hi) 0%,var(--accent-hi) var(--grad-hold),var(--grad-mid),var(--accent-hi-b) 100%);
@@ -227,9 +227,9 @@
 
   /* ===== card system: the only place card chrome is declared, so later modifiers win ===== */
   .sheet{ --surface:var(--row); --surface-line:transparent; --surface-shadow:none; --surface-r:var(--r-md); }
-  .group,.panel,.profcard,.insight,.setcard,.planrow,.igroup,.pagebody > .stats{ background:var(--surface); border:.5px solid var(--surface-line);
+  .group,.panel,.profcard,.insight,.setcard,.planrow,.igroup,.pagebody .lsec > .stats{ background:var(--surface); border:.5px solid var(--surface-line);
     border-radius:var(--surface-r); box-shadow:var(--surface-shadow); margin-bottom:var(--gap-card); }
-  .group,.setcard,.igroup,.profcard,.pagebody > .stats{ overflow:hidden; }
+  .group,.setcard,.igroup,.profcard,.pagebody .lsec > .stats{ overflow:hidden; }
   .pad,.panel,.profcard,.insight{ padding:var(--pad-card); }
   /* exercise picker / log rows: same cell look, list spacing */
   .planrow.exrow{ --surface-r:var(--r-md); --gap-card:var(--s2); }
@@ -307,23 +307,26 @@
   #largeTitle.stick small{ margin:-2px 0 12px; }   /* 4px under the title, 12px above the cards, as before the row stuck */
   .surpnew{ background:var(--tint), var(--surface); border:none; color:var(--ink); font-size:var(--t-sm); font-weight:var(--w-semi); cursor:pointer; padding:8px 12px; border-radius:var(--r-pill); flex:0 0 auto; }
   .surpnew:active{ opacity:.6; }
-  /* rest: a floating pill just above the tab bar (moved into #shell by the pager setup), never in the page flow */
-  .restbar{ display:none; position:absolute; z-index:49; left:16px; right:16px; bottom:calc(60px + 2 * var(--tab-pad) + var(--bar-fade) + env(safe-area-inset-bottom)); max-width:calc(var(--col) - 32px); margin:0 auto;
-    align-items:center; gap:9px; padding:10px 16px; border-radius:var(--r-pill); overflow:hidden;
-    background:linear-gradient(var(--accent-soft),var(--accent-soft)), var(--surface); border:.5px solid var(--accent-soft); box-shadow:0 8px 24px -10px rgba(0,0,0,.35); }   /* opaque under the tint: its label never depends on the page */
+  /* rest: a pill in the Workout title row, which is pinned while it runs. On a phone it fills the row's second line;
+     on a wide screen it sits beside the session timer (see the wide layout). Its height is fixed, so editing the time
+     can't move the cards. */
+  #largeTitle .ltmain{ flex-wrap:wrap; row-gap:10px; }
+  .restbar{ display:none; position:relative; order:5; flex:0 0 100%; height:52px; box-sizing:border-box;
+    align-items:center; gap:9px; padding:0 4px 0 12px; border-radius:var(--r-pill); overflow:hidden; letter-spacing:0; line-height:1.2;
+    background:linear-gradient(var(--accent-soft),var(--accent-soft)), var(--surface); border:.5px solid var(--accent-soft); }   /* opaque under the tint: its label never depends on the page */
   .restbar.show{ display:flex; }
   .restbar.done{ animation:restpulse .6s ease; }
   @keyframes restpulse{ 0%,100%{ background:linear-gradient(var(--accent-soft),var(--accent-soft)), var(--surface);} 50%{ background:var(--accent); } }
   .restprog{ position:absolute; left:0; top:0; bottom:0; width:100%; background:var(--grad-line); opacity:.16; transition:width 1s linear; }
-  .restbar > *{ position:relative; z-index:1; }
-  .restx{ width:36px; height:36px; flex:0 0 auto; border-radius:50%; border:none; background:transparent; color:var(--ink); font-size:var(--t-lg); cursor:pointer; display:inline-flex; align-items:center; justify-content:center; margin:-8px -4px -8px -8px; }
+  .restbar > :not(.restprog){ position:relative; z-index:1; }   /* the fill stays behind the row; as a row item it pushed ✕, label and time right as it grew */
+  .restx{ width:44px; height:44px; flex:0 0 auto; padding:0; border-radius:50%; border:none; background:transparent; color:var(--ink); font-family:inherit; font-size:var(--t-lg); cursor:pointer; display:inline-flex; align-items:center; justify-content:center; margin:0 -8px 0 -10px; }
   .restlbl{ font-size:var(--t-sm); font-weight:var(--w-semi); color:var(--ink); }
   .resttime{ font-size:var(--t-lg); font-weight:var(--w-bold); font-variant-numeric:tabular-nums; color:var(--ink); flex:1; cursor:pointer; }
   .resttime:active{ opacity:.6; }
   input.restedit{ -webkit-appearance:none; appearance:none; flex:1; min-width:0; width:74px; padding:3px 8px; border:1.5px solid var(--accent); border-radius:var(--r-sm);
     background:transparent; color:var(--ink); font-size:var(--t-lg); font-weight:var(--w-bold); font-variant-numeric:tabular-nums; outline:none; }
-  .restadj{ display:inline-flex; gap:6px; }
-  .restadj button{ background:var(--tint), var(--surface); border:.5px solid transparent; color:var(--ink); border-radius:var(--r-sm); padding:12px 16px; font-size:var(--t-sm); font-weight:var(--w-semi); cursor:pointer; transition:transform .12s; }
+  .restadj{ display:inline-flex; gap:4px; }
+  .restadj button{ height:44px; background:var(--tint), var(--surface); border:.5px solid transparent; color:var(--ink); border-radius:var(--r-pill); padding:0 16px; font-family:inherit; font-size:var(--t-sm); font-weight:var(--w-semi); letter-spacing:0; cursor:pointer; transition:transform .12s; }
   /* Social: one two-people icon on the timer bar → dropdown to pick Share live / Train together */
   .tmrsocial{ position:relative; display:inline-flex; align-items:center; flex:0 0 auto; margin-right:-3px; }
   .tsoc-btn{ display:inline-flex; align-items:center; gap:4px; background:none; border:none; cursor:pointer; color:var(--accent); padding:6px 5px; border-radius:var(--r-sm); line-height:1; -webkit-tap-highlight-color:transparent; }
@@ -595,8 +598,30 @@
   .tabitem:active svg{ transform:scale(.86); }
   body.kb .tabbar{ display:none; }   /* keyboard up → hide the bar so it can't ride up above it (standalone PWA shrinks the viewport) */
   /* phone landscape: the content stays a centred column (as on iPad), and the bottom gives back height: a slimmer tab
-     bar, with the rest pill and the pages' end padding following it down */
+     bar, with the pages' end padding following it down */
   @media (orientation:landscape) and (max-height:500px){ :root{ --tab-pad:4px; } }
+  /* Wide screens (a phone on its side, an iPad, a desktop window): the pages use the width, up to 1080px between the
+     safe areas, in two columns. Workout's exercise cards fill a grid in reading order (a superset's moves side by side
+     under its label); Overview's and Me's sections are dealt into two column boxes (flowColumns), never split. CSS
+     multi-column isn't used: WebKit leaves animated and GPU-drawn content in its second column unpainted. Sheets and
+     the tabs keep the phone column. */
+  @media (min-width:700px){
+    :root{ --pad-x:max(calc(16px + env(safe-area-inset-left)), calc(16px + env(safe-area-inset-right)), calc(50vw - 540px)); }
+    #exlist, #exlist .secgrp{ display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); column-gap:var(--gap-card); align-items:start; }
+    #exlist > :not(.group), #exlist .secgrp > :not(.group){ grid-column:1 / -1; }
+    .group.ss-cont{ margin-top:0; }
+    .group.ss:has(+ .group.ss-cont), .group.ss-cont{ border-radius:var(--surface-r); }
+    .cols{ display:flex; align-items:flex-start; gap:var(--gap-card); }
+    .lcol{ flex:1 1 0; min-width:0; }
+    .lcol > .lsec:first-child > :first-child{ margin-top:0; }   /* the two columns start level */
+    #ovBody.cols{ margin-top:var(--s1); }
+    .lcol .discwrap{ margin-left:0; margin-right:0; padding-left:0; padding-right:0; }   /* the carousel stays in its column */
+    /* the rest pill joins the title row, between the title and the session timer */
+    .restbar{ order:1; flex:0 1 360px; height:44px; padding-left:8px; }
+    .restadj button{ height:36px; }
+    .restx{ height:36px; margin:0 -10px 0 -10px; }
+    #timersBar, .wkmodebtn{ order:2; }
+  }
   /* overview / coach cards */
   .ovbig{ font-size:var(--t-xl); font-weight:var(--w-bold); letter-spacing:-.4px; margin-top:4px; line-height:1.1; }
   .ovmeta{ font-size:var(--t-sm); color:var(--l2); margin-top:8px; font-weight:var(--w-med); }
@@ -1494,6 +1519,17 @@
   .sheethdr > .btn.plain:last-child{ margin-right:-4px; } .sheethdr > .btn.plain:first-child{ margin-left:-4px; }
   .sheetintro{ font-size:var(--t-sm); color:var(--l2); line-height:1.45; margin:0 0 var(--s3); }
  .sheetbody{ flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touch; padding:8px 16px calc(28px + env(safe-area-inset-bottom)); }
+  /* search sheets (Add exercise, Learn): one height whatever the results, and the field held above the scrolling list,
+     so the field never drops under the keyboard as the list shrinks and what you type stays in view */
+  .sheet.searchsheet{ height:92vh; }
+  .sheetsearch{ flex:0 0 auto; padding:4px 16px 4px; }
+  .sheetsearch input{ -webkit-appearance:none; appearance:none; }
+  .sheetsearch input::-webkit-search-decoration{ -webkit-appearance:none; }
+  /* keyboard up (fitSheetsToKeyboard): the open sheet stands on the keyboard and fits the space above it, its top where
+     a 92vh sheet's top is (so a search field doesn't move), or just under the status bar if that's lower */
+  html.kbsheet .sheet.show{ bottom:var(--kb); max-height:calc(var(--vvh) - max(8vh, env(safe-area-inset-top) + 8px)); }
+  html.kbsheet .sheet.searchsheet{ height:calc(var(--vvh) - max(8vh, env(safe-area-inset-top) + 8px)); }
+  html.kbsheet .sheet.show .sheetbody{ padding-bottom:16px; }   /* the home indicator is under the keyboard */
   /* in-app white-paper viewer: near-full-height sheet, pages rendered as a scrollable image column
      (iOS won't render a multi-page PDF in an iframe — it shows only page 1 and zooms oddly).
      It always opens from inside another sheet (Strength, Volume, Muscle, plan forecast), and every
@@ -1529,7 +1565,7 @@
   /* one section-label recipe: 24 above, 8 below, 0 inset. Card mb (16) collapses into the 24 */
   .ed-label,.mezone,.fchd2,.mglabel{ font-size:var(--t-xs); font-weight:var(--w-bold); letter-spacing:.6px; text-transform:uppercase;
     color:var(--l2-page); margin:var(--gap-section) 0 var(--gap-label); padding:0; border:0; }
-  #ovBody > :first-child, .sheetbody > :is(.ed-label,.fchd2):first-child, .fcfoldbody > .fchd2:first-child{ margin-top:var(--s1); }
+  #ovBody > .lsec:first-child, #ovBody > .lsec:first-child > :first-child, .sheetbody > :is(.ed-label,.fchd2):first-child, .fcfoldbody > .fchd2:first-child{ margin-top:var(--s1); }
   :is(.pad,.panel,.scbody) .ed-label{ margin-top:var(--s4); }   /* labels inside a card */
   :is(.pad,.panel,.scbody) > .ed-label:first-child, #goalHomeSettings > #goalBlock > .ed-label:first-child{ margin-top:0; }
   .ed-label.edrow{ display:flex; justify-content:space-between; align-items:baseline; gap:12px; white-space:nowrap; }
@@ -1733,7 +1769,6 @@
   .libev.ev-linked{ color:var(--holdtx); background:#f59f0018; border-color:#f59f0055; }
   .libev.ev-marker{ color:var(--l2); background:var(--row); }
   .libweak{ font-size:var(--t-xs); font-weight:var(--w-semi); color:var(--badtx); background:#ff6b6b18; border:.5px solid #ff6b6b55; padding:3px 9px; border-radius:var(--r-pill); }
-  #libSearch{ -webkit-appearance:none; appearance:none; margin-bottom:10px; }
   /* per-exercise effort picker (proximity to failure) — one tap, remembered from last time */
   /* card footer: "+ add set" on the left, effort pills on the right (holds: add set alone, .freeadd) */
   .efbar{ display:flex; align-items:center; gap:8px; padding:10px var(--pad-card); }
