@@ -6176,7 +6176,7 @@ const MAP_GROUP={ "front|chest":"Chest","front|deltoids":"Shoulders","back|delto
   "back|upper-back":"Back","front|trapezius":"Back","back|trapezius":"Back" };
 const MAP_SITE={Chest:"chest",Back:"chest",Biceps:"arm",Triceps:"arm",Quads:"thigh",Hamstrings:"thigh",Glutes:"hips",Calves:"calf",Core:"waist"};   // where the tape shows that muscle
 const MAP_INJ={Shoulders:"shoulders",Chest:"shoulders",Back:"lowback",Biceps:"elbows",Triceps:"elbows",Quads:"knees",Hamstrings:"lowback",Glutes:"lowback",Calves:"ankle",Core:"lowback"};
-let musPick=null;
+let musPick=null, musMapMode="muscles";
 function renderMusMap(){ const box=$("musMap"); if(!box) return;
   const det=expandLegacyMtot(weeklyEquiv(muscleVolume(7,"sets","total").totals,7)||{}), val=g=>gaugeVal(det,g);
   const view=v=>{ let h='<svg class="bm" viewBox="'+BODY_VB[v]+'" role="group" aria-label="'+(v==="front"?"Front":"Back")+' of the body"><path class="bm-o" d="'+BODY[v].o+'"/>';
@@ -6185,7 +6185,17 @@ function renderMusMap(){ const box=$("musMap"); if(!box) return;
       const x=val(g), op=.22+.78*Math.min(1,x/WEEKLY_SET_TARGET);
       h+='<path class="mm'+(musPick===g?' sel':'')+'" data-g="'+g+'" d="'+d+'" fill="'+(x>0?(MCOLOR[g]||"#888"):'var(--fill)')+'"'+(x>0?' fill-opacity="'+op.toFixed(2)+'"':'')+'><title>'+esc(g)+'</title></path>'; }); });
     return h+'</svg>'; };
-  let html='<div class="bodymap mmap'+(musPick?' picking':'')+'">'+view("front")+view("back")+'</div><div class="mmcap">Colour fills as a muscle nears '+WEEKLY_SET_TARGET+' hard sets this week. Tap a muscle.</div>';
+  const sw='<div class="utabs mmsw" role="group" aria-label="Show"><button class="utab'+(musMapMode==="muscles"?' active':'')+'" type="button" data-mode="muscles" aria-pressed="'+(musMapMode==="muscles")+'">Muscles</button><button class="utab'+(musMapMode==="cardio"?' active':'')+'" type="button" data-mode="cardio" aria-pressed="'+(musMapMode==="cardio")+'">Cardio</button></div>';
+  if(musMapMode==="cardio"){ const mins=cardioDoseWeek(7), tgt=cardioTargetMins(), fr=Math.max(0,Math.min(1,mins/tgt));
+    // a heart over the chest, filled from the bottom; cardio is its own axis, so the muscles stay plain here
+    const hp="M364 492C312 452 274 424 274 386C274 360 294 342 318 342C338 342 354 354 364 372C374 354 390 342 410 342C434 342 454 360 454 386C454 424 416 452 364 492Z",y0=342,y1=492,fy=y1-(y1-y0)*fr;
+    let h='<svg class="bm" viewBox="'+BODY_VB.front+'" role="img" aria-label="Cardio this week: '+mins+' of '+tgt+' minutes"><path class="bm-o" d="'+BODY.front.o+'"/>';
+    Object.keys(BODY.front.r).forEach(r=>BODY.front.r[r].forEach(d=>{ h+='<path class="bm-b" d="'+d+'"/>'; }));
+    h+='<defs><clipPath id="mmHeartClip"><rect x="262" y="'+fy.toFixed(1)+'" width="210" height="'+(y1-fy+2).toFixed(1)+'"/></clipPath></defs>'
+      +'<path d="'+hp+'" fill="var(--sheetbg)" stroke="#9775fa" stroke-width="3" vector-effect="non-scaling-stroke"/><path d="'+hp+'" fill="#9775fa" clip-path="url(#mmHeartClip)"/></svg>';
+    box.innerHTML=sw+'<div class="bodymap mmap">'+h+'</div><div class="mmcap"><b>'+mins+'</b> of '+tgt+' effort-adjusted minutes this week. Cardio is its own axis, apart from the muscles.</div>';
+    return; }
+  let html=sw+'<div class="bodymap mmap'+(musPick?' picking':'')+'">'+view("front")+view("back")+'</div><div class="mmcap">Colour fills as a muscle nears '+WEEKLY_SET_TARGET+' hard sets this week. Tap a muscle.</div>';
   if(musPick){ const g=musPick, x=Math.round(val(g)*10)/10, site=MAP_SITE[g], ser=site?mSeries(site):[];
     html+='<div class="mmpick"><div class="mmh"><i style="background:'+(MCOLOR[g]||"#888")+'"></i><b>'+esc(g)+'</b><span>'+x+' of '+WEEKLY_SET_TARGET+' sets this week</span></div>';
     if(site){ const st=mSite(site);
@@ -6197,12 +6207,15 @@ function musMapAct(act,g){
   if(act==="grow"){ const subs=SUBGROUPS[g]?emphMainSubs(g):[g];
     subs.forEach(m=>{ const cur=build.emphasis[m]!=null?build.emphasis[m]:.5; build.emphasis[m]=Math.max(cur,.9); }); build.focus=[];
     closeSheet("Mus"); showTab("workout"); openSheet("Build"); if(typeof syncEmphasisChips==="function") syncEmphasisChips(); updateBuildPreview();
-    toast(g+" raised in the plan builder. Build the plan to apply it."); return; }
+    const legs=["Quads","Hamstrings","Glutes","Calves"].indexOf(g)>=0, cut=Date.now()-7*86400000;
+    const run=legs ? cardioList().filter(e=>e.d>=cut && /run|jog|sprint|treadmill/i.test(e.name||"")).reduce((a,e)=>a+cardioMinsOf(e),0) : 0;
+    toast(g+" raised in the plan builder. Build the plan to apply it."+(run>=90?" You ran "+Math.round(run)+" min this week: running holds back leg growth more than cycling does, so swap some runs for the bike or keep them on other days.":""), true); return; }
   if(act==="protect"){ closeSheet("Mus"); openInjurySheet(); const k=MAP_INJ[g]; if(k && !_pend[k]){ _pend[k]=2; renderInjurySheet(); } return; }
   if(act==="measure"){ closeSheet("Mus"); openMeasure(MAP_SITE[g]); }
 }
 (function(){ const box=$("musMap"); if(!box) return;
-  box.addEventListener("click", e=>{ const b=e.target.closest("[data-act]"); if(b&&musPick){ musMapAct(b.dataset.act, musPick); return; }
+  box.addEventListener("click", e=>{ const m=e.target.closest("[data-mode]"); if(m){ musMapMode=m.dataset.mode; musPick=null; renderMusMap(); return; }
+    const b=e.target.closest("[data-act]"); if(b&&musPick){ musMapAct(b.dataset.act, musPick); return; }
     const p=e.target.closest(".mm"); if(p){ musPick = musPick===p.dataset.g ? null : p.dataset.g; renderMusMap(); haptic&&haptic(6); } }); })();
 function fmtKg(v){ return v>=1000 ? round1(v/1000)+"t" : Math.round(v)+"kg"; }
 // target: if given, a spoke reaching the outer ring means that muscle hit `target` sets/week
@@ -9068,10 +9081,16 @@ function parseWatchLine(s){
   return { type:(q.get("type")||"").trim(), min:Math.round(min), km:km ? round1(km) : 0, hr:Math.round(num("hr")),
     start: isFinite(st) && st<=Date.now()+5*60000 ? st : 0 };
 }
-// effort zone from average heart rate as a share of max HR (Tanaka: 208 − 0.7 × age); null without an age
+// effort zone from average heart rate; null without an age. Max HR from Tanaka (208 − 0.7 × age). With a resting heart
+// rate from the last six months the zone comes from the heart-rate reserve (Karvonen 1957): (HR − rest) / (max − rest),
+// its edges converted from the %HRmax ones with the ACSM 2011 table (40–59 %HRR = 64–76 %HRmax, 60–89 = 77–95, so
+// %HRmax ≈ 0.65 × %HRR + 38): 60/70/80/90 %HRmax become 34/49/65/80 %HRR, and each zone keeps its meaning
+function restingHr(){ const m=typeof mLatest==="function"?mLatest("rhr"):null; return m && Date.now()-m.d<183*86400000 ? m.v : null; }
 function zoneFromHr(hr){
   const age=+settings.age||0; if(!(hr>0) || !age) return null;
-  const p=hr/(208-0.7*age); return p<.6 ? "z1" : p<.7 ? "z2" : p<.8 ? "z3" : p<.9 ? "z4" : "z5";
+  const max=208-0.7*age, rest=restingHr();
+  if(rest && rest<max-30){ const r=(hr-rest)/(max-rest); return r<.34 ? "z1" : r<.49 ? "z2" : r<.65 ? "z3" : r<.80 ? "z4" : "z5"; }
+  const p=hr/max; return p<.6 ? "z1" : p<.7 ? "z2" : p<.8 ? "z3" : p<.9 ? "z4" : "z5";
 }
 function renderWatchNote(w, unknown){
   const box=$("cdWatchNote"); if(!box) return;
@@ -9280,6 +9299,12 @@ function cardioZoneWeekly(weeks){ weeks=weeks||8; const wkMs=7*86400000, now=Dat
   return out;
 }
 function openCardioDetail(){ renderCardioDetail(); openSheet("Cardio"); }
+// the resting heart rate and its trend; with it, heart-rate zones use the heart-rate reserve
+function cardioRestLine(){ const ser=mSeries("rhr");
+  if(!ser.length) return '<p class="levelcap">Add your resting heart rate under Tape measurements and the effort zones from your watch fit your own heart.</p>';
+  const l=ser[ser.length-1], f=ser[0], ch=Math.round(l.v-f.v);
+  return '<div class="mmline cdrest"><b>Resting heart rate '+Math.round(l.v)+' bpm</b>'+(ser.length>1?' · '+(ch===0?'steady':(ch<0?'down ':'up ')+Math.abs(ch))+' since '+mDate(f.d):'')
+    +'. '+(restingHr()&&(+settings.age||0)?'Effort zones from your watch use your heart-rate reserve.':(+settings.age||0)?'Measured over six months ago, so zones use your age only; measure it again.':'Add your age in Settings for heart-rate zones.')+'</div>'; }
 function renderCardioDetail(){
   const raw=cardioMinsWeek(7), mins=cardioDoseWeek(7), tgt=cardioTargetMins(), dose28=cardioDoseWeek(28), cv=cardioVerdict(), coach=cardioCoachLine();
   // the verdict leads (the numbers sit just below); a coaching nudge is too long for a headline, so it gets its own row
@@ -9290,7 +9315,8 @@ function renderCardioDetail(){
     +'<div><div class="ovbig"><b>'+Math.round(dose28/4)+'</b></div><div class="ovk">4-wk avg</div></div>'
     +'</div></div>'
     +(coach ? '<div class="progverd v-'+cv.lvl+'"><span class="pvdot"></span><span class="pvtxt">'+esc(cv.msg)+'</span></div>' : '')
-    +'<p class="levelcap">Effort-adjusted minutes — a vigorous minute counts up to ~2× an easy one (the 150-moderate-or-75-vigorous guideline). You logged <b>'+raw+'</b> actual min this week.</p>';
+    +'<p class="levelcap">Effort-adjusted minutes — a vigorous minute counts up to ~2× an easy one (the 150-moderate-or-75-vigorous guideline). You logged <b>'+raw+'</b> actual min this week.</p>'
+    +cardioRestLine();
   // editable cardio goal — drives the weekly target (separate from the lifting objective)
   const gw=$("cdcGoalChips"); if(gw){ const cur=cardioGoalDef(); gw.innerHTML="";
     CARDIO_GOALS.forEach(g=>{ const c=document.createElement("button"); c.className="chip"+(cur.k===g.k?" on":""); c.textContent=g.lbl+" · "+g.mins+"m";
