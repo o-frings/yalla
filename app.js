@@ -8527,9 +8527,9 @@ const FIG=(function(){
   // the trunk's and limbs' muscles seen from the front (F) and the back (B): [id, start, end, edges at the start, at the end, tendon]
   const mir=r=>[r[0].replace(/R$/,"L"),r[1],r[2],-r[4],-r[3],-r[6],-r[5],r[7]],pair=rs=>rs.concat(rs.map(mir));
   const FREG={
-    trF:pair([["pecR",.66,.97,-.92,-.08,-.96,-.06],["eobR",.1,.6,-.9,-.38,-.82,-.4],["serR",.58,.68,-.9,-.66,-.92,-.7],
+    trF:pair([["gmedR",-.06,.16,-1,-.8,-1,-.84],["pecR",.66,.97,-.92,-.08,-.96,-.06],["eobR",.1,.6,-.9,-.38,-.82,-.4],["serR",.58,.68,-.9,-.66,-.92,-.7],
       ["rect1R",.1,.22,-.3,-.03,-.3,-.03],["rect2R",.24,.35,-.31,-.03,-.31,-.03],["rect3R",.37,.48,-.32,-.03,-.32,-.03],["rect4R",.5,.62,-.33,-.03,-.33,-.03]]),
-    trB:pair([["gluteR",-.15,.14,-.96,-.03,-.9,-.03],["erecR",.04,.5,-.26,-.04,-.22,-.04],["latR",.3,.8,-.42,-.06,-.98,-.48],["infraR",.74,.92,-.86,-.4,-.86,-.4]]).concat([["trap",.5,1.02,-.06,.06,-.72,.72]]),
+    trB:pair([["gmedR",.06,.22,-1,-.55,-.96,-.6],["gluteR",-.15,.14,-.96,-.03,-.9,-.03],["erecR",.04,.5,-.26,-.04,-.22,-.04],["latR",.3,.8,-.42,-.06,-.98,-.48],["infraR",.74,.92,-.86,-.4,-.86,-.4]]).concat([["trap",.5,1.02,-.06,.06,-.72,.72]]),
     uaF:[["dant",-.04,.3,-.7,.25,-.3,.2],["dlat",-.04,.34,.25,1,.3,1],["bic",.32,.9,-.62,.5,-.5,.42],["tril",.36,.8,.52,1,.48,1],["brach",.74,.95,-.9,-.5,-.8,-.4]],
     uaB:[["dpost",-.04,.32,-.3,.8,-.2,.5],["dlat",-.04,.34,.8,1,.5,1],["trilong",.3,.92,-.9,-.05,-.8,-.05],["tril",.3,.8,0,.95,0,.9],["olec",.92,1.04,-.5,.5,-.4,.4,1]],
     faF:[["brad",.02,.66,.1,1,.3,.9],["flex",.06,.72,-1,.08,-.8,.28],["wt",.78,1,-.8,.8,-.7,.7,1]],
@@ -8546,6 +8546,7 @@ const FIG=(function(){
     Glutes:["trB.gluteR","trB.gluteL"],Biceps:["uaF.bic","uaF.brach"],Triceps:["uaF.tril","uaB.trilong","uaB.tril"],"Front Delts":["uaF.dant"],"Side Delts":["uaF.dlat","uaB.dlat"],
     "Rear Delts":["uaB.dpost"],Forearms:["faF.brad","faF.flex","faB.ext"],Quads:["thF.rf","thF.vl","thF.vm"],Hamstrings:["thB.semi","thB.bf"],Calves:["shF.gasm","shB.gasm","shB.gasl","shB.sol"],
     Neck:["nkF.scmR","nkF.scmL"]};
+  FGROUP["Glute Med"]=["trF.gmedR","trF.gmedL","trB.gmedR","trB.gmedL"];FGROUP.Adductors=["thF.add"];
   FGROUP.Back=FGROUP.Lats.concat(FGROUP["Upper Back"]);FGROUP.Shoulders=["uaF.dant","uaF.dlat","uaB.dlat","uaB.dpost"];
   // shapes in the trunk's frame (x across, y up from the shoulder joints' midpoint): the neck with the slope of the
   // trapezius out to the shoulders; the head from the front (breadth 15.6, chin to crown 22.6) with the ears; a foot
@@ -8563,6 +8564,8 @@ const FIG=(function(){
   // a body in the viewer's frame: hip joints' midpoint Hc, trunk direction u, chest facing f; the person's left is u × f
   function body3(Hc,u,f){u=vu(u);f=vu(f);const l=vx(u,f),Sc=va(Hc,vm(u,SEG.torso)),w=18.5*BK.s*(BK.sh||1),hw=8.8*BK.s*BK.hips;
     return {v3:1,Hc,Sc,u,f,l,sh:[vs(Sc,vm(l,w)),va(Sc,vm(l,w))],hip:[vs(Hc,vm(l,hw)),va(Hc,vm(l,hw))],face:f.z>=0?"F":"B"};}
+  // move or turn every point (and direction) of a 3D pose
+  function xf(j,P,Dv){["Hc","Sc","grip"].forEach(k=>{if(j[k]) j[k]=P(j[k]);});["sh","sa","hip","kn","an","el","wr"].forEach(k=>{if(j[k]) j[k]=j[k].map(P);});["u","f","l","legf"].forEach(k=>{if(j[k]) j[k]=Dv(j[k]);});j.face=j.f.z>=0?"F":"B";return j;}
   const headC=j=>va(va(j.Sc,vm(j.u,20.5*BK.s)),vm(j.f,1*BK.s));
   // standing legs: the feet hip-width apart, the body over mid-foot
   function legs3(j,spread){[0,1].forEach(i=>{const H=j.hip[i],A=v3(H.x+(H.x-j.Hc.x)*(spread||.14),SEG.ankle,j.Hc.z-MID*(j.f.z>=0?1:-1));(j.an=j.an||[])[i]=A;
@@ -9759,7 +9762,144 @@ const FIG=(function(){
         else if(mode==="pull"){back+=stack(j.P.x-26,j.P,j.Wr,this.pose(0,0,false,o).Wr)+'<circle cx="'+f1(j.P.x)+'" cy="'+f1(j.P.y)+'" r="5" fill="var(--fill)"/>'+ln(j.Wr,j.P,2,"var(--l3)");front=PROP.handle(j.Wr);}
         else if(mode==="kick"){back+=stack(j.P.x+8,j.P,j.Ak,this.pose(0,0,false,o).Ak)+'<circle cx="'+f1(j.P.x)+'" cy="'+f1(j.P.y)+'" r="5" fill="var(--fill)"/><rect x="'+f1(j.Wr.x-2)+'" y="'+f1(j.Wr.y)+'" width="4" height="'+f1(-j.Wr.y)+'" fill="var(--fill)"/>'+ln(j.Ak,j.P,2,"var(--l3)");}
         else if(mode==="plank") front=dash(j.line[0],j.line[1],t>.8?(bad?.95:.8):.25,bad?BAD:GUIDE);
-        return {back, front};}}
+        return {back, front};}},
+    // ===== batch D3: hip work out to the side, seen from the front (or from behind and above). =====
+    // Hip abduction and adduction machines, seated: the thighs point forward on the pads, so from the front the knees
+    // show end-on; they swing apart (abduction, pads outside the knees) or together (adduction, pads inside) on level
+    // circles about the hips, the shins hanging straight below them on the footrests. The seat carries the body. The
+    // mistake rocks the trunk forward to move the pads.
+    hipmach:{vb:"-75 -170 150 176", tempo:[1,.6,1.6,.6], glow:t=>0, stretch:[], caps:[0,1,2,-1],
+      cues:["Sit tall, back on the pad.","Push the knees out against the pads.","Return slowly."], badText:"Don’t rock the trunk forward to move the pads.",
+      pose(t,ph,bad,o){o=o||{};const add=o.mode==="add",a=lerp(add?40:4,add?4:40,t),lam=bad?18*Math.sin(Math.PI*t):0,Hc=v3(0,42+15*BK.s,0),j=body3(Hc,v3(0,Math.cos(lam*R),Math.sin(lam*R)),v3(0,-Math.sin(lam*R),Math.cos(lam*R)));
+        const dy=Hc.y-SEG.ankle-SEG.shin,h=Math.sqrt(Math.max(0,SEG.thigh*SEG.thigh-dy*dy));j.kn=[];j.an=[];
+        [0,1].forEach(i=>{const H=j.hip[i],sg=i?1:-1;j.kn[i]=v3(H.x+sg*h*Math.sin(a*R),H.y-dy,H.z+h*Math.cos(a*R));j.an[i]=v3(j.kn[i].x,SEG.ankle,j.kn[i].z);
+          arm3(j,i,v3(H.x+sg*8*BK.s,H.y+6*BK.s,H.z+6*BK.s),vu(v3(sg,0,-1)));});
+        if(bad&&t>.15) j.tc=BAD;j.add=add;return j;},
+      scene(j,t,ph,bad,o){const Sc=PJ(j.Sc);let back=ground(-75,75)+'<rect x="-24" y="-42" width="48" height="6" rx="3" fill="var(--fill)"/><rect x="-2" y="-36" width="4" height="36" fill="var(--fill)"/><rect x="-15" y="'+f1(Sc.y-8)+'" width="30" height="'+f1(-42-Sc.y+8)+'" rx="4" fill="var(--fill)"/>',front="";
+        [0,1].forEach(i=>{const K=PJ(j.kn[i]),sg=i?1:-1,o2=(FW.th.f(0)+1.2)*BK.thigh*BK.s+4,x=K.x+sg*(j.add?-o2:o2);front+='<rect x="'+f1(x-3.5)+'" y="'+f1(K.y-9)+'" width="7" height="18" rx="3.5" fill="url(#figGear)"/>';back+=ln({x,y:K.y},{x,y:-2},3,"var(--l3)");});
+        return {back, front};}},
+    // Standing cable hip work, an ankle strap on one leg, the other leg standing. Abduction: the straight working leg
+    // sweeps out to the side to about 40°, the cable from a low pulley on the far side; adduction: from out to the side
+    // across in front of the standing leg, the pulley on its own side. The free hand holds the tower. The body leans as
+    // one piece over the standing foot so the floor's centre of pressure, the cable's pull counted, stays under it; the
+    // cable stays taut and the stack rises with the ankle. The mistake leans the trunk to swing the leg higher.
+    cablehip:{vb:"-95 -230 190 236", tempo:[1,.6,1.6,.6], glow:t=>0, stretch:[], caps:[0,1,2,-1],
+      cues:["Tall on the standing leg, hips level.","Sweep the leg out, toes forward.","Return under control."], badText:"Don’t lean the trunk to swing the leg higher.",
+      M:{abd:{g0:3,g1:40,P:[48,10,4]},add:{g0:28,g1:-16,P:[-48,10,4]}},
+      build(m,t,del,bad){const j=legs3(body3(v3(0,FAM.lateral.stand(),0),v3(0,1,0),v3(0,0,1))),O=j.an[1],c=Math.cos(del*R),s=Math.sin(del*R),rp=p=>{const d=vs(p,O);return va(O,v3(d.x*c-d.y*s,d.x*s+d.y*c,d.z));},rv=d=>v3(d.x*c-d.y*s,d.x*s+d.y*c,d.z);
+        j.Hc=rp(j.Hc);j.Sc=rp(j.Sc);j.u=rv(j.u);j.l=rv(j.l);j.sh=j.sh.map(rp);j.hip=j.hip.map(rp);j.kn[1]=ik3(j.an[1],j.hip[1],SEG.shin,SEG.thigh,j.f);
+        const g=lerp(m.g0,m.g1,t)+(bad?18*smooth01(t):0),cross=m.g1<0?Math.max(0,-g)/16:0,L=(SEG.shin+SEG.thigh)*.995,dv=vu(v3(-Math.sin(g*R),-Math.cos(g*R),.25*cross+.04)),H=j.hip[0];
+        j.an[0]=va(H,vm(dv,L));j.kn[0]=va(H,vm(dv,SEG.thigh));j.legf=j.f;
+        const Pp=v3(m.P[0],m.P[1],m.P[2]),post=v3(Pp.x+(Pp.x>0?-4:4),0,4),gi=Pp.x>0?1:0,S0=(gi?1:-1)*18.5*BK.s*(BK.sh||1),Sy=FAM.lateral.stand()+SEG.torso,dx=post.x-S0,W=v3(post.x,Sy-Math.sqrt(Math.max(0,Math.pow((SEG.ua+ARM)*.95,2)-dx*dx-16)),post.z);   // the grip stays put on the post
+        arm3(j,gi,W,vm(j.u,-1));arm3(j,1-gi,va(j.Hc,va(vm(j.l,(gi?-17:17)*BK.s),v3(0,14*BK.s,4))),vu(va(vm(j.l,gi?-1:1),vm(j.f,-1))));j.grip=W;j.P=Pp;if(bad&&t>.2) j.tc=BAD;return j;},
+      lean(m,t,bad){let lo=-15,hi=15;const e=dl=>{const j=this.build(m,t,dl,bad);return cop3(j,v3(1,0,0),[],[pull(j.an[0],j.P,.05)])-j.an[1].x;},fa=e(lo);
+        for(let i=0;i<36;i++){const md=(lo+hi)/2;if((e(md)<0)===(fa<0)) lo=md;else hi=md;}return (lo+hi)/2;},
+      pose(t,ph,bad,o){o=o||{};const m=this.M[o.mode||"abd"];return this.build(m,t,this.lean(m,t,bad),bad);},
+      scene(j,t,ph,bad,o){const m=this.M[o.mode||"abd"],P=j.P,j0=this.pose(0,0,false,o),x=P.x>0?P.x+4:P.x-22,rise=Math.max(0,vl(vs(j.an[0],P))-vl(vs(j0.an[0],P)));
+        return {back:ground(-90,90)+'<rect x="'+f1(P.x>0?P.x+22:P.x-26)+'" y="-228" width="4" height="228" fill="var(--fill)"/>'+stackR(x,PJ(P),rise)+'<circle cx="'+f1(P.x)+'" cy="'+f1(-P.y)+'" r="5" fill="var(--fill)"/><rect x="'+f1(PJ(j.grip).x-2)+'" y="'+f1(PJ(j.grip).y-4)+'" width="4" height="'+f1(-PJ(j.grip).y+4)+'" fill="var(--fill)"/>',
+          front:ln(PJ(j.an[0]),PJ(P),2,"var(--l3)")+'<rect x="'+f1(PJ(j.an[0]).x-5)+'" y="'+f1(PJ(j.an[0]).y-3)+'" width="10" height="6" rx="3" fill="url(#figGear)"/>'};}},
+    // Side lunges, seen from the front, the feet planted wide. The working leg bends with the knee tracking over the toes
+    // while the other leg stays straight, so the hips travel on a circle about that straight leg's ankle, down and over
+    // the bent leg, sitting back; the trunk leans forward and the hips sit back just enough that the centre of mass stays
+    // over mid-foot from the side, and side to side it stays between the feet. Lateral lunge: to about level; Cossack: as
+    // deep as the hips allow. The mistake lets the bent knee cave inward.
+    latlunge:{vb:"-110 -205 220 211", tempo:[1.6,.5,1.4,.7], glow:t=>t, stretch:["Glutes","Quads"], caps:[0,1,2,-1],
+      cues:["Feet wide, toes forward.","Sit back into one hip, the other leg straight.","Push back to the middle."], badText:"Don’t let the bent knee cave inward.",
+      M:{lat:{w:44,deep:.55},cossack:{w:52,deep:.78}},
+      pose(t,ph,bad,o){o=o||{};const m=this.M[o.mode||"lat"],hw=8.8*BK.s*BK.hips,L=(SEG.shin+SEG.thigh)*.99,AR=v3(-m.w*BK.kl,SEG.ankle,-MID),AL=v3(m.w*BK.kl,SEG.ankle,-MID);
+        const y0=SEG.ankle+Math.sqrt(Math.max(0,L*L-Math.pow(m.w*BK.kl-hw,2)-MID*MID)),yb=lerp(y0,SEG.ankle+SEG.shin*.6,m.deep/.78),y=lerp(y0,yb,ease(t)),lam=lerp(4,32,ease(t));
+        const make=zb=>{const Lp=Math.sqrt(Math.max(1,L*L-Math.pow(zb+MID,2))),dyl=y-SEG.ankle,dx=Math.sqrt(Math.max(0,Lp*Lp-dyl*dyl)),hipL=v3(AL.x-dx,y,zb),Hc=v3(hipL.x-hw,y,zb);
+          const j=body3(Hc,v3(0,Math.cos(lam*R),Math.sin(lam*R)),v3(0,-Math.sin(lam*R),Math.cos(lam*R)));j.an=[AR,AL];
+          let lo=-6,hi=6;for(let k=0;k<34;k++){const md=(lo+hi)/2;if(ik3(AR,j.hip[0],SEG.shin,SEG.thigh,vu(v3(md,0,1))).x<AR.x) lo=md;else hi=md;}const cave=bad?smooth01(t)*.9:0;
+          j.kn=[ik3(AR,j.hip[0],SEG.shin,SEG.thigh,vu(v3((lo+hi)/2+cave,0,1))),ik3(AL,j.hip[1],SEG.shin,SEG.thigh,v3(0,0,1))];   // the bent knee over its foot
+          [0,1].forEach(i=>arm3(j,i,va(va(j.Sc,vm(j.f,30*BK.s)),v3((i?1:-1)*4,-22*BK.s,0)),vu(v3(i?1:-1,-1,0))));if(bad&&t>.3) j.kc=1;return j;};
+        let lo=-35,hi=5;const e=zb=>com3(make(zb)).z,fa=e(lo);for(let i=0;i<36;i++){const md=(lo+hi)/2;if((e(md)<0)===(fa<0)) lo=md;else hi=md;}return make((lo+hi)/2);},
+      scene(j,t,ph,bad,o){const pts=[];for(let i=0;i<=10;i++) pts.push(PJ(this.pose(i/10,0,false,o).Hc));return {back:ground(-105,105), front:bad?"":trace(pts,ph<2?.6:.3)};}},
+    // Curtsy lunge, seen from the front: the front foot stays planted; the other foot steps back and across behind it
+    // onto its ball, then the hips sink straight down. While that foot is in the air the centre of mass stays over the
+    // front foot, side to side and front to back; then it settles between the feet. The mistake lets the front knee
+    // cave inward.
+    curtsy:{vb:"-90 -205 180 211", tempo:[1.6,.5,1.4,.7], glow:t=>t, stretch:["Glutes"], caps:[0,1,2,-1],
+      cues:["Step back and across, behind the front heel.","Sink straight down, hips square.","Drive up through the front foot."], badText:"Don’t let the front knee cave inward.",
+      pose(t,ph,bad,o){const hw=8.8*BK.s*BK.hips,AL=v3(10*BK.s,SEG.ankle,-MID),land=.45,sw=Math.min(1,t/land),q=smooth01((t-land)/(1-land)),yT=FAM.lateral.stand(),yB=yT-32*BK.kl;
+        const AR=t<land?v3(lerp(-10*BK.s,22*BK.s,ease(sw)),SEG.ankle+6*Math.sin(Math.PI*sw),lerp(-MID,-62*BK.kl,ease(sw))):v3(22*BK.s,SEG.ankle+5*BK.s,-62*BK.kl),y=t<land?yT-2*sw:lerp(yT-2,yB,q);
+        const make=(hx,hz)=>{const j=body3(v3(hx,y,hz),v3(0,1,0),v3(0,0,1));j.an=[AR,AL];j.kn=[ik3(AR,j.hip[0],SEG.shin,SEG.thigh,vu(v3(.3,-.2,1))),ik3(AL,j.hip[1],SEG.shin,SEG.thigh,vu(v3(bad?-.6*q:0,0,1)))];
+          [0,1].forEach(i=>arm3(j,i,va(j.hip[i],v3((i?1:-1)*6*BK.s,4*BK.s,8*BK.s)),vu(v3(i?1:-1,0,-1))));if(bad&&t>.5) j.kc=1;return j;};
+        const tx=t<land?AL.x:lerp(AL.x,(AL.x*.7+AR.x*.3),q),tz=t<land?0:lerp(0,(-62*BK.kl+MID)*.3,q);
+        let hx=0,hz=0;for(let k=0;k<3;k++){let lo=-30,hi=30;const ex=v=>com3(make(v,hz)).x-tx,fx=ex(lo);for(let i=0;i<30;i++){const md=(lo+hi)/2;if((ex(md)<0)===(fx<0)) lo=md;else hi=md;}hx=(lo+hi)/2;
+          lo=-30;hi=20;const ez=v=>com3(make(hx,v)).z-tz,fz=ez(lo);for(let i=0;i<30;i++){const md=(lo+hi)/2;if((ez(md)<0)===(fz<0)) lo=md;else hi=md;}hz=(lo+hi)/2;}
+        return make(hx,hz);},
+      scene(j,t,ph,bad,o){return {back:ground(-85,85), front:dash({x:PJ(j.Hc).x,y:PJ(j.Hc).y+8},{x:PJ(j.Hc).x,y:-40},ph===0||ph===2?.6:.3)};}},
+    // Lying on the side on the floor, seen from the front, the head propped on the lower hand. Side-lying leg raise: the top leg
+    // straight, rising to about 40° and no higher. Side-lying adduction: the top leg bent with its foot planted in front,
+    // the bottom leg straight, lifting off the floor. Clamshell: hips bent 45° and knees 90°, the feet together; the top
+    // knee opens upward while hip and feet stay put (it turns about the line from hip to foot). The hip and shoulder on the
+    // floor carry the body. The mistake rolls the pelvis back to lift higher.
+    sidelie:{vb:"-120 -124 240 136", tempo:[1,.6,1.6,.6], glow:()=>0, stretch:[], caps:[0,1,2,-1],
+      cues:["Hips stacked, body in a line.","Lift without rolling back.","Lower slowly."], badText:"Don’t roll the pelvis back to lift higher.",
+      pose(t,ph,bad,o){o=o||{};const mode=o.mode||"raise",j=legs3(body3(v3(0,100,0),v3(0,1,0),v3(0,0,1))),hip=j.hip,L=(SEG.shin+SEG.thigh)*.995,roll=bad?14*smooth01(t):0;
+        const legAt=(i,abd,fz)=>{const sg=i?1:-1,d=vu(v3(sg*Math.sin(abd*R),-Math.cos(abd*R),fz||0));j.an[i]=va(hip[i],vm(d,L));j.kn[i]=va(hip[i],vm(d,SEG.thigh));};
+        if(mode==="raise"){legAt(0,0);legAt(1,lerp(2,40,t)+roll);}
+        else if(mode==="sadd"){legAt(0,-lerp(0,24,t));const K=va(hip[1],v3(4*BK.s,-SEG.thigh*.3,SEG.thigh*.95)),A=v3(K.x-2,hip[1].y-SEG.thigh*.3-SEG.shin*.7,K.z+SEG.shin*.7);j.kn[1]=K;j.an[1]=va(K,vm(vu(vs(A,K)),SEG.shin));}
+        else{const fl=45*R,kn=i=>va(hip[i],v3(0,-SEG.thigh*Math.cos(fl),SEG.thigh*Math.sin(fl))),an=i=>va(kn(i),vm(vu(v3(0,-Math.sin(fl)*1,-Math.cos(fl))),SEG.shin*.98));
+          j.kn=[kn(0),kn(1)];j.an=[an(0),an(1)];j.an[1]=v3(j.an[1].x-(hip[1].x-hip[0].x)*.9,j.an[1].y,j.an[1].z);const H=hip[1],A=j.an[1],ax=vu(vs(A,H)),K0=ik3(A,H,SEG.shin,SEG.thigh,v3(0,0,1)),w=-(lerp(0,42,t)*R+roll*R*.5);
+          const rel=vs(K0,H),par=vm(ax,vd(rel,ax)),perp=vs(rel,par),b=vx(ax,perp);j.kn[1]=va(H,va(par,va(vm(perp,Math.cos(w)),vm(b,Math.sin(w)))));j.kn[0]=ik3(j.an[0],hip[0],SEG.shin,SEG.thigh,v3(0,0,1));}
+        // the lower arm under the head, the upper hand resting on the floor in front
+        {const E=va(va(j.sh[0],vm(j.u,SEG.ua*.97)),vm(j.l,3*BK.s));j.el=[E];j.wr=[va(E,vm(vu(va(vm(j.l,.8),vm(j.u,-.6))),ARM))];}   // elbow on the floor overhead, the forearm up to the headarm3(j,1,va(j.Hc,v3(8*BK.s,30*BK.s,22*BK.s)),vu(v3(1,0,-1)));
+        // turn the body onto its right side (the head to the left), roll the pelvis back for the mistake, and set the
+        // lower hip and shoulder on the floor
+        const c=Math.cos(90*R),s=Math.sin(90*R),rz=p=>v3(p.x*c-p.y*s,p.x*s+p.y*c,p.z),cr=Math.cos(roll*R),sr=Math.sin(roll*R),rr=p=>v3(p.x,p.y*cr-p.z*sr,p.y*sr+p.z*cr);
+        xf(j,p=>rz(p),d=>rz(d));xf(j,p=>rr(p),d=>rr(d));const low=Math.min(va(j.Hc,vm(j.l,-(FW.tr.f(0)+1.2)*BK.s*BK.hips)).y,va(j.Sc,vm(j.l,-(FW.tr.f(.9)+1.2)*BK.s*BK.chest)).y,j.el[0].y-3.4*BK.s*BK.arm);
+        const hd=headC(j).x-12*BK.s,ft=Math.max(j.an[0].x,j.an[1].x)+8*BK.s,mid=(hd+ft)/2;   // centred on the body's length
+        xf(j,p=>v3(p.x-mid,p.y-low+1.5,p.z),d=>d);j.legf=j.u;if(bad&&t>.2) j.tc=BAD;return j;},
+      scene(j,t,ph,bad,o){const pts=[];for(let i=0;i<=10;i++) pts.push(PJ(this.pose(i/10,0,false,o)[(o.mode||"raise")==="sadd"?"an":(o.mode==="clam"?"kn":"an")][(o.mode||"raise")==="sadd"?0:1]));
+        return {back:ground(-118,118), front:bad?"":trace(pts,ph<2?.6:.3)};}},
+    // Fire hydrant, on hands and knees, seen from behind and a little above: hands under the shoulders, knees under the
+    // hips; the working knee keeps its 90° bend and swings out to the side, the thigh rising to about 50° from vertical,
+    // the back level. Hands and the other knee carry the body, the centre of mass between them. The mistake tips the
+    // trunk toward the standing knee to lift the leg higher.
+    hydrant:{vb:"-45 -70 120 110", tempo:[1,.6,1.6,.6], glow:()=>0, stretch:[], caps:[0,1,2,-1],
+      cues:["Hands under shoulders, knees under hips.","Lift the knee out to the side, back level.","Lower slowly."], badText:"Don’t tip the trunk to lift the leg higher.",
+      world(t,bad){const kh=6*BK.s,Hy=kh+SEG.thigh,Sy=(SEG.ua+SEG.fa)*.99+2,dz=Math.sqrt(Math.max(0,SEG.torso*SEG.torso-Math.pow(Sy-Hy,2))),tip=bad?12*smooth01(t):0;
+        const Hc=v3(0,Hy,0),Sc=v3(0,Sy,-dz),u=vu(vs(Sc,Hc)),j=body3(Hc,u,vu(vx(u,v3(1,0,0))));if(j.f.y>0) {j.f=vm(j.f,-1);j.l=vx(j.u,j.f);j.sh=[vs(j.Sc,vm(j.l,18.5*BK.s*(BK.sh||1))),va(j.Sc,vm(j.l,18.5*BK.s*(BK.sh||1)))];j.hip=[vs(Hc,vm(j.l,8.8*BK.s*BK.hips)),va(Hc,vm(j.l,8.8*BK.s*BK.hips))];}
+        const ab=lerp(0,50,t)+tip;j.kn=[];j.an=[];[0,1].forEach(i=>{const H=j.hip[i],side=vs(H,Hc),sg=Math.sign(side.x)||1,a=i===0?ab:0;j.kn[i]=va(H,v3(sg*SEG.thigh*Math.sin(a*R),-SEG.thigh*Math.cos(a*R),0));
+          j.an[i]=va(j.kn[i],v3(0,i===0?0:-1,SEG.shin));if(i===1) j.an[i]=v3(j.kn[i].x,kh+1,j.kn[i].z+SEG.shin);});
+        j.an[0]=va(j.kn[0],v3(0,0,SEG.shin));[0,1].forEach(i=>{const S=j.sh[i];j.wr=j.wr||[];j.el=j.el||[];j.wr[i]=v3(S.x,2*BK.s,S.z);j.el[i]=vlerp(S,j.wr[i],SEG.ua/(SEG.ua+SEG.fa));});j.palmF=1;j.legf=v3(0,0,1);return j;},
+      pose(t,ph,bad,o){const j=this.world(t,bad),p=32*R,c=Math.cos(p),s=Math.sin(p),rx=v=>v3(v.x,v.y*c+v.z*s,-v.y*s+v.z*c);   // the viewer behind and 32° above
+        j.w0=j.wr.slice();j.k0=j.kn[1];xf(j,rx,rx);j.face=j.f.z>=0?"F":"B";if(bad&&t>.2) j.tc=BAD;return j;},
+      scene(j,t,ph,bad,o){const pts=[];for(let i=0;i<=10;i++) pts.push(PJ(this.pose(i/10,0,false,o).kn[0]));return {back:"", front:bad?"":trace(pts,ph<2?.6:.3)};}},
+    // Banded side steps and monster walks, seen from the front, in a half squat with a band round the knees (side steps)
+    // or the ankles (monster walk). One foot steps out to the side, then the other follows in; while a foot is off the
+    // floor the hips shift over the standing foot so the centre of mass stays over it. The band stays stretched. The
+    // mistake lets the knees cave in as the band pulls.
+    sidestep:{vb:"-95 -205 190 211", tempo:[1.4,.4,1.4,.4], glow:()=>0, stretch:[], caps:[0,1,2,-1],
+      cues:["Half squat, chest up.","Step out against the band.","Bring the other foot in, keep the tension."], badText:"Don’t let the knees cave in as the band pulls.",
+      pose(t,ph,bad,o){o=o||{};const hw=8.8*BK.s*BK.hips,ft=(x,lift)=>v3(x,SEG.ankle+lift,-MID),w0=14*BK.s,w1=34*BK.s,a=Math.min(1,t/.5),b=Math.max(0,(t-.5)/.5);
+        const AR=ft(lerp(-w0,-w1,ease(a)),a>0&&a<1?6*Math.sin(Math.PI*a):0),AL=ft(lerp(w0,w0-(w1-w0),ease(b)),b>0&&b<1?6*Math.sin(Math.PI*b):0),y=FAM.lateral.stand()-12*BK.s;
+        const lifted=a>0&&a<1?0:b>0&&b<1?1:-1,tx=lifted===0?AL.x:lifted===1?AR.x:(AR.x+AL.x)/2,cave=bad?.35*smooth01(t):0;
+        const make=hx=>{const j=body3(v3(hx,y,-6*BK.s),v3(0,Math.cos(14*R),Math.sin(14*R)),v3(0,-Math.sin(14*R),Math.cos(14*R)));j.an=[AR,AL];
+          j.kn=[ik3(AR,j.hip[0],SEG.shin,SEG.thigh,vu(v3(cave,0,1))),ik3(AL,j.hip[1],SEG.shin,SEG.thigh,vu(v3(-cave,0,1)))];
+          [0,1].forEach(i=>arm3(j,i,va(j.hip[i],v3((i?1:-1)*4*BK.s,10*BK.s,12*BK.s)),vu(v3(i?1:-1,0,-1))));return j;};
+        let lo=-40,hi=40;const e=hx=>com3(make(hx)).x-tx,fa=e(lo);for(let i=0;i<36;i++){const md=(lo+hi)/2;if((e(md)<0)===(fa<0)) lo=md;else hi=md;}const j=make((lo+hi)/2);j.band=o.mode==="monster"?"an":"kn";if(bad&&t>.2) j.kc=1;return j;},
+      scene(j,t,ph,bad,o){const k=j.band,a=PJ(j[k][0]),b=PJ(j[k][1]),dy=k==="kn"?6:4;return {back:ground(-90,90), front:ln({x:a.x,y:a.y+dy},{x:b.x,y:b.y+dy},3,bad?BAD:"var(--accent)")};}},
+    // Copenhagen plank, seen from the front: a side plank on the lower forearm (elbow under the shoulder) with the top
+    // leg's inner knee on a bench; the hips rise from sagging to a straight line from shoulder to feet while the lower
+    // leg lifts to meet the bench. Forearm and bench carry the body, its centre of mass between them. The mistake lets
+    // the hips drop.
+    copen:{vb:"-110 -120 220 126", tempo:[1.2,2.4,1,.8], glow:()=>0, stretch:[], caps:[0,1,2,-1],
+      cues:["Elbow under the shoulder, top knee on the bench.","Lift the hips to a straight line.","Hold, then lower slowly."], badText:"Don’t let the hips drop.",
+      raw(t,bad){const bh=44*BK.s,Sy=(SEG.ua)*.98+3,S0=v3(-58*BK.s,Sy,0),Lb=SEG.torso+SEG.thigh,kneeTop=v3(S0.x+Math.sqrt(Math.max(0,Lb*Lb-Math.pow(bh+5-Sy,2))),bh+5,0),line=vu(vs(kneeTop,S0));
+        const sag=(bad?1:1-ease(t))*14*BK.s,Hc0=va(S0,vm(line,SEG.torso)),Hc=v3(Hc0.x,Hc0.y-sag,Hc0.z),u=vu(vs(S0,Hc)),f=v3(0,0,1);
+        const j=body3(Hc,u,f);const dS=vs(S0,j.Sc);xf(j,p=>va(p,v3(0,0,0)),d=>d);j.Sc=S0;j.sh=j.sh.map(p=>va(p,dS));
+        // top leg (the person's left, uppermost) along to the bench, the lower leg lifting toward it
+        const top=j.hip[1].y>j.hip[0].y?1:0,bot=1-top,KT=va(j.hip[top],vm(vu(vs(kneeTop,j.hip[top])),SEG.thigh));j.kn=[];j.an=[];j.kn[top]=KT;j.an[top]=va(KT,vm(vu(vs(KT,j.hip[top])),SEG.shin));
+        const lift=lerp(-10,0,ease(t))*R,dv=vu(va(vs(KT,j.hip[top]),v3(0,Math.sin(lift)*SEG.thigh,0)));j.kn[bot]=va(j.hip[bot],vm(dv,SEG.thigh));j.an[bot]=va(j.kn[bot],vm(dv,SEG.shin));
+        const sb=j.sh[bot],E=v3(sb.x,2.5*BK.s,sb.z),W=v3(E.x,2.5*BK.s,E.z+SEG.fa);j.el=[];j.wr=[];j.el[bot]=E;j.wr[bot]=va(E,v3(0,0,ARM));arm3(j,top,va(j.Hc,v3(0,12*BK.s,10*BK.s)),v3(0,1,-1));
+        j.legf=j.u;j.bench={x:kneeTop.x,y:bh};j.bot=bot;if(bad&&t>.2) j.tc=BAD;return j;},
+      // the lower shoulder (and the forearm under it) stays planted: each moment is shifted to put it where it is at the top
+      pose(t,ph,bad,o){const j=this.raw(t,bad),a=this.raw(1,false).sh[j.bot],dl=vs(a,j.sh[j.bot]);xf(j,p=>va(p,dl),d=>d);const S=j.sh[j.bot],E=v3(S.x,2.5*BK.s,S.z);j.el[j.bot]=E;j.wr[j.bot]=va(E,v3(0,0,ARM));return j;},
+      scene(j,t,ph,bad,o){const b=j.bench;return {back:ground(-108,108)+'<rect x="'+f1(b.x-14)+'" y="'+f1(-b.y)+'" width="40" height="6" rx="3" fill="var(--fill)"/><rect x="'+f1(b.x+10)+'" y="'+f1(-b.y+6)+'" width="4" height="'+f1(b.y-6)+'" fill="var(--fill)"/>',
+        front:dash(PJ(j.Sc),PJ(j.an[j.hip[1].y>j.hip[0].y?1:0]),t>.8?(bad?.95:.8):.25,bad?BAD:GUIDE)};}}
   };
   // exercise → family, equipment, which cue (by index into its cues) to show in each phase (first move, hold, return,
   // hold; -1 for none), and which of its common mistakes the family's fault shows
@@ -9964,7 +10104,21 @@ const FIG=(function(){
     "Cable Pull-Through":{vb:"-106 -198 186 204",f:"hipext",mode:"pull",bad:-1},
     "Glute Kickback":{vb:"-88 -198 183 204",f:"hipext",mode:"kick",bad:-1,cues:["Tall on one leg, hands on the machine.","Sweep the leg back and squeeze the glute.","Return slowly."]},
     "Donkey Kick":{f:"hipext",mode:"donkey",bad:-1},
-    "Reverse Plank":{vb:"-40 -104 200 110",f:"hipext",mode:"plank",bad:-1,tempo:[1.2,2.5,1,.8]}
+    "Reverse Plank":{vb:"-40 -104 200 110",f:"hipext",mode:"plank",bad:-1,tempo:[1.2,2.5,1,.8]},
+    "Hip Abduction":{f:"hipmach",bad:-1},
+    "Hip Adduction":{f:"hipmach",mode:"add",bad:-1,cues:["Sit tall, back on the pad.","Squeeze the knees together against the pads.","Open slowly."]},
+    "Cable Abduction":{f:"cablehip",mode:"abd",bad:-1},
+    "Cable Adduction (inner)":{f:"cablehip",mode:"add",bad:-1,cues:["Tall on the standing leg, hips level.","Sweep the leg across in front of the other.","Return under control."]},
+    "Lateral Lunge":{f:"latlunge",mode:"lat",bad:-1},
+    "Cossack Squat":{f:"latlunge",mode:"cossack",bad:-1},
+    "Curtsy Lunge":{f:"curtsy",bad:-1},
+    "Side-Lying Leg Raise":{f:"sidelie",mode:"raise",bad:-1},
+    "Side-Lying Hip Adduction":{f:"sidelie",mode:"sadd",bad:-1},
+    "Clamshell":{f:"sidelie",mode:"clam",bad:-1,cues:["Knees bent, feet together, hips stacked.","Open the top knee, feet touching.","Close slowly."]},
+    "Fire Hydrant":{f:"hydrant",bad:-1},
+    "Banded Side Steps":{f:"sidestep",bad:-1},
+    "Monster Walk":{f:"sidestep",mode:"monster",bad:-1},
+    "Copenhagen Plank":{f:"copen",bad:-1}
   };
   // centre of mass of body and load, in the side view (both limbs together). Segment masses and centres from Winter's
   // anthropometric tables: trunk .497 of body mass at its middle, head and neck .081, both thighs .200 (43% down from the
