@@ -207,6 +207,70 @@ assert [b['name'] for b in M['bones']]==[b['name'] for b in F['bones']], 'the tw
 names=[b['name'] for b in M['bones']]
 M['q'],M['st']=regions(M); F['q'],F['st']=regions(F)
 G2=GLB(U2); CLIPS=[(G2,'Yes',None,'yes'),(G2,'Idle_No_Loop',None,'no'),(GLB(U1),'Idle_Loop',ual1_names(),'idle'),(GLB(U1),'Hit_Chest',ual1_names(),'hitChest'),(GLB(U1),'Hit_Head',ual1_names(),'hitHead')]
+# ---- hairstyles: Quaternius's CC0 hair meshes from the same pack (Hairstyles/Origin at 0/glTF), each refitted to the
+# other body's head too (scaled about the head joint by the heads' heights, then pushed out wherever it would dip under
+# the scalp); and the faded undercut (the "Peaky Blinders" cut with a fade), built from each head's own scalp: a thick
+# layer on top, longest at the front and combed back, a thin layer on the sides and back that fades to skin above the
+# ears. Each vertex carries a density (1 hair, 0 skin) that the app shades between the hair's tone and the skin's.
+HAIR_DIR=os.path.join(SRC,'hair')
+HAIR={'buzz':('Hair_Buzzed','Hair_BuzzedFemale'),'short':('Hair_SimpleParted','Hair_SimpleParted'),'long':('Hair_Long','Hair_Long'),'buns':('Hair_Buns','Hair_Buns'),'beard':('Hair_Beard','Hair_Beard')}
+HAIR_SRC={'Hair_Buzzed':'m','Hair_SimpleParted':'m','Hair_Beard':'m','Hair_BuzzedFemale':'f','Hair_Long':'f','Hair_Buns':'f'}
+def hair_mesh(name):
+    g=GLB(os.path.join(HAIR_DIR,name+'.gltf')); G=g.globals(); P=[];T=[]
+    for i,nd in enumerate(g.nodes):
+        if 'mesh' not in nd: continue
+        t,q,sc=G[i]
+        for pr in g.j['meshes'][nd['mesh']]['primitives']:
+            base=len(P); V=g.acc(pr['attributes']['POSITION'])
+            for v in V: P.append((t+qrot(q,np.array(v,float)*sc))*100)
+            T+= [int(x)+base for x in g.acc(pr['indices'])]
+    return np.array(P),T
+def head_of(md):
+    B=md['bones']; bi={b['name']:k for k,b in enumerate(B)}; Pm=np.array(md['pos']).reshape(-1,3); hj=np.array(B[bi['Head']]['h'])
+    hv=np.array([md['part'][v]==0 and md['jt'][4*v]==bi['Head'] for v in range(len(Pm))]); return Pm,hv,hj,Pm[hv,1].max()
+def wrap(Pt,md,gap=.15):
+    # push any point that sits inside the head (by direction from the head's middle) out to just above the scalp
+    Pm,hv,hj,top=head_of(md); C=np.array([0,hj[1]+(top-hj[1])*.45,Pm[hv,2].mean()]); H=Pm[hv]-C
+    th=np.arctan2(H[:,0],H[:,2]); ph=np.arcsin(np.clip(H[:,1]/np.linalg.norm(H,axis=1),-1,1)); R=np.linalg.norm(H,axis=1)
+    NT,NP=48,24; grid=np.zeros((NT,NP))
+    it=((th+np.pi)/(2*np.pi)*NT).astype(int)%NT; ip=np.clip(((ph+np.pi/2)/np.pi*NP).astype(int),0,NP-1)
+    for a,b_,r in zip(it,ip,R): grid[a,b_]=max(grid[a,b_],r)
+    out=[]
+    for p in Pt:
+        d=p-C; r=np.linalg.norm(d); t_=np.arctan2(d[0],d[2]); f_=np.arcsin(np.clip(d[1]/max(r,1e-6),-1,1))
+        a=int((t_+np.pi)/(2*np.pi)*NT)%NT; b_=min(NP-1,max(0,int((f_+np.pi/2)/np.pi*NP)))
+        g0=max(grid[(a+da)%NT,min(NP-1,max(0,b_+db))] for da in (-1,0,1) for db in (-1,0,1))
+        out.append(C+d/r*(g0+gap) if 0<g0 and r<g0+gap else p)
+    return np.array(out)
+def refit(P,src,dst):
+    _,_,hs,ts=head_of(src); _,_,hd,td=head_of(dst); k=(td-hd[1])/(ts-hs[1]); return hd+(P-hs)*k
+def undercut(md):
+    Pm,hv,hj,top=head_of(md); N=np.array(md['nrm']); Tm=np.array(md['tri']).reshape(-1,3)
+    eyes=Pm[np.array(md['part'])==2]; ey=eyes[:,1].mean(); brow=Pm[np.array(md['part'])==3][:,1].mean() if (np.array(md['part'])==3).any() else ey+2.2
+    zc=Pm[hv&(np.abs(Pm[:,1]-ey)<1.5),2].mean()
+    sm=lambda u: (lambda v: v*v*(3-2*v))(min(1,max(0,u)))
+    def line(p):
+        fr=sm((p[2]-(zc+1))/5); bk=sm(((zc-2)-p[2])/5)
+        return (brow+3.6)*fr+(ey-5)*bk+(ey+2.4)*(1-fr-bk)          # the hairline: the forehead, the temples above the ears, the nape
+    mask=np.array([hv[v] and Pm[v,1]>line(Pm[v]) for v in range(len(Pm))])
+    keep=[t for t in Tm if mask[t].all()]; vs=sorted(set(int(x) for t in keep for x in t)); idx={v:i for i,v in enumerate(vs)}
+    P=[];D=[]
+    for v in vs:
+        p=Pm[v]; n=N[v]/max(1e-6,np.linalg.norm(N[v])); topness=sm((p[1]-(top-6.5))/1.0)    # the disconnected top: the top 6.5 cm of the head (a sharp line)
+        side=sm((p[1]-line(p))/4.5)                                                       # the fade: skin at the hairline, full 4.5 cm above
+        fr=sm((p[2]-zc)/7)
+        thick=topness*(1.9+1.1*fr)+(1-topness)*.22*side                                   # long on top, longest at the front
+        q=p+n*thick+np.array([0,.4*topness*fr,-.9*topness*fr])                             # the front lifted and combed back
+        P.append(q); D.append(max(topness,.45*side))                                       # clipped sides read lighter than the long top
+    return np.array(P),[idx[int(x)] for t in keep for x in t],D
+def styles(md,key,other):
+    out=[]
+    for st,(mn,fn) in HAIR.items():
+        nm=mn if key=='m' else fn; P,T=hair_mesh(nm)
+        if HAIR_SRC[nm]!=key: P=refit(P,other,md)
+        P=wrap(P,md,.12 if st!='beard' else .08); out.append((st,P,T,[1.0]*len(P)))
+    P,T,D=undercut(md); out.append(('undercut',P,T,D))
+    return out
 blobs=[]
 def add(b):
     b=b+b'\0'*((4-len(b)%4)%4); blobs.append(b); return sum(len(x) for x in blobs[:-1])
@@ -216,13 +280,19 @@ for key,md in (('m',M),('f',F)):
     mods[key]={'n':n,'tris':len(md['tri'])//3,'bones':md['bones'],
       'pos':add(struct.pack('<%df'%len(md['pos']),*md['pos'])),'tri':add(struct.pack('<%dH'%len(md['tri']),*md['tri'])),
       'part':add(bytes(md['part'])),'jt':add(bytes(md['jt'])),'wt':add(bytes(md['wt'])),'quad':add(bytes([r for q in md['q'] for r in q])),'st':add(struct.pack('<%dh'%len(md['st']),*md['st']))}
+    hs=[]
+    for st,P,T,D in styles(md,key,F if key=='m' else M):
+        fl=[float(x) for x in np.array(P).reshape(-1)]
+        hs.append({'name':st,'n':len(P),'tris':len(T)//3,'pos':add(struct.pack('<%df'%len(fl),*fl)),'tri':add(struct.pack('<%dH'%len(T),*T)),'dens':add(bytes([max(0,min(255,round(d*255))) for d in D]))})
+        print('  hair',st,len(P),'vertices',len(T)//3,'triangles')
+    mods[key]['hair']=hs
 clips=[]
 for g,nm,ren,key in CLIPS:
     drv,q,tr,dur,nf=clip_delta(g,nm,names,ren)
     clips.append({'name':key,'src':nm,'fps':30,'frames':nf,'dur':round(dur,3),'bones':drv,
       'q':add(np.round(np.clip(q.reshape(-1),-1,1)*32767).astype('<i2').tobytes()),'tr':add(np.array(tr,dtype='<f4').reshape(-1).tobytes())})
     print('clip',key,nf,'frames',len(drv),'bones')
-hdr=json.dumps({'v':6,'names':names,'models':mods,'clips':clips,'regions':REG,
+hdr=json.dumps({'v':7,'names':names,'models':mods,'clips':clips,'regions':REG,
   'source':'Quaternius Universal Base Characters and Universal Animation Library 1 and 2 (CC0 1.0), quaternius.com'},separators=(',',':')).encode()
 hdr+=b' '*((4-(len(hdr)+4)%4)%4)
 out=struct.pack('<I',len(hdr))+hdr+b''.join(blobs); gz=gzip.compress(out,9,mtime=0); open(OUT,'wb').write(gz)

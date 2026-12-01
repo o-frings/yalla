@@ -4130,7 +4130,15 @@ function renderMeasureRow(){ const t=$("measureRowTxt"); if(!t) return;
   t.textContent = w ? "Waist "+(Math.round(w.v*10)/10)+" cm"+(wh?" · "+wh.r.toFixed(2)+" of your height":"") : (measures.length?"Tape measurements":"Add tape measurements");
 }
 function renderMeasure(){ const box=$("measureBody"); if(!box) return; const sex=settings.sex;
-  let h='<div class="sheetlead"><div class="lh">Tape measurements</div><div class="lc">A scale can’t tell fat from muscle; a tape can. Your waist is the clearest line for fat loss, and girths show where you grow. Measure in the morning before eating, relaxed, the tape snug without pressing in. Measure twice and enter the average.</div></div>';
+  let h='<div class="sheetlead"><div class="lh">Tape measurements</div><div class="lc">A scale can’t tell fat from muscle; a tape can. Your waist is the clearest line for fat loss, and girths show where you grow.</div></div>'
+    +'<details class="mhowto"'+(measures.length?'':' open')+'><summary>How to measure</summary><ol>'
+    +'<li>Use a soft tape that doesn’t stretch, on bare skin or tight clothing.</li>'
+    +'<li>Measure at the same time each time: in the morning, before eating or training.</li>'
+    +'<li>Stand tall and relaxed, feet together, and read the tape after a normal breath out. Don’t tense or suck in.</li>'
+    +'<li>Keep the tape level all the way round (a mirror helps), snug on the skin without pressing in.</li>'
+    +'<li>Measure twice and enter the average. A change under half a centimetre is noise.</li>'
+    +'<li>The three lengths need a wall or a partner, and you only need them once.</li>'
+    +'</ol><p>Each site below says where the tape goes; open it for a picture.</p></details>';
   // the waist: trend, change and its ratio to height
   const ws=mSeries("waist"), wh=waistToHeight();
   if(ws.length){ const last=ws[ws.length-1], first=ws[0], ch=last.v-first.v;
@@ -4143,7 +4151,7 @@ function renderMeasure(){ const box=$("measureBody"); if(!box) return; const sex
   if(bf) h+='<div class="msum"><div class="msum-cap">Body fat from the tape (the US military’s 1999 equations): <b>about '+Math.round(bf.lo)+'–'+Math.round(bf.hi)+'%</b>. A rough guide: in 1,407 US Army trainees the tape read about 6 points lower than a DXA scan on average. The waist trend shows change better.</div></div>';
   else if(ws.length && (sex==="male"||sex==="female")) h+='<div class="levelcap">Add your neck'+(sex==="female"?" and hips":"")+' for a rough body-fat range.</div>';
   const row=site=>{ const s=mSeries(site.id), l=s[s.length-1];
-    return '<details class="msite" data-site="'+site.id+'"><summary><span class="mk">'+site.label+'</span><span class="mv">'+(l?mFmt(l,site)+' <small>'+mDate(l.d)+'</small>':'<small>add</small>')+'</span><span class="injchev"></span></summary>'
+    return '<details class="msite" data-site="'+site.id+'"><summary><span class="mk">'+site.label+'<small class="mhowl">'+esc(site.how(sex))+'</small></span><span class="mv">'+(l?mFmt(l,site)+' <small>'+mDate(l.d)+'</small>':'<small>add</small>')+'</span><span class="injchev"></span></summary>'
       +'<div class="mbody">'+(site.group==="heart"?"":measureGuide(site))+'<div class="mhow">'+esc(site.how(sex))+'</div>'
       +'<div class="row"><input class="min" type="number" inputmode="decimal" step="0.1" placeholder="'+site.unit+'" aria-label="'+esc(site.label)+' in '+site.unit+'"><button class="btn sm msave" type="button">Save</button></div>'
       +(s.length?'<div class="mhist">'+s.slice().reverse().map(m=>'<div class="mh"><span>'+mDate(m.d)+'</span><span>'+mFmt(m,site)+'</span><button class="mdel" type="button" data-d="'+m.d+'" aria-label="Delete this entry">✕</button></div>').join("")+'</div>':'')
@@ -4192,7 +4200,7 @@ function personalBody(){ const g=id=>{ const m=mLatest(id); return m?m.v:null; }
 const AV3=(function(){
   // the muscle groups by their number in the file (the muscle map's groups); filled when the file loads
   const NAMES=[""], HEAD=99;
-  const Y0=.42, SRC="avatar.bin.gz?v=6", FPS=30;
+  const Y0=.42, SRC="avatar.bin.gz?v=7", FPS=30;
   let OLW=.9, OLFACE=1028;   // gl.FRONT: the outline is the back of the pushed-out body (1029, gl.BACK, if the mesh winds the other way)
   let data=null, loading=null, gl=null, cv=null, prog=null, U={}, A={}, B={}, nTri=0, ok=null;
   let zm=1, zmTo=1, yawTo=null, taps=new WeakMap(), yaw=Y0, pitch=.05, vyaw=0, raf=0, shapeKey="", lookKey="", tint={}, pick=0, onPick=null, onLost=null, ctr=[0,90,0], H=180, RW=55, t0=0;
@@ -4224,7 +4232,8 @@ const AV3=(function(){
       NAMES.length=1; Object.entries(h.regions).sort((a,b)=>a[1]-b[1]).forEach(([n,i])=>{ NAMES[i]=n; });
       for(const key of ["m","f"]){ const m=h.models[key],J=new Float32Array(3*d.nb); m.bones.forEach((b,k)=>J.set(b.h,3*k));
         d.models[key]={n:m.n, nt:m.tris, pos:new Float32Array(ab,o+m.pos,3*m.n), tri:new Uint16Array(ab,o+m.tri,3*m.tris), part:new Uint8Array(ab,o+m.part,m.n),
-          wi:new Uint8Array(ab,o+m.jt,4*m.n), ww:new Uint8Array(ab,o+m.wt,4*m.n), quad:new Uint8Array(ab,o+m.quad,4*m.tris), st:new Int16Array(ab,o+m.st,6*m.tris), J}; }
+          wi:new Uint8Array(ab,o+m.jt,4*m.n), ww:new Uint8Array(ab,o+m.wt,4*m.n), quad:new Uint8Array(ab,o+m.quad,4*m.tris), st:new Int16Array(ab,o+m.st,6*m.tris), J,
+          hair:Object.fromEntries((m.hair||[]).map(hs=>[hs.name,{n:hs.n,nt:hs.tris,pos:new Float32Array(ab,o+hs.pos,3*hs.n),tri:new Uint16Array(ab,o+hs.tri,3*hs.tris),dens:new Uint8Array(ab,o+hs.dens,hs.n)}]))}; }
       // the rig (shared by both mannequins): parents, children, named bones, each bone's subtree
       d.par=h.models.m.bones.map(b=>b.parent); d.kids=d.par.map(()=>[]); d.par.forEach((p,k)=>{ if(p>=0) d.kids[p].push(k); });
       d.bi={}; d.names.forEach((n,k)=>{ d.bi[n]=k; });
@@ -4244,7 +4253,16 @@ const AV3=(function(){
   // (a hero's chest and a narrow waist), so the body is fitted to the targets: shaped, measured the way a tape would
   // (round the hull of each cross-section; the hips, the calf and the arm at their widest), then each factor corrected
   // by target over measured, four times over. Without cm (older callers) the dlen/kg factors apply to the mesh as is.
-  function shape(b){ mdl=data.models[b.sex==="f"?"f":"m"];
+  // the body with a hairstyle (and a beard) merged in: the hair's vertices follow the head bone alone, carry part 4
+  // and a density (1 hair, 0 skin, between for a fade); the merged model is kept per choice
+  function withHair(base,hr){ const st=hr&&hr.style&&base.hair[hr.style]?hr.style:"",bd=hr&&hr.beard&&base.hair.beard?1:0,key=st+"|"+bd;
+    if(!st&&!bd) return base; base._mix=base._mix||{}; if(base._mix[key]) return base._mix[key];
+    const parts=[st&&base.hair[st],bd&&base.hair.beard].filter(Boolean),n=base.n+parts.reduce((a,h)=>a+h.n,0),nt=base.nt+parts.reduce((a,h)=>a+h.nt,0),hd=data.bi.Head;
+    const m={n,nt,J:base.J,hair:base.hair,pos:new Float32Array(3*n),tri:new Uint16Array(3*nt),part:new Uint8Array(n),wi:new Uint8Array(4*n),ww:new Uint8Array(4*n),quad:new Uint8Array(4*nt),st:new Int16Array(6*nt),dens:new Float32Array(n)};
+    m.pos.set(base.pos); m.tri.set(base.tri); m.part.set(base.part); m.wi.set(base.wi); m.ww.set(base.ww); m.quad.set(base.quad); m.st.set(base.st);
+    let v0=base.n,t0=base.nt; parts.forEach(h=>{ m.pos.set(h.pos,3*v0); for(let i=0;i<3*h.nt;i++) m.tri[3*t0+i]=h.tri[i]+v0; for(let v=0;v<h.n;v++){ m.part[v0+v]=4; m.wi[4*(v0+v)]=hd; m.ww[4*(v0+v)]=255; m.dens[v0+v]=h.dens[v]/255; } v0+=h.n; t0+=h.nt; });
+    return base._mix[key]=m; }
+  function shape(b){ mdl=withHair(data.models[b.sex==="f"?"f":"m"],b.hair);
     if(!b.cm){ const r=core(b,legacy(b)); J0=r.J; H=b.H; ctr=[0,b.H*.5,0]; RW=.3*b.H; return r.Q; }
     const T=b.cm,cl=(v,a,c)=>Math.max(a,Math.min(c,v)),p={kT:1,kTh:1,kSh:1,kA:1,sw:1,g:{neck:1,chest:1,waist:1,hips:1,thigh:1,calf:1,arm:1,forearm:1,delt:1},fc:{size:0,width:0,chin:0,jaw:0,eyes:0,proj:0}};
     let r=null; for(let it=0;it<8;it++){ r=core(b,p); if(it===7) break; const m=measure(r.Q,r.J,b.H),hY=b.H*1.05-T.sit,kY=T.knee-.03*b.H;
@@ -4566,6 +4584,7 @@ const AV3=(function(){
         for(let k=0;k<nb;k++){ const p=data.par[k]; if(p<0){ R[k]=R0; X[k]=X0; } else { R[k]=qmul(R[p],L[k]); X[k]=addv(X[p],qrot(R[p],sub(jp(J0,k),jp(J0,p)))); } }
         S={R,X}; } }
     if(fw>0) flex(S,fw);
+    flexW=flexNow(fw);
     if(idl.pose&&idl.pose.b>0) poseArms(S,idl.pose.P,idl.pose.b);
     const lw=hitL?recoil(S,time):0;
     // balance: the body above the feet moves so its centre of mass is over mid-foot (3 cm in front of the ankle), between
@@ -4584,7 +4603,30 @@ const AV3=(function(){
   // blended together, which keeps a joint's volume where a plain blend of matrices collapses it, as at a raised
   // skin: every vertex follows its four strongest bones, blended as dual quaternions (rotation and translation blended
   // together, which keeps a joint's volume where a plain blend of matrices collapses it, as at a raised shoulder)
-  function skin(S){ const nb=data.nb,DQ=new Float32Array(nb*8);
+  // ---- flexing: each muscle group's bulge when it is tensed, precomputed on the shaped body at rest, then mixed in
+  // while a pose (or the arm flex) holds. Peaks from ANSUR II's flexed against relaxed girths where it has them (the
+  // biceps about 9% fuller at its peak, the forearm about 5%); the others smaller (deltoids, chest forward, lats out to
+  // the sides, quads, calves). Each pose tenses its own mix. ----
+  let FLEX=null, flexW=null;
+  const FLEXMIX={frontDoubleBiceps:{arms:1,forearm:.7,delt:.8,chest:.5,lats:.6,quads:.5,calf:.4},frontLatSpread:{lats:1,chest:.6,delt:.6,arms:.4,quads:.5,calf:.4},
+    sideChest:{chest:1,arms:.8,delt:.7,quads:.6,calf:.6},absAndThighs:{quads:1,calf:.5,arms:.3,chest:.3},mostMuscular:{chest:1,delt:1,arms:.9,forearm:.8,lats:.5,quads:.5}};
+  function flexOffsets(){ const n=mdl.n,bi=data.bi,nm=k=>data.names[k],O={arms:new Float32Array(3*n),forearm:new Float32Array(3*n),delt:new Float32Array(3*n),chest:new Float32Array(3*n),lats:new Float32Array(3*n),quads:new Float32Array(3*n),calf:new Float32Array(3*n)};
+    const bell=(u,c,w)=>Math.exp(-((u-c)/w)*((u-c)/w)),axis=(a,b,p)=>{ const A=jp(J0,a),B=jp(J0,b),d=sub(B,A),L=len(d),u=((p[0]-A[0])*d[0]+(p[1]-A[1])*d[1]+(p[2]-A[2])*d[2])/(L*L),c=[A[0]+d[0]*u,A[1]+d[1]*u,A[2]+d[2]*u]; return {u,r:sub(p,c)}; };
+    const zs=J0[3*bi.spine_03+2],ys=J0[3*bi.spine_03+1],y2=J0[3*bi.spine_02+1],sx=Math.abs(J0[3*bi.upperarm_l]);
+    for(let v=0;v<n;v++){ if(mdl.part[v]) continue; const b=nm(mdl.wi[4*v]),p=[Q[3*v],Q[3*v+1],Q[3*v+2]],put=(g,o)=>{ O[g][3*v]=o[0]; O[g][3*v+1]=o[1]; O[g][3*v+2]=o[2]; },sd=p[0]>=0?"l":"r";
+      if(/^upperarm_/.test(b)){ const a=axis(bi["upperarm_"+sd],bi["lowerarm_"+sd],p),fr=1+.5*Math.max(0,a.r[2]/(len(a.r)||1)); put("arms",a.r.map(x=>x*.075*bell(a.u,.55,.22)*fr)); if(a.u<.4) put("delt",a.r.map(x=>x*.06*bell(a.u,.12,.2))); }
+      else if(/^lowerarm_/.test(b)){ const a=axis(bi["lowerarm_"+sd],bi["hand_"+sd],p); put("forearm",a.r.map(x=>x*.05*bell(a.u,.3,.22))); }
+      else if(/^clavicle_/.test(b)&&Math.abs(p[0])>sx-5){ const S=jp(J0,bi["upperarm_"+sd]); put("delt",sub(p,S).map(x=>x*.06)); }
+      else if(/^spine_0[23]$/.test(b)||/^clavicle_/.test(b)){ const yb=bell(p[1],ys-.04*H,.06*H);
+        if(p[2]>zs+2&&Math.abs(p[0])<sx) put("chest",[0,0,(p[2]-zs)*.04*yb]);
+        if(Math.abs(p[0])>.045*H&&p[2]<zs+3) put("lats",[p[0]*.06*bell(p[1],(ys+y2)/2,.07*H)*Math.min(1,(Math.abs(p[0])-.045*H)/(.03*H)),0,0]); }
+      else if(/^thigh_/.test(b)){ const a=axis(bi["thigh_"+sd],bi["calf_"+sd],p); if(a.r[2]>-1) put("quads",a.r.map(x=>x*.05*bell(a.u,.45,.3)*Math.min(1,(a.r[2]+1)/4))); }
+      else if(/^calf_/.test(b)){ const a=axis(bi["calf_"+sd],bi["foot_"+sd],p); if(a.r[2]<1) put("calf",a.r.map(x=>x*.05*bell(a.u,.3,.2)*Math.min(1,(1-a.r[2])/4))); } }
+    return O; }
+  // how tensed each group is now: the pose being held (by how far into it), and the arm flex
+  function flexNow(fw){ const w={},p=idl&&idl.pose; if(p&&p.b>0){ const m=FLEXMIX[p.name]||{}; Object.keys(m).forEach(g=>{ w[g]=(w[g]||0)+m[g]*p.b; }); }
+    if(fw>0){ w.arms=Math.max(w.arms||0,fw); w.forearm=Math.max(w.forearm||0,.6*fw); w.delt=Math.max(w.delt||0,.6*fw); } return w; }
+  function skin(S){ const nb=data.nb,DQ=new Float32Array(nb*8),fx=FLEX&&flexW?Object.keys(flexW).filter(g=>flexW[g]>.001&&FLEX[g]):[];
     for(let k=0;k<nb;k++){ const q=S.R[k],j=jp(J0,k),r=qrot(q,j),t=[S.X[k][0]-r[0],S.X[k][1]-r[1],S.X[k][2]-r[2]],d=qmul([t[0],t[1],t[2],0],q);
       DQ.set([q[0],q[1],q[2],q[3],d[0]/2,d[1]/2,d[2]/2,d[3]/2],k*8); }
     const wi=mdl.wi,ww=mdl.ww;
@@ -4593,7 +4635,8 @@ const AV3=(function(){
         if(f0<0) f0=o; else if(DQ[o]*DQ[f0]+DQ[o+1]*DQ[f0+1]+DQ[o+2]*DQ[f0+2]+DQ[o+3]*DQ[f0+3]<0) f=-f;   // the shorter way round
         rx+=f*DQ[o];ry+=f*DQ[o+1];rz+=f*DQ[o+2];rw+=f*DQ[o+3];dx+=f*DQ[o+4];dy+=f*DQ[o+5];dz+=f*DQ[o+6];dw+=f*DQ[o+7]; }
       const l=Math.hypot(rx,ry,rz,rw)||1; rx/=l;ry/=l;rz/=l;rw/=l;dx/=l;dy/=l;dz/=l;dw/=l;
-      const tx=2*(rw*dx-dw*rx+ry*dz-rz*dy),ty=2*(rw*dy-dw*ry+rz*dx-rx*dz),tz=2*(rw*dz-dw*rz+rx*dy-ry*dx),r=qrot([rx,ry,rz,rw],[Q[3*v],Q[3*v+1],Q[3*v+2]]);
+      let qx=Q[3*v],qy=Q[3*v+1],qz=Q[3*v+2]; for(const g of fx){ const o=FLEX[g],k=flexW[g]; qx+=o[3*v]*k; qy+=o[3*v+1]*k; qz+=o[3*v+2]*k; }
+      const tx=2*(rw*dx-dw*rx+ry*dz-rz*dy),ty=2*(rw*dy-dw*ry+rz*dx-rx*dz),tz=2*(rw*dz-dw*rz+rx*dy-ry*dx),r=qrot([rx,ry,rz,rw],[qx,qy,qz]);
       P[3*v]=r[0]+tx; P[3*v+1]=r[1]+ty; P[3*v+2]=r[2]+tz; } }
   // smooth normals on the joined mesh, then every triangle's corners copied out for drawing
   function normals(){ N.fill(0); const t=mdl.tri;
@@ -4618,7 +4661,9 @@ const AV3=(function(){
     for(let r=1;r<NAMES.length;r++){ const v=tint[NAMES[r]]||0; tw[r]=pick===r?Math.max(v,.5):(pick?v*.35:v); }
     const heat=v=>v<=0?base:v<1?mix(base,ga,.22+.78*v):mix(ga,gb,Math.min(1,(v-1)*.8));
     const col=r=>!r?base:catMode?rgb((typeof MCOLOR!=="undefined"&&MCOLOR[NAMES[r]])||"#888"):heat(tw[r]);
+    const hairC=mix(base,line,look.tone==="light"?.8:1.9);
     for(let f=0;f<mdl.nt;f++){ const jr=mdl.part[mdl.tri[3*f]];
+      if(jr===4){ for(let k=0;k<3;k++){ const c=mix(base,hairC,mdl.dens[mdl.tri[3*f+k]]); for(let i=0;i<4;i++){ const d=9*f+3*k; out[i][d]=c[0];out[i][d+1]=c[1];out[i][d+2]=c[2]; } } continue; }
       // an eye or a brow (part 2 or 3): darker, as the figures draw features; a joint ring (part 1, older files) a shade darker than what it sits on
       for(let i=0;i<4;i++){ const r=mdl.quad[4*f+i],c=jr>1?feat[jr]:jr?(r&&tw[r]>0?mix(col(r),line,.15):ring):col(r),C4=out[i]; for(let k=0;k<3;k++){ const d=9*f+3*k; C4[d]=c[0];C4[d+1]=c[1];C4[d+2]=c[2]; } } }
     return out; }
@@ -4722,8 +4767,8 @@ const AV3=(function(){
   // opts.onTap(group or null): taps on this canvas go there instead of poking (drags still turn the body)
   async function show(canvas,body,tints,cb,lost,opts){ onPick=cb; onLost=lost; if(opts&&opts.onTap) taps.set(canvas,opts.onTap); else taps.delete(canvas); await load();
     if(cv!==canvas||!gl){ if(!init(canvas)) throw new Error("webgl"); if(!bound.has(canvas)){ bind(canvas); bound.add(canvas); } shapeKey=""; lookKey=""; pick=0; yaw=Y0; visible=true; if(!reduce()) t0=performance.now(); }
-    look={sex:body.sex}; const key=JSON.stringify(body);
-    if(key!==shapeKey){ shapeKey=key; Q=shape(body); assemble(); idl=null; }
+    look={sex:body.sex,tone:(body.hair||{}).tone}; const key=JSON.stringify(body);
+    if(key!==shapeKey){ shapeKey=key; Q=shape(body); FLEX=flexOffsets(); assemble(); idl=null; }
     if(!idl||key!==idl.key){ idleReset(); idl.key=key; }
     tint=tints||{}; pose(clock); C=colors(); upC(); kick(); }
   const bound=new WeakSet();
@@ -4782,7 +4827,8 @@ function avatarBody(){ const pb=personalBody(),sx=pb.sex,R=AV_REF[sx],H=pb.H||(s
   // the face's fitted measures, moved by the person's own face settings (so a setting moves its target, not against the fit)
   const hk=Math.pow(k,.35),FR=AV_FACE[sx];
   cm.face={circ:+(FR.circ*hk*(1+.08*A("f_size"))).toFixed(2), msl:+(FR.msl*hk+1.0*A("f_chin")).toFixed(2), ipd:+(FR.ipd*hk+.7*A("f_eyes")).toFixed(2), jaw:+(FR.jaw*(1+.1*A("f_jaw"))).toFixed(3), proj:+(-.2+(A("f_proj")<0?.8:.3)*A("f_proj")).toFixed(2)};   // forward, the chin reaches a little past the lip line at most
-  return {sex:sx, H:Math.round(H*10)/10, est:est0, cm, face, dlen:{torso:+ds.toFixed(1), thigh:+(-ds-dk).toFixed(1), shin:+dk.toFixed(1), arm:+da.toFixed(1)}, kg:kgs}; }
+  const hr=settings.avatarHair||{};
+  return {sex:sx, H:Math.round(H*10)/10, est:est0, cm, face, hair:{style:hr.style||"",beard:!!hr.beard,tone:hr.tone||"dark"}, dlen:{torso:+ds.toFixed(1), thigh:+(-ds-dk).toFixed(1), shin:+dk.toFixed(1), arm:+da.toFixed(1)}, kg:kgs}; }
 function avTints(){ const det=expandLegacyMtot(weeklyEquiv(muscleVolume(7,"sets","total").totals,7)||{}), tint={};
   // per muscle-map group, as the 3D body shows them; the broad groups too, for the flat figure
   MGROUPS.forEach(g=>{ const v=det[g]||0; if(v>0) tint[g]=v/WEEKLY_SET_TARGET; });
@@ -4860,6 +4906,8 @@ function renderBodyMus(){ const box=$("bvMus"); if(!box) return; const det=avTin
       h+='<button type="button" class="bvrow'+(g===bvSel?' on':'')+'" data-g="'+esc(g)+'" aria-pressed="'+(g===bvSel)+'"><span class="n">'+esc(g)+'</span><span class="bar"><i style="width:'+p.toFixed(0)+'%"></i></span><span class="v">'+(nt?x+' sets':x+' / '+WEEKLY_SET_TARGET)+'</span></button>'; }); });
   box.innerHTML=h; }
 // the Adjust tab: each slider shows its end labels; build and muscle start where weight and training put them ("Auto")
+// hairstyles: the faded undercut is the "Peaky Blinders" cut (long on top, combed back; the sides faded to the skin)
+const BV_HAIR=[["","None"],["buzz","Buzz cut"],["short","Short"],["undercut","Faded undercut"],["long","Long"],["buns","Buns"]];
 const BV_OVERALL=[["build","Build","Slimmer","Heavier",-1,1],["muscle","Muscle","Less","More",0,1]];
 const BV_PROPS=[["shoulders","Shoulders","Narrower","Broader"],["chest","Chest","Smaller","Bigger"],["waist","Waist","Narrower","Wider"],["hips","Hips","Narrower","Wider"],
   ["arms","Upper arms","Thinner","Thicker"],["forearms","Forearms","Thinner","Thicker"],["thighs","Thighs","Thinner","Thicker"],["calves","Calves","Thinner","Thicker"],
@@ -4874,6 +4922,10 @@ function renderBodyAdj(){ const box=$("bvAdj"); if(!box) return; const adj=bodyA
   BV_OVERALL.forEach(([k,lab,a,b,lo,hi])=>{ const v=adj[k]!=null?adj[k]:est[k]; h+=row(k,lab,a,b,lo,hi,(+v).toFixed(2),adj[k]==null?"Auto":"",.05); });
   h+='<div class="bvsec">Proportions</div>';
   BV_PROPS.forEach(([k,lab,a,b])=>{ const t=BODY_PROP[k].tape,taped=t&&pb[t]!=null; h+=row(k,lab,a,b,-1,1,(adj[k]||0).toFixed(2),taped?"Tape":(adj[k]?"":"Standard"),.05,taped); });
+  const hr=settings.avatarHair||{},chip=(v,l,on)=>'<div class="s'+(on?' active':'')+'" data-v="'+v+'" role="button" tabindex="0">'+l+'</div>';
+  h+='<div class="bvsec">Hair</div><div class="seg wrap bvhair" id="bvHair">'+BV_HAIR.map(([v,l])=>chip(v,l,(hr.style||"")===v)).join('')+'</div>'
+    +'<div class="arow"><div class="ah"><span>Beard</span></div><div class="seg" id="bvBeard">'+chip("0","None",!hr.beard)+chip("1","Beard",!!hr.beard)+'</div></div>'
+    +'<div class="arow"><div class="ah"><span>Tone</span></div><div class="seg" id="bvTone">'+chip("dark","Dark",(hr.tone||"dark")==="dark")+chip("light","Light",hr.tone==="light")+'</div></div>';
   h+='<div class="bvsec">Face</div>';
   BODY_FACE.forEach(([k,lab,a,b])=>{ h+=row("f_"+k,lab,a,b,-1,1,(adj["f_"+k]||0).toFixed(2),adj["f_"+k]?"":"Standard",.05); });
   h+='<p class="bvhint">Each part starts at the median adult of your height (ANSUR II). Tape measurements, where you have taken them, set those parts exactly. Height and body are also used for your body stats.</p>'
@@ -4892,9 +4944,12 @@ function renderBodyAdj(){ const box=$("bvAdj"); if(!box) return; const adj=bodyA
     else { settings.bodyAdj=Object.assign({},settings.bodyAdj||{},{[k]:v}); const sm=r.closest(".arow").querySelector("small"); if(sm) sm.textContent=""; }
     redraw(); });
   adj.addEventListener("change",async e=>{ if(e.target.closest("input.rng")){ await sset("settings",settings); if(e.target.dataset.k==="height") renderDash(); } });
-  adj.addEventListener("click",async e=>{ const sx=e.target.closest("#bvSex .s");
+  adj.addEventListener("click",async e=>{ const hs=e.target.closest("#bvHair .s,#bvBeard .s,#bvTone .s");
+    if(hs){ const g=hs.parentNode.id,hr=Object.assign({},settings.avatarHair||{}); if(g==="bvHair") hr.style=hs.dataset.v; else if(g==="bvBeard") hr.beard=hs.dataset.v==="1"; else hr.tone=hs.dataset.v;
+      settings.avatarHair=hr; await sset("settings",settings); hs.parentNode.querySelectorAll(".s").forEach(x=>x.classList.toggle("active",x===hs)); AV3.focusFace(true); redraw(); return; }
+    const sx=e.target.closest("#bvSex .s");
     if(sx){ settings.sex=sx.dataset.sex; await sset("settings",settings); renderBodyAdj(); redraw(); return; }
-    if(e.target.closest("#bvReset")){ settings.bodyAdj={}; await sset("settings",settings); renderBodyAdj(); redraw(); toast("Back to standard"); return; }
+    if(e.target.closest("#bvReset")){ settings.bodyAdj={}; settings.avatarHair={}; await sset("settings",settings); renderBodyAdj(); redraw(); toast("Back to standard"); return; }
     if(e.target.closest("#bvTape")){ closeBodyView(); openMeasure(); } }); })();
 // ---- weekly progress bars (Me sheet) ----
 const PROG_WEEKS=10;

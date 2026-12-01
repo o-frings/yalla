@@ -1429,6 +1429,16 @@
   .arow .ah b{ font-weight:var(--w-semi); margin-left:6px; }
   .arow .ah small{ font-size:var(--t-xs); color:var(--l2); }
   .arow.off{ opacity:.55; }
+  /* the tape sheet: how to measure, and each site's one line under its name (hidden once it is open: the picture says it) */
+  .mhowto{ background:var(--surface,var(--row)); border-radius:var(--r-md); padding:var(--s3) var(--s4); margin:0 0 var(--s4); }
+  .mhowto summary{ font-weight:var(--w-semi); cursor:pointer; min-height:32px; display:flex; align-items:center; }
+  .mhowto ol{ margin:var(--s2) 0 var(--s2) 1.1em; padding:0; display:flex; flex-direction:column; gap:6px; font-size:var(--t-sm); line-height:1.4; }
+  .mhowto p{ margin:0; font-size:var(--t-sm); color:var(--l2); }
+  .msite .mk{ display:flex; flex-direction:column; gap:2px; min-width:0; }
+  .mhowl{ font-size:var(--t-xs); color:var(--l2); font-weight:400; line-height:1.35; white-space:normal; }
+  .msite[open] .mhowl{ display:none; }
+  .bvhair{ flex-wrap:wrap; margin-bottom:var(--s3); }
+  .bvhair > .s{ flex:1 1 30%; }
   .arow.off input.rng{ cursor:not-allowed; }
   .arow .ends{ display:flex; justify-content:space-between; font-size:var(--t-xs); color:var(--l2); margin-top:-6px; }
   input.rng{ -webkit-appearance:none; appearance:none; display:block; width:100%; height:44px; margin:0; background:transparent; cursor:pointer; }
