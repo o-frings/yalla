@@ -8815,7 +8815,7 @@ const FIG=(function(){
     const sframe=(pts,g)=>place(pts,j.S,hdir,g,{x:-1.5,y:7},[BK.s*BK.neck,BK.s-sh/19]);
     const seam=' stroke="'+BG+'" stroke-width="'+GAP+'" stroke-linejoin="round"';
     const tint=(id,pts,pl,gl)=>{const p=pl[id];if(!p) return pathOf(pts,BASE,1,seam);return (p[1]<1?pathOf(pts,BG,1):"")+pathOf(pts,p[0],p[1],seam);};
-    const neck={pts:g=>sframe(NECK,g),inner:(pl)=>pathOf(sframe(NECK,0),BASE,1)+NECK_MUS.map(([id,pts])=>tint("neck."+id,sframe(pts,0),pl)).join("")};
+    const neck={pts:g=>sframe(NECK,g),inner:(pl)=>pathOf(sframe(NECK,0),BASE,1)+NECK_MUS.map(([id,pts])=>j.nc?pathOf(sframe(pts,0),BAD,1,seam):tint("neck."+id,sframe(pts,0),pl)).join("")};   // nc: the neck at fault
     // gluteus maximus: one large oval on the pelvis behind the hip joint, its back edge a smooth convex curve from the
     // sacrum (12 above the joint) to the gluteal fold (12.5 down the thigh), fullest 15 behind the joint and 3 below it
     // (ANSUR buttock depth 25.2 cm at 90.8 cm); its front edge runs down into the IT band. It bridges trunk and thigh, so it
@@ -8839,14 +8839,17 @@ const FIG=(function(){
     body.push(neck);
     body.push({pts:headPts,inner:headInner});
     // the arm: upper arm, forearm to the wrist, then the fist round the grip
-    const flat=j.palm!==undefined,wr=flat?j.Wr:{x:j.E.x+(j.Wr.x-j.E.x)*SEG.fa/ARM,y:j.E.y+(j.Wr.y-j.E.y)*SEG.fa/ARM},fdir=Math.atan2(j.Wr.y-j.E.y,j.Wr.x-j.E.x);
+    // hd: the hand's own direction when the wrist bends (radians on the page), the grip a grip's length from the wrist
+    // along it; hf: the palm turned up (the fist mirrored); fc: the forearm at fault
+    const flat=j.palm!==undefined,hdn=!flat&&j.hd!=null,wr=flat?j.Wr:hdn?{x:j.Wr.x-SEG.grip*Math.cos(j.hd),y:j.Wr.y-SEG.grip*Math.sin(j.hd)}:{x:j.E.x+(j.Wr.x-j.E.x)*SEG.fa/ARM,y:j.E.y+(j.Wr.y-j.E.y)*SEG.fa/ARM},fdir=hdn?j.hd:Math.atan2(j.Wr.y-j.E.y,j.Wr.x-j.E.x);
+    const mirY=pts=>pts.map(([x,y])=>[x,-y]),FS=j.hf?mirY(FIST):FIST,TS=j.hf?mirY(THUMB):THUMB,fcn={x:4.6,y:j.hf?.4:-.4};
     const hs=BK.s*BK.ka,fist=flat?{pts:g=>place(HAND,wr,j.palm,g,{x:8,y:.2},hs),inner:()=>pathOf(place(HAND,wr,j.palm,0,{x:8,y:.2},hs),BASE,1)}
-      :{pts:g=>place(FIST,wr,fdir,g,{x:4.6,y:-.4},hs),inner:()=>pathOf(place(FIST,wr,fdir,0,{x:4.6,y:-.4},hs),BASE,1)+pathOf(place(THUMB,wr,fdir,0,null,hs),TEND,1)};
-    const arm=[{ax:axis(Sa,j.E),limb:"ua",fault:!!j.uc},{ax:axis(j.E,wr),limb:"fa"},fist];
+      :{pts:g=>place(FS,wr,fdir,g,fcn,hs),inner:()=>pathOf(place(FS,wr,fdir,0,fcn,hs),BASE,1)+pathOf(place(TS,wr,fdir,0,null,hs),TEND,1)};
+    const arm=[{ax:axis(Sa,j.E),limb:"ua",fault:!!j.uc},{ax:axis(j.E,wr),limb:"fa",fault:!!j.fc},fist];
     // the far leg (a split stance), drawn behind the body with its own outline
     const far=j.K2?group([foot(j.A2,Math.atan2(j.toe2.y-j.A2.y,j.toe2.x-j.A2.x)),{ax:axis(j.A2,j.K2),limb:"shin"},{ax:axis(j.K2,j.H),limb:"thigh"}],paint,glow):"";
     // the far arm (braced on a bench or a knee, or holding the body up), drawn behind the body with its own outline
-    let farArm="";if(j.E2){const fl2=j.palm2!==undefined,wr2=fl2?j.Wr2:{x:j.E2.x+(j.Wr2.x-j.E2.x)*SEG.fa/ARM,y:j.E2.y+(j.Wr2.y-j.E2.y)*SEG.fa/ARM},fd2=Math.atan2(j.Wr2.y-j.E2.y,j.Wr2.x-j.E2.x);
+    let farArm="";if(j.E2){const fl2=j.palm2!==undefined,h2n=!fl2&&j.hd2!=null,wr2=fl2?j.Wr2:h2n?{x:j.Wr2.x-SEG.grip*Math.cos(j.hd2),y:j.Wr2.y-SEG.grip*Math.sin(j.hd2)}:{x:j.E2.x+(j.Wr2.x-j.E2.x)*SEG.fa/ARM,y:j.E2.y+(j.Wr2.y-j.E2.y)*SEG.fa/ARM},fd2=h2n?j.hd2:Math.atan2(j.Wr2.y-j.E2.y,j.Wr2.x-j.E2.x);
       const h2=fl2?{pts:g=>place(HAND,wr2,j.palm2,g,{x:8,y:.2},hs),inner:()=>pathOf(place(HAND,wr2,j.palm2,0,{x:8,y:.2},hs),BASE,1)}:{pts:g=>place(FIST,wr2,fd2,g,{x:4.6,y:-.4},hs),inner:()=>pathOf(place(FIST,wr2,fd2,0,{x:4.6,y:-.4},hs),BASE,1)};
       farArm=group([{ax:axis(Sa,j.E2),limb:"ua"},{ax:axis(j.E2,wr2),limb:"fa"},h2],paint,glow);}
     return far+farArm+group(body,paint,glow)+group(arm,paint,glow);}
@@ -10930,7 +10933,169 @@ const FIG=(function(){
         const j={K,H,S,tb,E,Wr:W,E2:E,Wr2:W,K2,A2,toe2:{x:A2.x+14*Math.cos(f2.ang),y:A2.y+14*Math.sin(f2.ang)},p,Ls,f1,f2,post:{x:W.x+4*BK.s,y:W.y}};
         if(f1.stance) j.A=A;else{j.Ak=A;j.toe={x:A.x+14*Math.cos(f1.ang),y:A.y+14*Math.sin(f1.ang)};}if(bad) j.tc=BAD;return j;},
       scene(j,t,ph,bad,o){const sp=20*BK.s,off=((j.p*j.Ls/.6)%sp+sp)%sp;let tick="";for(let x=-145+(sp-off);x<140;x+=sp) tick+='<line x1="'+f1(x)+'" y1="3" x2="'+f1(x-4)+'" y2="7" stroke="var(--sep)" stroke-width="1.6"/>';
-        const P=j.post;return {back:ground(-145,140)+tick+'<rect x="'+f1(P.x+2)+'" y="-24" width="70" height="20" rx="3" fill="var(--fill)"/><rect x="'+f1(P.x-2)+'" y="'+f1(P.y-6)+'" width="6" height="'+f1(-P.y-6)+'" rx="2" fill="var(--l3)"/>', front:""};}}
+        const P=j.post;return {back:ground(-145,140)+tick+'<rect x="'+f1(P.x+2)+'" y="-24" width="70" height="20" rx="3" fill="var(--fill)"/><rect x="'+f1(P.x-2)+'" y="'+f1(P.y-6)+'" width="6" height="'+f1(-P.y-6)+'" rx="2" fill="var(--l3)"/>', front:""};}},
+    // ===== batch F4: shoulder health, neck, wrist and grip. =====
+    // Band pull-aparts, seen from the front: standing tall, the arms out in front at shoulder height (elbows soft, a
+    // fixed 10° bend, so each hand stays on a sphere about its shoulder), the hands shoulder-width apart on the band; the
+    // arms open out to the sides in the horizontal plane until the band, running straight between the hands, meets the
+    // chest. The body is symmetric, so the centre of mass stays over the middle of the feet. The mistake bends the elbows
+    // and shrugs.
+    pullapart:{vb:"-106 -232 212 238", tempo:[1,.8,1.4,.5], glow:()=>0, stretch:[], caps:[0,1,2,-1],
+      cues:["Arms straight out in front at shoulder height.","Pull the band apart until it meets the chest.","Return slowly, keeping it tight."], badText:"Don’t bend the elbows or shrug to pull the band apart.",
+      pose(t,ph,bad,o){const j=legs3(body3(v3(0,FAM.lateral.stand(),0),v3(0,1,0),v3(0,0,1))),q=bad?smooth01(t):0,r=FAM.lateral.reach(lerp(10,75,q));
+        j.sa=j.sh.map(S=>va(S,vm(j.u,4*BK.s*q)));
+        [0,1].forEach(i=>{const side=i?j.l:vm(j.l,-1),d0=vu(va(j.f,vm(j.u,-.06))),d1=vu(va(va(side,vm(j.f,.24)),vm(j.u,-.06))),W=va(j.sa[i],vm(slerp(d0,d1,t),r));arm3(j,i,W,vm(j.u,-1));});
+        if(bad&&t>.3) j.uc=BAD;return j;},
+      scene(j,t,ph,bad,o){const pts=[];for(let i=0;i<=10;i++) pts.push(PJ(this.pose(i/10,0,false,o).wr[0]));
+        return {back:ground(-90,90)+(bad?"":trace(pts,ph<2?.6:.3)), front:ln(PJ(j.wr[0]),PJ(j.wr[1]),3.5,"var(--l3)")};}},
+    // Wall slides and wall angels, seen from the front: standing with the back, the head and the arms against a wall,
+    // the upper arms and forearms in the wall's plane (6 behind the shoulder joints). Wall slide: from a goalpost (upper
+    // arms level, elbows bent 90°, forearms up) the arms slide up the wall to a Y overhead, the elbows straightening;
+    // wall angels start lower, the elbows down by the sides and the hands beside the head, and reach further overhead.
+    // The upper arm and forearm keep their lengths; the body is symmetric over the feet. The mistake lets the arms come
+    // off the wall and the low back arch.
+    walls:{vb:"-100 -258 200 264", tempo:[1.4,.4,1.4,.6], glow:()=>0, stretch:[], caps:[0,1,2,-1],
+      cues:["Back, head and arms flat against the wall.","Slide the arms up, keeping contact.","Slide down, squeezing the shoulder blades."], badText:"Don’t let the arms come off the wall or the low back arch.",
+      M:{slide:{a0:85,a1:148,e0:92,e1:14},angel:{a0:38,a1:160,e0:132,e1:8}},
+      pose(t,ph,bad,o){o=o||{};const m=this.M[o.mode||"slide"],j=legs3(body3(v3(0,FAM.lateral.stand(),0),v3(0,1,0),v3(0,0,1))),a=lerp(m.a0,m.a1,t)*R,b=a+lerp(m.e0,m.e1,t)*R,off=bad?14*BK.s*smooth01(t):0;
+        j.el=[];j.wr=[];
+        [0,1].forEach(i=>{const side=i?j.l:vm(j.l,-1),dir=x=>va(vm(side,Math.sin(x)),vm(j.u,-Math.cos(x))),k1=-6*BK.s+off,k2=off*.6;
+          const E=va(j.sh[i],va(vm(dir(a),Math.sqrt(SEG.ua*SEG.ua-k1*k1)),vm(j.f,k1)));j.el[i]=E;j.wr[i]=va(E,va(vm(dir(b),Math.sqrt(ARM*ARM-k2*k2)),vm(j.f,k2)));});
+        if(bad&&t>.3){j.uc=BAD;j.tc=BAD;}return j;},
+      scene(j,t,ph,bad,o){const pts=[];for(let i=0;i<=10;i++) pts.push(PJ(this.pose(i/10,0,false,o).wr[0]));
+        return {back:'<rect x="-92" y="-250" width="184" height="250" fill="var(--fill)" fill-opacity=".35"/>'+ground(-92,92)+(bad?"":trace(pts,ph<2?.6:.3)), front:""};}},
+    // Prone Y-T-W, seen from above: lying face down on the floor, the forehead on a towel, legs long. The arms lift off
+    // the floor a few centimetres (turning about the shoulders, lengths kept) in three shapes in turn, each set down
+    // before the next: a Y (straight arms overhead, 45° out from the head), a T (straight out to the sides), a W (elbows
+    // bent 90° and drawn down toward the ribs, the hands out level with the head). Between lifts the arms slide along the
+    // floor to the next shape. The body rests on the floor, so balance is not at stake. One cycle repeats seamlessly. The
+    // mistake shrugs the shoulders up toward the ears.
+    ytw:{vb:"-100 -72 200 242", tempo:[7.5,.001,.001,.001], glow:()=>0, stretch:[], caps:[0,1,2,-1],
+      cues:["Face down, thumbs up, shoulders down.","Lift into a Y, then a T, then a W.","Lower each one under control."], badText:"Don’t shrug toward the ears or lift with the low back.",
+      lin:t=>Math.acos(Math.max(-1,Math.min(1,1-2*t)))/Math.PI,
+      // the arm's two directions (upper arm, forearm) in a shape, in the body's frame: side (out), u (toward the head)
+      shape(k,side,u){const d=(a,b)=>vu(va(vm(side,a),vm(u,b)));if(k===0) return [d(.7071,.7071),d(.7071,.7071)];if(k===1) return [side,side];return [d(.7071,-.7071),d(.7071,.7071)];},
+      pose(t,ph,bad,o){const p=this.lin(t)*3,k=Math.min(2,Math.floor(p)),w=p-k,j=body3(v3(0,-46,0),v3(0,1,0),v3(0,0,-1)),Z=v3(0,0,1);j.kn=[];j.an=[];
+        [0,1].forEach(i=>{const H=j.hip[i];j.kn[i]=v3(H.x*1.15,H.y-SEG.thigh,H.z-2);j.an[i]=v3(j.kn[i].x,j.kn[i].y-SEG.shin,j.kn[i].z-1);});j.footTop=1;j.legf=v3(0,-1,0);
+        const slide=smooth01(w/.2),lift=w<.2?0:w<.85?Math.sin(Math.PI*(w-.2)/.65):0,lam=lerp(-asd(9*BK.s/(SEG.ua+ARM)),18,lift)*R,sh=bad?4*BK.s*lift:0;
+        j.sa=j.sh.map(S=>va(S,vm(j.u,sh)));j.el=[];j.wr=[];
+        [0,1].forEach(i=>{const side=i?j.l:vm(j.l,-1),A=this.shape((k+2)%3,side,j.u),B=this.shape(k,side,j.u),up=d=>vu(va(vm(d,Math.cos(lam)),vm(Z,Math.sin(lam))));
+          const du=up(slerp(A[0],B[0],slide)),df=up(slerp(A[1],B[1],slide)),E=va(j.sa[i],vm(du,SEG.ua));j.el[i]=E;j.wr[i]=va(E,vm(df,ARM));});
+        j.k=k;j.lift=lift;if(bad&&lift>.3) j.uc=BAD;return j;},
+      scene(j,t,ph,bad,o){const Hc=PJ(j.Hc);return {back:'<rect x="-92" y="'+f1(Hc.y-110)+'" width="184" height="230" rx="8" fill="var(--fill)" fill-opacity=".45"/>', front:""};}},
+    // Chin tucks, from the side: standing tall, the head glides straight back over the trunk into a double chin (about
+    // 5 cm, from a head held forward to the ear over the shoulder) and returns. The neck stays upright: the renderer turns
+    // the head about the neck's base, so a nod would carry the head forward. The trunk stays still, the body balanced
+    // over mid-foot. The dashed line rises from the shoulder joint. The mistake nods the head down instead of drawing it back.
+    chintuck:{vb:"-75 -222 150 132", tempo:[1,1.6,1,.8], glow:()=>0, stretch:[], caps:[0,1,2,-1],
+      cues:["Stand tall, eyes level.","Glide the head straight back into a double chin.","Hold, then relax forward."], badText:"Don’t nod the head down; glide it straight back.",
+      // standing tall, leaning lam back from the ankles, the arms hanging (a: the upper arm's angle forward of straight down)
+      std(lam,a){a=a||0;const A={x:0,y:-SEG.ankle},K=seg(A,SEG.shin,-lam),H=seg(K,SEG.thigh,-lam),S=seg(H,SEG.torso,-lam),E=seg(S,SEG.ua,180-a),Wr=seg(E,ARM,178-a);return {A,K,H,S,tb:-lam,E,Wr};},
+      pose(t,ph,bad,o){const self=this,j=balance(l=>self.std(l),MID,-10,10,0);j.hb=bad?-3:lerp(-3,2,t);j.nk=bad?lerp(0,28,t):lerp(0,2,t);if(bad&&t>.25) j.nc=BAD;return j;},
+      scene(j,t,ph,bad,o){return {back:ground(-90,110), front:dash({x:j.S.x,y:j.S.y+2},{x:j.S.x,y:j.S.y-32*BK.s},ph===1?.9:.45)};}},
+    // Neck curl and neck extension, from the side, on a flat bench with the head off its end. Curl: lying on the back,
+    // the shoulders at the end, feet on the floor, a plate held flat on the forehead with both hands (the elbows out to
+    // the sides, so the arms look short); the head turns about the neck from dropped back (28° below level) to the chin
+    // on the chest. Extension: lying face down, the upper chest at the end, legs long on the pad, the plate on the back
+    // of the head; from the chin tucked down to looking ahead (20° above level). The plate rides on the head. The body
+    // rests on the pad, its centre of mass over it. The mistake drops the head past a comfortable stretch.
+    neck:{vb:"-150 -150 250 156", tempo:[1.2,.6,1.6,.6], glow:t=>1-t, stretch:["Neck"], caps:[0,1,2,-1],
+      cues:["Head off the end of the bench, plate held on it.","Move the head slowly through a comfortable range.","Keep the shoulders on the bench."], badText:"Don’t let the head drop past a comfortable stretch or jerk it.",
+      pose(t,ph,bad,o){o=o||{};const ext=o.mode==="ext",T=SEG.torso,hy=FAM.bench.hy(),s=BK.s,H={x:0,y:hy};let j;
+        if(!ext){const S={x:-T,y:hy},A={x:37.5*BK.kl,y:-SEG.ankle};j={H,S,tb:-90,A,K:ik(A,H,SEG.shin,SEG.thigh,1).e,nk:lerp(bad?-62:-28,42,t)};if(bad&&t<.3) j.nc=BAD;}
+        else{const S={x:T,y:hy},d1=3.5*s,K={x:-Math.sqrt(SEG.thigh*SEG.thigh-d1*d1),y:hy+d1},Ak={x:K.x-Math.sqrt(SEG.shin*SEG.shin-d1*d1),y:K.y+d1};
+          j={H,S,tb:90,K,Ak,toe:{x:Ak.x-14*Math.cos(.2),y:Ak.y+14*Math.sin(.2)},nk:lerp(40,bad?-52:-20,t)};if(bad&&t>.7) j.nc=BAD;}
+        // the head's frame as the renderer builds it, and the plate on the forehead (curl) or the back of the head
+        const u0={x:Math.sin(j.tb*R),y:-Math.cos(j.tb*R)},f0={x:-u0.y,y:u0.x},n=j.nk*R,hu={x:u0.x*Math.cos(n)+f0.x*Math.sin(n),y:u0.y*Math.cos(n)+f0.y*Math.sin(n)},hf={x:f0.x*Math.cos(n)-u0.x*Math.sin(n),y:f0.y*Math.cos(n)-u0.y*Math.sin(n)};
+        const hc={x:j.S.x+(hu.x*20.5+hf.x)*s,y:j.S.y+(hu.y*20.5+hf.y)*s},kh=BK.head,fx=(ext?-10:9.6)*kh+(ext?-1:1)*(GAP+RIM+1.5),fy=(ext?3.5:4.6)*kh;
+        const Pc={x:hc.x+hf.x*fx+hu.x*fy,y:hc.y+hf.y*fx+hu.y*fy};j.Pc=Pc;j.hu=hu;j.hf=hf;j.L=Pc;
+        j.Wr={x:Pc.x+hf.x*(ext?-1.5:1.5),y:Pc.y+hf.y*(ext?-1.5:1.5)};j.E=elbowNat(j.S,j.Wr,SEG.ua*.55,ARM*.85);return j;},
+      scene(j,t,ph,bad,o){const ext=(o.mode==="ext"),P=j.Pc,hu=j.hu,hf=j.hf,q=(a,b)=>f1(P.x+hu.x*a+hf.x*b)+','+f1(P.y+hu.y*a+hf.y*b);
+        const plate='<polygon points="'+[q(-12,-1.5),q(12,-1.5),q(12,1.5),q(-12,1.5)].join(' ')+'" fill="url(#figGear)" stroke="url(#figGear)" stroke-width="1.5" stroke-linejoin="round"/>';
+        const x0=ext?j.Ak.x-12:j.S.x-3,x1=ext?j.S.x-4:28,legs='<rect x="'+f1(x0+10)+'" y="-38" width="4" height="38" rx="2" fill="var(--fill)"/><rect x="'+f1(x1-14)+'" y="-38" width="4" height="38" rx="2" fill="var(--fill)"/>';
+        return {back:ground(-150,100)+legs+'<rect x="'+f1(x0)+'" y="-44" width="'+f1(x1-x0)+'" height="6" rx="3" fill="var(--fill)"/>'+plate, front:""};}},
+    // Wrist curls, from the side: seated on a bench, leaning forward until the forearms lie along the thighs (the upper
+    // arm's length fixes the lean), the wrists just past the knees and the hands over the edge. Only the wrists move:
+    // palms up, the hand bends back to 62° below the forearm and curls up to 48° above it; reverse (palms down), from
+    // 50° down to 38° up. Seated on the bench with the feet flat, the centre of mass stays over the seat and feet.
+    // The mistake lifts the forearms off the thighs to swing the weight.
+    wrist:{vb:"-80 -170 170 176", tempo:[1,.5,1.6,.6], glow:t=>1-t, stretch:["Forearms"], caps:[0,1,2,-1],
+      cues:["Forearms on the thighs, wrists just past the knees.","Curl the weight up with the wrists only.","Lower slowly to a full stretch."], badText:"Don’t lift the forearms off the thighs to swing the weight.",
+      pose(t,ph,bad,o){o=o||{};const s=BK.s,H={x:0,y:-42-15*s},A={x:40*BK.kl,y:-SEG.ankle},K=ik(A,H,SEG.shin,SEG.thigh,1).e,dT={x:(K.x-H.x)/SEG.thigh,y:(K.y-H.y)/SEG.thigh},n={x:dT.y,y:-dT.x};
+        const at=(a,b)=>({x:K.x+dT.x*a+n.x*b,y:K.y+dT.y*a+n.y*b}),W0=at(3*s,7.5*s),E0=at(3*s-SEG.fa,11*s),l=Math.hypot(W0.x-E0.x,W0.y-E0.y),fd0={x:(W0.x-E0.x)/l,y:(W0.y-E0.y)/l},E={x:W0.x-fd0.x*SEG.fa,y:W0.y-fd0.y*SEG.fa};
+        const lift=bad?-22*R*smooth01(t):0,fd={x:fd0.x*Math.cos(lift)-fd0.y*Math.sin(lift),y:fd0.x*Math.sin(lift)+fd0.y*Math.cos(lift)},Ws={x:E.x+fd.x*SEG.fa,y:E.y+fd.y*SEG.fa};
+        // the trunk's lean that puts the shoulder an upper arm's length from the elbow
+        let lo=0,hi=75;for(let i=0;i<40;i++){const m=(lo+hi)/2,S=seg(H,SEG.torso,m);if(Math.hypot(S.x-E.x,S.y-E.y)>SEG.ua) lo=m;else hi=m;}
+        const tb=(lo+hi)/2,S=seg(H,SEG.torso,tb),w=(o.rev?lerp(50,-38,bad?t*.6:t):lerp(62,-48,bad?t*.6:t))*R,hd=Math.atan2(fd.y,fd.x)+w;
+        return {A,K,H,S,tb,E,Wr:{x:Ws.x+SEG.grip*Math.cos(hd),y:Ws.y+SEG.grip*Math.sin(hd)},Ws,hd,hf:o.rev?0:1,fc:bad&&t>.3?BAD:0};},
+      scene(j,t,ph,bad,o){const pts=[];for(let i=0;i<=12;i++) pts.push(this.pose(i/12,0,false,o).Wr);
+        return {back:ground(-70,80)+'<rect x="-16" y="-42" width="40" height="6" rx="3" fill="var(--fill)"/><rect x="-14" y="-40" width="4" height="40" fill="var(--fill)"/>'+(bad?"":trace(pts,.35)), front:PROP.db(j.Wr)};}},
+    // Wrist roller, from the side: standing, the arms straight out in front at shoulder height holding the roller, a cord
+    // from it to a plate. The bar stays put while the wrists take turns rolling it (one flexing forward as the other
+    // goes back to re-grip), so each wrist circles the bar and the elbows give a little; the cord winds on, so the plate,
+    // hanging straight below the bar, rises from the floor to just under it. Arms and the load in front are balanced by
+    // a slight lean back, the centre of mass over mid-foot. The mistake lets the arms sink.
+    roller:{vb:"-95 -205 200 215", tempo:[3.2,.4,3.2,.4], glow:()=>0, stretch:[], caps:[0,1,2,-1],
+      cues:["Arms straight out in front at shoulder height.","Roll the cord up with the wrists, hand over hand.","Roll back down under control."], badText:"Don’t let the arms sink; keep them level.",
+      ROLLS:3,LOAD:.06,PR:11,
+      build(lam,t,bad){const j=FAM.chintuck.std(lam),a=92+(bad?34*smooth01(t):0),Bc=seg(j.S,(SEG.ua+SEG.fa)*.96+SEG.grip,a),w=32*R*Math.sin(2*Math.PI*this.ROLLS*t),base=(a-90)*R;
+        const one=hd=>{const Ws={x:Bc.x-SEG.grip*Math.cos(hd),y:Bc.y-SEG.grip*Math.sin(hd)};return {E:elbowNat(j.S,Ws,SEG.ua,SEG.fa),Ws};},n1=one(base+w),n2=one(base-w);
+        const Wc={x:Bc.x,y:lerp(-this.PR-1,Bc.y+this.PR+8,t)};
+        return Object.assign(j,{E:n1.E,Wr:Bc,hd:base+w,E2:n2.E,Wr2:Bc,hd2:base-w,Ws:n1.Ws,Ws2:n2.Ws,Bc,Wc,L:Wc,uc:bad&&t>.3?BAD:0});},
+      pose(t,ph,bad,o){const self=this;return balance(l=>self.build(l,t,bad),MID,-15,10,this.LOAD);},
+      scene(j,t,ph,bad,o){const B=j.Bc,W=j.Wc,th=(B.y+this.PR+8-W.y)/3,spoke={x:B.x+3*Math.cos(th),y:B.y+3*Math.sin(th)};
+        return {back:ground(-90,110)+ln(B,{x:W.x,y:W.y-this.PR},1.5,"var(--l3)")+disc(W,this.PR), front:'<circle cx="'+f1(B.x)+'" cy="'+f1(B.y)+'" r="3.4" fill="url(#figGear)"/>'+ln(B,spoke,1.2,"var(--sheetbg)")};}},
+    // Plate pinch, from the side: standing tall, a pair of plates (smooth sides out) pinched between fingers and thumb
+    // in each hand, the arms hanging straight; the plates hang straight below the grip, held at their rim. A hold: the
+    // body stays still, the plates' weight balanced by the body over mid-foot. The mistake shrugs and bends the elbows.
+    pinch:{vb:"-95 -205 200 215", tempo:[1.2,3,1.2,.6], glow:()=>0, stretch:[], caps:[0,1,2,-1],
+      cues:["Two plates, smooth sides out, pinched at the rim.","Stand tall, arms hanging long.","Hold for time, then set them down."], badText:"Don’t shrug or bend the elbows; let the arms hang long.",
+      PR:12,LOAD:.2,
+      build(lam,t,bad){const q=bad?smooth01(t):0,A={x:0,y:-SEG.ankle},K=seg(A,SEG.shin,-lam),H=seg(K,SEG.thigh,-lam),St=seg(H,SEG.torso,-lam),S={x:St.x,y:St.y-5*BK.s*q},E=seg(S,SEG.ua,180),Wr=seg(E,ARM,180-30*q);
+        const Pc={x:Wr.x,y:Wr.y+1.5+this.PR};return {A,K,H,St,S,tb:-lam,E,Wr,E2:E,Wr2:Wr,Pc,L:Pc,uc:q>.3?BAD:0};},
+      pose(t,ph,bad,o){const self=this;return balance(l=>self.build(l,t,bad),MID,-10,10,this.LOAD);},
+      scene(j,t,ph,bad,o){return {back:ground(-90,110), front:disc(j.Pc,this.PR)};}},
+    // Hand gripper, from the side: standing tall, the upper arm hanging and the elbow bent 90°, the forearm level in front;
+    // the gripper sits in the hand, its spring above the thumb and its handles down through the fist, and the fingers
+    // squeeze the front handle back until it meets the one in the palm, then open slowly. The body stays balanced over
+    // mid-foot. The mistake stops short of closing it.
+    gripper:{vb:"-95 -205 200 215", tempo:[.8,.6,1.4,.4], glow:()=>0, stretch:[], caps:[0,1,2,-1],
+      cues:["Set the gripper deep in the hand.","Squeeze until the handles touch.","Open slowly."], badText:"Don’t stop short; squeeze until the handles touch.",
+      build(lam){const j=FAM.chintuck.std(lam,2),E=j.E,Ws=seg(E,SEG.fa,92);j.Wr=seg(Ws,SEG.grip,92);j.Ws=Ws;return j;},
+      pose(t,ph,bad,o){const self=this,j=balance(l=>self.build(l),MID,-10,10,0);j.gap=lerp(6,bad?3.6:.8,t)*BK.s;if(bad&&t>.6) j.fc=BAD;return j;},
+      scene(j,t,ph,bad,o){const W=j.Ws,d={x:(j.Wr.x-W.x)/SEG.grip,y:(j.Wr.y-W.y)/SEG.grip},up={x:d.y,y:-d.x},s=BK.s*BK.ka,P=(a,b)=>({x:W.x+d.x*a*s+up.x*b*s,y:W.y+d.y*a*s+up.y*b*s});
+        const C=P(5,6.5),h1=P(2.6,-13),h2={x:h1.x+d.x*j.gap,y:h1.y+d.y*j.gap};
+        return {back:ground(-90,110)+ln(C,h1,2.6,"url(#figGear)")+ln(C,h2,2.6,"url(#figGear)")+'<circle cx="'+f1(C.x)+'" cy="'+f1(C.y)+'" r="2.6" fill="none" stroke="url(#figGear)" stroke-width="1.6"/>', front:""};}},
+    // Cable external rotation, seen from the front: standing side-on to a pulley at elbow height on the left, the right
+    // elbow tucked at the side and bent 90°; the forearm turns out about the upper arm in the horizontal plane, from
+    // across the belly to out past the side, and back. The cable crosses in front of the body, stays taut, and the stack
+    // rises as the handle moves away; the free hand rests on the hip. The centre of pressure, the cable's pull counted,
+    // stays between the feet. The mistake lets the elbow drift away from the side.
+    extrot:{vb:"-100 -232 200 238", tempo:[1,.5,1.6,.6], glow:()=>0, stretch:[], caps:[0,1,2,-1],
+      cues:["Elbow tucked at the side, bent 90°.","Turn the forearm out, keeping the elbow in.","Return slowly across the body."], badText:"Don’t let the elbow drift away from the side.",
+      K:.04,
+      pose(t,ph,bad,o){const j=legs3(body3(v3(0,FAM.lateral.stand(),0),v3(0,1,0),v3(0,0,1))),S=j.sh[0],side=vm(j.l,-1),ab=(bad?24*smooth01(t):3)*R,du=vu(va(vm(j.u,-Math.cos(ab)),vm(side,Math.sin(ab)))),E=va(S,vm(du,SEG.ua));
+        const g=lerp(-50,55,t)*R,f0=va(vm(side,Math.sin(g)),vm(j.f,Math.cos(g))),fd=vu(vs(f0,vm(du,vd(f0,du))));j.el=[E];j.wr=[va(E,vm(fd,ARM))];
+        arm3(j,1,va(j.Hc,va(vm(j.l,17*BK.s),v3(0,14*BK.s,4))),vu(va(j.l,vm(j.f,-1))));j.P=v3(60,E.y,16);if(bad&&t>.3) j.uc=BAD;return j;},
+      scene(j,t,ph,bad,o){const P=j.P,j0=this.pose(0,0,false,o),rise=Math.max(0,vl(vs(j.wr[0],P))-vl(vs(j0.wr[0],P))),pts=[];for(let i=0;i<=10;i++) pts.push(PJ(this.pose(i/10,0,false,o).wr[0]));
+        return {back:ground(-90,90)+'<rect x="'+f1(P.x+20)+'" y="-228" width="4" height="228" fill="var(--fill)"/>'+stackR(P.x+2,PJ(P),rise)+'<circle cx="'+f1(P.x)+'" cy="'+f1(-P.y)+'" r="5" fill="var(--fill)"/>'+(bad?"":trace(pts,ph<2?.6:.3)),
+          front:ln(PJ(j.wr[0]),PJ(P),2,"var(--l3)")+PROP.handle(PJ(j.wr[0]))};}},
+    // Cuban press, seen from the front, light dumbbells: three moves in one rep. An upright row (the elbows rise out to
+    // the sides to shoulder height, the forearms hanging), then the forearms turn up about the level upper arms (through
+    // pointing at the viewer) to a goalpost, then a press to straight arms overhead; the rep returns the same way.
+    // Upper arm and forearm keep their lengths; the body is symmetric over the feet. The mistake shrugs and lets the
+    // elbows drop below the shoulders before turning.
+    cuban:{vb:"-100 -262 200 268", tempo:[2.4,.4,2.4,.6], glow:()=>0, stretch:[], caps:[0,1,2,-1],
+      cues:["Upright row until the elbows are at shoulder height.","Rotate the forearms up, elbows fixed.","Press overhead, then reverse each step."], badText:"Don’t shrug or let the elbows drop before rotating.",
+      pose(t,ph,bad,o){const j=legs3(body3(v3(0,FAM.lateral.stand(),0),v3(0,1,0),v3(0,0,1))),r1=smooth01(t/.36),r2=smooth01((t-.34)/.3),r3=smooth01((t-.66)/.34);
+        j.sa=j.sh.map(S=>va(S,vm(j.u,bad?4*BK.s*r1:0)));j.el=[];j.wr=[];
+        [0,1].forEach(i=>{const side=i?j.l:vm(j.l,-1),S=j.sa[i],a=lerp(12,bad?70:88,r1)*R,du=vu(va(va(vm(side,Math.sin(a)),vm(j.u,-Math.cos(a))),vm(j.f,.12)));let E=va(S,vm(du,SEG.ua)),W;
+          const d0=vu(va(vm(j.u,-1),vm(j.f,.2)));W=va(E,vm(r2>0?slerp(d0,j.u,r2):d0,ARM));
+          if(r3>0){const Wg=va(E,vm(j.u,ARM)),Wt=va(S,vm(vu(va(vm(j.u,Math.cos(10*R)),vm(side,Math.sin(10*R)))),FAM.lateral.reach(6))),Wp=vlerp(Wg,Wt,r3);W=Wp;E=ik3(S,Wp,SEG.ua,ARM,du);}
+          j.el[i]=E;j.wr[i]=W;});
+        if(bad&&t>.3) j.uc=BAD;return j;},
+      scene(j,t,ph,bad,o){const pts=[];for(let i=0;i<=16;i++) pts.push(PJ(this.pose(i/16,0,false,o).wr[0]));
+        return {back:ground(-90,90)+(bad?"":trace(pts,ph<2?.6:.3)), front:PROP.db(PJ(j.wr[0]))+PROP.db(PJ(j.wr[1]))};}}
   };
   // exercise → family, equipment, which cue (by index into its cues) to show in each phase (first move, hold, return,
   // hold; -1 for none), and which of its common mistakes the family's fault shows
@@ -11258,7 +11423,25 @@ const FIG=(function(){
     "Medicine Ball Slam":{f:"slam",bad:-1},
     "Battle Ropes":{f:"ropes",bad:-1},
     "Burpee":{f:"burpee",bad:-1},
-    "Sled Push":{f:"sled",bad:-1}
+    "Sled Push":{f:"sled",bad:-1},
+    "Band Pull-Apart":{f:"pullapart",bad:-1},
+    "Band Pull-Aparts":{f:"pullapart",bad:-1},
+    "Chin Tuck":{f:"chintuck",bad:-1},
+    "Chin Tucks":{f:"chintuck",bad:-1},
+    "Wall Slide":{f:"walls",mode:"slide",bad:-1},
+    "Wall Slides":{f:"walls",mode:"slide",bad:-1},
+    "Scapular Wall Slide":{f:"walls",mode:"slide",bad:-1},
+    "Wall Angels":{f:"walls",mode:"angel",bad:-1,cues:["Back, head and arms flat against the wall.","Slide from elbows-down to arms overhead.","Slide back down, keeping contact."]},
+    "Prone Y-T-W":{f:"ytw",bad:-1},
+    "Wrist Curl":{f:"wrist",bad:-1},
+    "Reverse Wrist Curl":{f:"wrist",rev:1,bad:-1,cues:["Palms down, forearms on the thighs.","Lift the backs of the hands with the wrists only.","Lower slowly."]},
+    "Neck Curl":{f:"neck",bad:-1,cues:["On your back, head off the end, plate on the forehead.","Bring the chin toward the chest.","Lower slowly to a comfortable stretch."]},
+    "Neck Extension":{f:"neck",mode:"ext",bad:-1,cues:["Face down, head off the end, plate on the back of the head.","Lift the head to look ahead.","Lower slowly, chin toward the chest."]},
+    "Cable External Rotation":{f:"extrot",bad:-1},
+    "Cuban Press":{f:"cuban",bad:-1},
+    "Wrist Roller":{f:"roller",bad:-1},
+    "Plate Pinch":{f:"pinch",bad:-1},
+    "Hand Gripper":{f:"gripper",bad:-1}
   };
   // centre of mass of body and load, in the side view (both limbs together). Segment masses and centres from Winter's
   // anthropometric tables: trunk .497 of body mass at its middle, head and neck .081, both thighs .200 (43% down from the
