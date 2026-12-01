@@ -4246,12 +4246,19 @@ const AV3=(function(){
   // by target over measured, four times over. Without cm (older callers) the dlen/kg factors apply to the mesh as is.
   function shape(b){ mdl=data.models[b.sex==="f"?"f":"m"];
     if(!b.cm){ const r=core(b,legacy(b)); J0=r.J; H=b.H; ctr=[0,b.H*.5,0]; RW=.3*b.H; return r.Q; }
-    const T=b.cm,cl=(v,a,c)=>Math.max(a,Math.min(c,v)),p={kT:1,kTh:1,kSh:1,kA:1,sw:1,g:{neck:1,chest:1,waist:1,hips:1,thigh:1,calf:1,arm:1,forearm:1,delt:1}};
-    let r=null; for(let it=0;it<6;it++){ r=core(b,p); if(it===5) break; const m=measure(r.Q,r.J,b.H),hY=b.H*1.05-T.sit,kY=T.knee-.03*b.H;
+    const T=b.cm,cl=(v,a,c)=>Math.max(a,Math.min(c,v)),p={kT:1,kTh:1,kSh:1,kA:1,sw:1,g:{neck:1,chest:1,waist:1,hips:1,thigh:1,calf:1,arm:1,forearm:1,delt:1},fc:{size:0,width:0,chin:0,jaw:0,eyes:0,proj:0}};
+    let r=null; for(let it=0;it<8;it++){ r=core(b,p); if(it===7) break; const m=measure(r.Q,r.J,b.H),hY=b.H*1.05-T.sit,kY=T.knee-.03*b.H;
       Object.keys(p.g).forEach(k=>{ if(k!=="delt"&&T[k]&&m[k]) p.g[k]=cl(p.g[k]*T[k]/m[k],.55,1.7); });
       // the shoulder joints sit about 1 cm inside the acromions; the deltoids' outer surfaces make the bideltoid breadth
       if(T.acro){ const c0=jp(r.J,data.bi.clavicle_l)[0]; p.sw=cl(p.sw*(T.acro/2-1-c0)/Math.max(1,m.shx-c0),.6,1.6); }
       if(T.delt&&m.dth>.5) p.g.delt=cl(p.g.delt*(T.delt/2-m.shx)/m.dth,.4,1.6);
+      // the face to the median head of that sex and height (head measures grow slowly with stature): head circumference,
+      // nose root to chin and the eyes' spacing (ANSUR II); the chin 2 mm behind the lower lip, as in a balanced profile;
+      // the jaw's width at its angles a set share of the face's width at the cheekbones (both measured the same way, so
+      // the mesh's own build cancels). Each step as far as a setting moves its measure; the face's width stays the mesh's.
+      if(T.face){ const f=faceMeasure(r.Q),F=T.face,fc=p.fc;
+        fc.size=cl(fc.size+(F.circ/f.circ-1)/.08,-3,3); fc.chin=cl(fc.chin+(F.msl-f.msl)/1,-3,3);
+        fc.eyes=cl(fc.eyes+(F.ipd-f.ipd)/.7,-3,3); fc.proj=cl(fc.proj+((F.proj!=null?F.proj:-.2)-f.proj)/.8,-3,3); fc.jaw=cl(fc.jaw+(F.jaw-f.gon/f.biz)/.1,-2.5,2.5); }
       p.kSh=cl(p.kSh*(kY-m.ank)/(m.knee-m.ank),.7,1.4); p.kTh=cl(p.kTh*(hY-kY)/(m.hip-m.knee),.7,1.4); p.kT=cl(p.kT*(b.H-hY)/(b.H-m.hip),.7,1.4);
       if(T.span) p.kA=cl(p.kA*(T.span-m.shw)/(m.span-m.shw),.7,1.4); }
     J0=r.J; H=b.H; ctr=[0,b.H*.5,0]; RW=.3*b.H;   // the camera fits a body standing or posing (the rest pose's T would make it tiny)
@@ -4276,7 +4283,15 @@ const AV3=(function(){
     for(let v=0;v<n;v++){ if(mdl.part[v]||!hd(v)) continue; const x=P0[3*v],y=P0[3*v+1],z=P0[3*v+2]; top=Math.max(top,y);
       if(Math.abs(x)<1.5&&y<eL[1]-1&&y>eL[1]-7&&(!nose||z>nose[2])) nose=[x,y,z];
       if(Math.abs(x)<2&&z>hj[2]&&(!chin||y<chin[1])) chin=[x,y,z]; }
-    const mouth=nose[1]-(nose[1]-chin[1])*.45; return mdl.face={hj,eL,eR,eye:(eL[1]+eR[1])/2,brow:br?br[1]:eL[1]+2.2,nose,chin:chin[1],mouth,top}; }
+    const mouth=nose[1]-(nose[1]-chin[1])*.45,pick=(ok,score)=>{ let b=-1,bs=-1e9; for(let v=0;v<n;v++){ if(mdl.part[v]||!hd(v)) continue; const p=[P0[3*v],P0[3*v+1],P0[3*v+2]]; if(!ok(p)) continue; const sc=score(p); if(sc>bs){ bs=sc; b=v; } } return b; };
+    // vertices that mark where the tape and calipers go: the chin's most forward point (pogonion), the lower lip's
+    // (labrale inferius), the chin's lowest front point (menton), the nose's root (sellion)
+    const pog=pick(p=>Math.abs(p[0])<1.5&&p[1]>chin[1]+.3&&p[1]<chin[1]+(mouth-chin[1])*.6,p=>p[2]),lip=pick(p=>Math.abs(p[0])<1.5&&p[1]>mouth-1.8&&p[1]<mouth+.4,p=>p[2]),
+      men=pick(p=>Math.abs(p[0])<1.5&&p[2]>hj[2],p=>-p[1]),sel=pick(p=>Math.abs(p[0])<1&&Math.abs(p[1]-(eL[1]+.6))<1,p=>-p[2]);
+    const head=new Uint8Array(n); for(let v=0;v<n;v++) head[v]=!mdl.part[v]&&hd(v)?1:0;
+    // the chin's move is whole at its point and gone by the lower lip's lowest edge
+    const pogY=P0[3*pog+1],lipY=Math.min(P0[3*lip+1]-.4,pogY+(mouth-pogY)*.75);
+    return mdl.face={hj,eL,eR,eye:(eL[1]+eR[1])/2,brow:br?br[1]:eL[1]+2.2,nose,chin:chin[1],mouth,top,pog,lip,men,sel,head,pogY,lipY}; }
   function faceShape(fc){ const src=mdl.pos; if(!fc||!Object.keys(fc).some(k=>Math.abs(fc[k]||0)>.001)) return src;
     const F=faceMarks(),out=new Float32Array(src),n=mdl.n,bi=data.bi,sm=u=>{ u=Math.max(0,Math.min(1,u)); return u*u*(3-2*u); },gs=(d,r)=>Math.exp(-(d*d)/(2*r*r)),V=k=>fc[k]||0;
     const [hx,hy,hz]=F.hj,ey=F.eye,cy=F.chin,my=F.mouth;
@@ -4286,9 +4301,12 @@ const AV3=(function(){
       const k=1+.08*V("size")*wh; x=hx+(x-hx)*k; y=hy+(y-hy)*k; z=hz+(z-hz)*k;
       // face width and fullness across the mid face; the jaw below the mouth
       x*=1+(.08*V("width")+.07*V("full"))*wf*wh*sm((y-(cy-1))/3)*sm((F.brow+3-y)/3);
-      x*=1+.14*V("jaw")*sm((my-y)/Math.max(1,my-cy))*sm((y-(cy-3))/3);
+      // the jaw: the lower face from below the cheekbones to the chin, its angles most, the back of the head left alone
+      x*=1+.14*V("jaw")*sm((ey-1-y)/5)*sm((y-(cy-4))/4)*sm((z-(hz-6))/8);
       // the chin longer or shorter: the lower face moves down or up, most at the chin
       y-=1.0*V("chin")*sm((my-y)/Math.max(1,my-cy+1))*sm((y-(cy-4))/4)*wf;
+      // the chin forward or back (how recessed it is), most at its point, fading by the lower lip and under the jaw
+      z+=.8*V("proj")*sm((F.lipY-y)/Math.max(.5,F.lipY-F.pogY))*sm((y-(cy-4))/4)*sm((z-(hz-1))/5);
       // the nose forward or back, around its tip
       z+=.7*V("nose")*gs(x,1.4)*gs(y-F.nose[1],2.2)*sm((z-(F.nose[2]-2.6))/1.4);
       // the eyes (and the skin round them, and the brows) apart or together; the eyes bigger or smaller
@@ -4306,7 +4324,8 @@ const AV3=(function(){
       kSh:cl(1+(dl.shin||0)/dist("calf_l","foot_l"),.8,1.25),kA:cl(1+(dl.arm||0)/(dist("upperarm_l","lowerarm_l")+dist("lowerarm_l","hand_l")),.8,1.25),sw:1,
       g:{neck:g("neck"),chest:g("chest"),waist:g("waist"),hips:g("hips"),thigh:g("thigh"),calf:g("calf"),arm:g("arm")}}; }
   // the shaped body at rest for factors p: each part's length (kT trunk, kTh thigh, kSh shin, kA arm) and thickness (g)
-  function core(b,p){ const J=mdl.J,nb=data.nb,bi=data.bi,par=data.par,n=mdl.n,src=faceShape(b.face),g=k=>p.g[k];
+  function core(b,p){ const fsum={},fitted=b.cm&&b.cm.face?new Set(["size","chin","eyes","proj","jaw"]):new Set(); Object.keys(Object.assign({},b.face||{},p.fc||{})).forEach(k=>{ fsum[k]=(fitted.has(k)?0:((b.face||{})[k]||0))+((p.fc||{})[k]||0); });
+    const J=mdl.J,nb=data.nb,bi=data.bi,par=data.par,n=mdl.n,src=faceShape(fsum),g=k=>p.g[k];
     // each bone's direction at rest (toward its first child; a last bone keeps its parent's)
     const dir=new Array(nb); for(let k=0;k<nb;k++){ const c=data.kids[k][0]; let v=c!=null?sub(jp(J,c),jp(J,k)):null;
       if(!v||len(v)<.5) v=par[k]>=0?dir[par[k]]:[0,1,0]; const l=len(v); dir[k]=[v[0]/l,v[1]/l,v[2]/l]; }
@@ -4351,6 +4370,23 @@ const AV3=(function(){
     const [lo,hi]=span(Q),k=b.H/(hi-lo); for(let i=0;i<Q.length;i+=3){ Q[i]*=k; Q[i+1]=(Q[i+1]-lo)*k; Q[i+2]*=k; }
     for(let i=0;i<J1.length;i+=3){ J1[i]*=k; J1[i+1]=(J1[i+1]-lo)*k; J1[i+2]*=k; }
     return {Q,J:J1}; }
+  // the face measured as ANSUR measures it, on the shaped body: head circumference (the widest slice above the brows),
+  // face width across the cheekbones, nose root to chin, the arc from ear to ear round the chin (on the surface, in the
+  // plane through both ears' fronts and the chin), the distance between the eyes, and how far the chin sits behind
+  // the lower lip
+  function faceMeasure(Qs){ const F=faceMarks(),n=mdl.n,hv=F.head,at=v=>[Qs[3*v],Qs[3*v+1],Qs[3*v+2]];
+    let hy0=1e9,hy1=-1e9,zc=0,cnt=0; for(let v=0;v<n;v++) if(hv[v]){ hy0=Math.min(hy0,Qs[3*v+1]); hy1=Math.max(hy1,Qs[3*v+1]); }
+    const eye=(side)=>{ let s=[0,0,0],m=0; for(let v=0;v<n;v++) if(mdl.part[v]===2&&(Qs[3*v]>0)===(side>0)){ s[0]+=Qs[3*v];s[1]+=Qs[3*v+1];s[2]+=Qs[3*v+2];m++; } return s.map(x=>x/(m||1)); },eL=eye(1),eR=eye(-1),ey=(eL[1]+eR[1])/2;
+    let circ=0; for(let k=0;k<=5;k++){ const y=ey+1.5+(hy1-3-ey-1.5)*k/5,pts=[]; for(let v=0;v<n;v++) if(hv[v]&&Math.abs(Qs[3*v+1]-y)<.6) pts.push([Qs[3*v],Qs[3*v+2]]); circ=Math.max(circ,hullLen(pts)); }
+    let zmid=0,zm=0; for(let v=0;v<n;v++) if(hv[v]&&Math.abs(Qs[3*v+1]-ey)<1){ zmid+=Qs[3*v+2]; zm++; } zmid/=zm||1;
+    let bx=0,gx=0; const men0=Qs[3*F.men+1],mo=men0+(ey-men0)*.42;
+    for(let v=0;v<n;v++){ if(!hv[v]||Qs[3*v+2]<=zmid-1) continue; const y=Qs[3*v+1],x=Math.abs(Qs[3*v]); if(Math.abs(y-(ey-2))<.9) bx=Math.max(bx,x); if(Math.abs(y-mo)<1) gx=Math.max(gx,x); }
+    const pog=at(F.pog),lip=at(F.lip),men=at(F.men),sel=at(F.sel);
+    let hb=0; for(let v=0;v<n;v++) if(hv[v]&&Math.abs(Qs[3*v+1]-(ey-1.5))<.8) hb=Math.max(hb,Math.abs(Qs[3*v]));
+    const TL=[hb*.93,ey-1.5,zmid-1],TR=[-hb*.93,ey-1.5,zmid-1],e1=sub(TR,TL),l1=len(e1),u1=e1.map(x=>x/l1),w=sub(pog,TL),nn=[u1[1]*w[2]-u1[2]*w[1],u1[2]*w[0]-u1[0]*w[2],u1[0]*w[1]-u1[1]*w[0]],nl=len(nn),nv=nn.map(x=>x/nl),u2=[nv[1]*u1[2]-nv[2]*u1[1],nv[2]*u1[0]-nv[0]*u1[2],nv[0]*u1[1]-nv[1]*u1[0]];
+    const sg=Math.sign((pog[0]-TL[0])*u2[0]+(pog[1]-TL[1])*u2[1]+(pog[2]-TL[2])*u2[2])||1,pts=[[0,0],[l1,0]];
+    for(let v=0;v<n;v++){ if(!hv[v]&&data.names[mdl.wi[4*v]]!=="neck_01") continue; const d=sub(at(v),TL); if(Math.abs(d[0]*nv[0]+d[1]*nv[1]+d[2]*nv[2])>.8) continue; const b=(d[0]*u2[0]+d[1]*u2[1]+d[2]*u2[2])*sg; if(b<0) continue; pts.push([d[0]*u1[0]+d[1]*u1[1]+d[2]*u1[2],b]); }
+    return {circ,biz:2*bx,gon:2*gx,msl:sel[1]-men[1],arc:hullLen(pts)-l1,ipd:Math.hypot(eL[0]-eR[0],eL[2]-eR[2]),proj:pog[2]-lip[2]}; }
   // a tape round a cross-section: the perimeter of the hull of the points (a, b) in the slice
   function hullLen(pts){ if(pts.length<3) return 0; pts.sort((p,q)=>p[0]-q[0]||p[1]-q[1]); const cr=(o,a,c)=>(a[0]-o[0])*(c[1]-o[1])-(a[1]-o[1])*(c[0]-o[0]),lo=[],up=[];
     for(const q of pts){ while(lo.length>1&&cr(lo[lo.length-2],lo[lo.length-1],q)<=0) lo.pop(); lo.push(q); }
@@ -4696,7 +4732,7 @@ const AV3=(function(){
     focusFace:on=>{ const z=on?.2:1; if(zmTo!==z){ zmTo=z; if(on){ yawTo=0; } kick(); } },
     select:name=>{ const r=NAMES.indexOf(name); if(gl&&part){ pick=r>0?r:0; C=colors(); upC(); kick(); } }, turnTo:y=>{ yawTo=y; t0=0; vyaw=0; kick(); }, redraw:()=>{ if(gl&&part){ C=colors(); upC(); kick(); } },
     _pickAt:(x,y)=>pickAt(x,y), _poke:h=>poke(h), _react:(clip,flexOn)=>{ react={clip,flex:!!flexOn,start:clock,dur:flexOn?1.6:(data.clips[clip].dur+.25)}; return react; }, _sim:(sec,dtt)=>{ const out=[]; dtt=dtt||1/30; for(let t=0;t<sec;t+=dtt){ clock+=dtt; idleStep(dtt); const S=poseAt(clock); out.push({X:S.X.map(x=>x.slice()),step:idl.step,w:idl.w,feet:idl.feet.map(f=>f.p.slice()),pb:idl.pose?idl.pose.b:0,pose:idl.pose?idl.pose.name:null,free:idl.pose&&idl.pose.si>=0?idl.pose.fi:-1,tg:Object.fromEntries(Object.entries(lastTargets).map(([k,v])=>[k,v.slice()]))}); } return out; }, _idle:()=>idl, _startPose:n=>{ startPose(n); return idl.pose; }, _targets:()=>lastTargets, POSES:Object.keys(POSES), _olface:v=>{ OLFACE=v; kick(); }, _olw:v=>{ OLW=v; }, _shb:v=>{ SHB=v; }, _clb:v=>{ CLB=v; }, _freeze:v=>{ frozen=!!v; if(!v) kick(); }, _cat:v=>{ catMode=!!v; if(gl&&part){ C=colors(); upC(); kick(); } }, _pose:t=>{ pose(t); return {R:S0.R,X:S0.X,P,nR:data.nR}; }, _info:()=>({tri:mdl.tri,bi:data.bi,par:data.par,skel:data.names,J0,wi:mdl.wi,n:mdl.n,clips:Object.keys(data.clips).map(k=>[k,data.clips[k].dur]),react,clock,hit:hitL&&{kind:hitL.kind,side:hitL.side},lookTo:idl&&idl.lookTo,armx:ARMX}),
-    _state:()=>({yaw,pitch,pick,H,n:mdl&&mdl.n,anim:!!(t0||raf),nDraw,sex:look.sex}), _setYaw:v=>{ yaw=v; t0=0; vyaw=0; kick(); }, _span:()=>Q?span(Q):null, _measure:()=>Q?measure(Q,J0,H):null, _width:(y0,y1)=>{ let lo=1e9,hi=-1e9; for(let i=0;i<Q.length;i+=3){ if(Q[i+1]<y0||Q[i+1]>y1) continue; lo=Math.min(lo,Q[i]); hi=Math.max(hi,Q[i]); } return hi-lo; }, _joint:n=>J0?jp(J0,data.bi[n]):null, _lm:()=>{ const y=n=>J0[3*data.bi[n]+1],k=H/(mdl?1:1); return {hips:y("pelvis"),waist:(y("spine_01")+y("spine_02"))/2}; }};
+    _state:()=>({yaw,pitch,pick,H,n:mdl&&mdl.n,anim:!!(t0||raf),nDraw,sex:look.sex}), _setYaw:v=>{ yaw=v; t0=0; vyaw=0; kick(); }, _span:()=>Q?span(Q):null, _measure:()=>Q?measure(Q,J0,H):null, _face:()=>Q?faceMeasure(Q):null, _width:(y0,y1)=>{ let lo=1e9,hi=-1e9; for(let i=0;i<Q.length;i+=3){ if(Q[i+1]<y0||Q[i+1]>y1) continue; lo=Math.min(lo,Q[i]); hi=Math.max(hi,Q[i]); } return hi-lo; }, _joint:n=>J0?jp(J0,data.bi[n]):null, _lm:()=>{ const y=n=>J0[3*data.bi[n]+1],k=H/(mdl?1:1); return {hips:y("pelvis"),waist:(y("spine_01")+y("spine_02"))/2}; }};
 })();
 // ---- the avatar on Me: the person's body in 3D (AV3 above), or the exercise figure's body (FIG) where WebGL is missing,
 // standing at the top of the page with its muscles tinted by this week's sets. On the 3D body a tap on a muscle opens
@@ -4704,6 +4740,9 @@ const AV3=(function(){
 let avPick=null, av3Failed=false;
 // ANSUR II medians, as in FIG's REF; acro and delt are the biacromial and bideltoid breadths, forearm the forearm's
 // girth taken 1.5 cm under ANSUR's flexed median (the figure's arms hang relaxed)
+// the face: head circumference, menton–sellion length and interpupillary breadth (ANSUR II medians, cm); jaw: the
+// bigonial over the bizygomatic breadth (an adult CT sample: men 106.0 / 137.6 mm, women 97.7 / 128.3 mm)
+const AV_FACE={m:{circ:57.4,msl:12.3,ipd:6.4,jaw:.77},f:{circ:56,msl:11.3,ipd:6.2,jaw:.76}};
 const AV_REF={m:{H:175.5,sit:91.8,knee:55.3,span:181.2,neck:39.5,chest:105.6,waist:93.7,hips:101.7,thigh:51.6,calf:39.2,arm:32.8,acro:41.5,delt:50.9,forearm:29.5},
               f:{H:162.6,sit:85.7,knee:51,span:165.7,neck:32.8,chest:94,waist:85.2,hips:101.8,thigh:50.6,calf:37.2,arm:28,acro:36.5,delt:45,forearm:24.8}};
 // the 3D body's inputs: targets in cm that AV3 fits the body to. Without tape, the median adult of that sex and height
@@ -4712,7 +4751,7 @@ const AV_REF={m:{H:175.5,sit:91.8,knee:55.3,span:181.2,neck:39.5,chest:105.6,wai
 // shoulders, hips, legs); each tape measurement, where taken, sets its part exactly. dlen and kg (against the median)
 // stay for the flat figure and the tests.
 // the Adjust sheet's settings: build and muscle (overall), then each proportion, −1 … +1 around the standard (0)
-const BODY_FACE=[["size","Head size","Smaller","Bigger"],["width","Face width","Narrower","Wider"],["jaw","Jaw","Narrower","Wider"],["chin","Chin","Shorter","Longer"],["nose","Nose","Flatter","Longer"],["eyes","Eye spacing","Closer","Wider"],["eyesize","Eye size","Smaller","Bigger"],["brows","Brows","Lower","Higher"]];
+const BODY_FACE=[["size","Head size","Smaller","Bigger"],["width","Face width","Narrower","Wider"],["jaw","Jaw","Narrower","Wider"],["chin","Chin length","Shorter","Longer"],["proj","Chin","Further back","Further forward"],["nose","Nose","Flatter","Longer"],["eyes","Eye spacing","Closer","Wider"],["eyesize","Eye size","Smaller","Bigger"],["brows","Brows","Lower","Higher"]];
 const BODY_ADJ_KEYS=["build","muscle","shoulders","chest","waist","hips","arms","forearms","thighs","calves","neck","legs","armlen"].concat(BODY_FACE.map(f=>"f_"+f[0]));
 // each proportion's reach either way (a share of its target), and the tape site that overrides it
 const BODY_PROP={shoulders:{k:.08,tape:null},chest:{k:.12,tape:"chest"},waist:{k:.18,tape:"waist"},hips:{k:.12,tape:"hips"},arms:{k:.15,tape:"arm"},forearms:{k:.12,tape:null},
@@ -4740,6 +4779,9 @@ function avatarBody(){ const pb=personalBody(),sx=pb.sex,R=AV_REF[sx],H=pb.H||(s
   cm.sit=+(pb.sit||R.sit*k-A("legs")*.02*H).toFixed(1); cm.knee=+(pb.knee||R.knee*k+A("legs")*.012*H).toFixed(1); cm.span=+(pb.span||R.span*k*(1+.03*A("armlen"))).toFixed(1);
   const ds=pb.sit?pb.sit-R.sit*k:0, dk=pb.knee?pb.knee-R.knee*k:0, da=pb.span?(pb.span-R.span*k)/2:0;
   const face={full:+(wt*.6+lift*.1).toFixed(2)}; BODY_FACE.forEach(([k])=>{ face[k]=A("f_"+k); });
+  // the face's fitted measures, moved by the person's own face settings (so a setting moves its target, not against the fit)
+  const hk=Math.pow(k,.35),FR=AV_FACE[sx];
+  cm.face={circ:+(FR.circ*hk*(1+.08*A("f_size"))).toFixed(2), msl:+(FR.msl*hk+1.0*A("f_chin")).toFixed(2), ipd:+(FR.ipd*hk+.7*A("f_eyes")).toFixed(2), jaw:+(FR.jaw*(1+.1*A("f_jaw"))).toFixed(3), proj:+(-.2+(A("f_proj")<0?.8:.3)*A("f_proj")).toFixed(2)};   // forward, the chin reaches a little past the lip line at most
   return {sex:sx, H:Math.round(H*10)/10, est:est0, cm, face, dlen:{torso:+ds.toFixed(1), thigh:+(-ds-dk).toFixed(1), shin:+dk.toFixed(1), arm:+da.toFixed(1)}, kg:kgs}; }
 function avTints(){ const det=expandLegacyMtot(weeklyEquiv(muscleVolume(7,"sets","total").totals,7)||{}), tint={};
   // per muscle-map group, as the 3D body shows them; the broad groups too, for the flat figure
