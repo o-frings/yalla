@@ -1378,6 +1378,25 @@
   .avbtns .btn{ margin-top:0; }
   .avpick .mmbtns .btn{ min-height:32px; padding:5px 12px; }
   @media (prefers-reduced-motion: reduce){ .avfig.av3 canvas, .avfig.av3 .avflat{ transition:none; } }
+  /* the hero: the body large and centred on a soft accent glow, the caption and heat key under it; the whole card
+     opens the body view (the figure grows into it), the corner button opens it on Adjust */
+  .panel.bodyav.is3d{ position:relative; flex-direction:column; align-items:stretch; gap:0; padding:0; background-image:radial-gradient(55% 42% at 50% 42%, color-mix(in srgb, var(--grad-a) 9%, transparent), transparent 75%); }
+  .bodyav.is3d .avfig.av3{ width:100%; max-width:none; height:min(400px,56vh); }
+  .bodyav.is3d .avfig.av3 .avflat svg{ height:85%; }
+  .bodyav.is3d .avtxt{ flex-direction:row; align-items:flex-end; justify-content:space-between; gap:var(--s3); padding:0 var(--pad-card,16px) var(--pad-card,16px); }
+  .avcap{ display:flex; flex-direction:column; gap:2px; min-width:0; }
+  .bodyav.is3d .avleg{ flex-direction:column; align-items:flex-end; gap:4px; flex:none; }
+  .avadj{ position:absolute; top:10px; right:10px; z-index:2; width:40px; height:40px; display:grid; place-items:center; border:0; border-radius:50%; background:var(--fill); color:var(--ink); cursor:pointer; }
+  .avadj svg{ width:20px; height:20px; }
+  .avadj:focus-visible{ outline:2px solid var(--disc-ink); outline-offset:2px; }
+  .bodyav.expanded .avfig canvas{ opacity:0 !important; }
+  /* the body view fills the screen and fades in while the figure grows from the card */
+  .sheet.bodysheet{ top:0; height:100%; max-height:none; border-radius:0; transform:none; opacity:0; pointer-events:none; transition:opacity .28s ease; }
+  .sheet.bodysheet.show{ opacity:1; pointer-events:auto; transform:none; }
+  .sheet.bodysheet.closing{ opacity:0; }
+  .bodysheet .grabber{ display:none; }
+  .bodysheet .sheethdr{ padding-top:calc(env(safe-area-inset-top, 0px) + 10px); }
+  @media (prefers-reduced-motion: reduce){ .sheet.bodysheet{ transition:none; } }
   /* the hero card's line and heat key: the accent scale the body is lit in */
   .avl b{ font-weight:var(--w-semi); }
   .avleg{ display:flex; align-items:center; gap:8px; font-size:var(--t-xs); color:var(--l2); }

@@ -272,13 +272,6 @@
   <div class="pagebody">
     <!-- the hero: the person's body in 3D, each muscle lit in the accent by this week's sets; tap opens the full body view -->
     <div class="panel bodyav" id="meBody" role="button" tabindex="0" aria-label="Your body: open the body view"></div>
-    <div class="profcard" id="meProfile" style="display:none;"></div>
-    <div class="stats" id="meStats">
-      <div class="stat"><div class="n" id="stSessions">0</div><div class="k">Sessions</div></div>
-      <div class="stat"><div class="n" id="stTime">0</div><div class="k">Hours</div></div>
-      <div class="stat"><div class="n" id="stSince">0</div><div class="k">Since deload</div></div>
-      <div class="stat"><div class="n" id="stBeat">0</div><div class="k">Beat last</div></div>
-    </div>
     <!-- cross-gym proposal: shown only when the detector finds clusters and the split is still off -->
     <div id="gymCard" style="display:none;"></div>
     <!-- week stars: the sky card and this week's line; tap opens the Stars sheet (renderStars). Hidden with stars off -->
@@ -287,7 +280,7 @@
       <div id="starSky" role="button" tabindex="0" aria-label="Open your stars"></div>
       <div class="starweek" id="starWeek"></div>
     </div>
-    <div class="mezone rowzone">Your training<span class="tilebtns"><button class="tilereset" id="tileReset" type="button" style="display:none;">Reset</button><button class="tileedit" id="tileEdit" type="button">Edit</button></span></div>
+    <div class="mezone rowzone">Progress<span class="tilebtns"><button class="tilereset" id="tileReset" type="button" style="display:none;">Reset</button><button class="tileedit" id="tileEdit" type="button">Edit</button></span></div>
     <div class="metiles" id="meTiles">
       <!-- Strength — one glanceable line (trend + forecast + size outlook); tap opens the full detail sheet -->
       <div class="panel tap metile" id="slCard" data-tile="strength" role="button" tabindex="0" style="display:none;" aria-label="Open strength detail">
@@ -387,6 +380,15 @@
       <ul id="progSrc"></ul>
     </details>
 
+
+    <div class="mezone">You</div>
+    <div class="profcard" id="meProfile" style="display:none;"></div>
+    <div class="stats" id="meStats">
+      <div class="stat"><div class="n" id="stSessions">0</div><div class="k">Sessions</div></div>
+      <div class="stat"><div class="n" id="stTime">0</div><div class="k">Hours</div></div>
+      <div class="stat"><div class="n" id="stSince">0</div><div class="k">Since deload</div></div>
+      <div class="stat"><div class="n" id="stBeat">0</div><div class="k">Beat last</div></div>
+    </div>
     <div id="setBody">
     <details class="setcard">
       <summary>
