@@ -4190,16 +4190,17 @@ function personalBody(){ const g=id=>{ const m=mLatest(id); return m?m.v:null; }
 // untrained one: a head shake; the rest a flinch) and the muscle's panel opens. The file (avatar.bin.gz, about 0.5 MB)
 // loads the first time Me shows it and is kept by the service worker; without WebGL or gzip streams the flat figure stays. ----
 const AV3=(function(){
-  const NAMES=["","Chest","Shoulders","Biceps","Triceps","Core","Back","Glutes","Quads","Hamstrings","Calves","Forearms","Lower Back","Neck"], HEAD=99;
-  const Y0=.42, SRC="avatar.bin.gz?v=5", FPS=30;
+  // the muscle groups by their number in the file (the muscle map's groups); filled when the file loads
+  const NAMES=[""], HEAD=99;
+  const Y0=.42, SRC="avatar.bin.gz?v=6", FPS=30;
   let OLW=.9, OLFACE=1028;   // gl.FRONT: the outline is the back of the pushed-out body (1029, gl.BACK, if the mesh winds the other way)
   let data=null, loading=null, gl=null, cv=null, prog=null, U={}, A={}, B={}, nTri=0, ok=null;
-  let yaw=Y0, pitch=.05, vyaw=0, raf=0, shapeKey="", lookKey="", tint={}, pick=0, onPick=null, onLost=null, ctr=[0,90,0], H=180, RW=55, t0=0;
+  let yawTo=null, taps=new WeakMap(), yaw=Y0, pitch=.05, vyaw=0, raf=0, shapeKey="", lookKey="", tint={}, pick=0, onPick=null, onLost=null, ctr=[0,90,0], H=180, RW=55, t0=0;
   let look={sex:"m"}, visible=true, lastPose=0, clock=0, frozen=false;
   // the model in use (mdl), the shaped body at rest (Q) and its joints (J0); the skinned body (P, N) and what is drawn:
   // every triangle with its own corners (PD, ND, C), so each face can be one colour
   let mdl=null, Q=null, J0=null, P=null, N=null, PD=null, ND=null, C=null, nDraw=0, part=null;
-  let react=null;   // {clip, start, dur, flex}
+  let react=null, catMode=false;   // {clip, start, dur, flex}; catMode: the tests' view with each group in its map colour
   const reduce=()=>!!(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches);
   function supported(){ if(ok!==null) return ok;
     try{ const c=document.createElement("canvas"); ok=!!(window.WebGLRenderingContext && typeof DecompressionStream!=="undefined" && (c.getContext("webgl")||c.getContext("experimental-webgl"))); }catch(e){ ok=false; } return ok; }
@@ -4220,6 +4221,7 @@ const AV3=(function(){
   function load(){ if(!loading) loading=bytes().then(ab=>{
       const dv=new DataView(ab), hl=dv.getUint32(0,true), h=JSON.parse(new TextDecoder().decode(new Uint8Array(ab,4,hl))), o=4+hl;
       const d={h, names:h.names, nb:h.names.length, models:{}, clips:{}};
+      NAMES.length=1; Object.entries(h.regions).sort((a,b)=>a[1]-b[1]).forEach(([n,i])=>{ NAMES[i]=n; });
       for(const key of ["m","f"]){ const m=h.models[key],J=new Float32Array(3*d.nb); m.bones.forEach((b,k)=>J.set(b.h,3*k));
         d.models[key]={n:m.n, nt:m.tris, pos:new Float32Array(ab,o+m.pos,3*m.n), tri:new Uint16Array(ab,o+m.tri,3*m.tris), part:new Uint8Array(ab,o+m.part,m.n),
           wi:new Uint8Array(ab,o+m.jt,4*m.n), ww:new Uint8Array(ab,o+m.wt,4*m.n), quad:new Uint8Array(ab,o+m.quad,4*m.tris), st:new Int16Array(ab,o+m.st,6*m.tris), J}; }
@@ -4237,29 +4239,45 @@ const AV3=(function(){
   // ---- shaping: each body part's length and thickness scaled to the person, then the whole body to their height ----
   function span(Q){ let lo=1e9,hi=-1e9; for(let i=1;i<Q.length;i+=3){ if(Q[i]<lo) lo=Q[i]; if(Q[i]>hi) hi=Q[i]; } return [lo,hi]; }
   const jp=(J,k)=>[J[3*k],J[3*k+1],J[3*k+2]];
-  // b: {sex:"m"|"f", H (cm), dlen:{torso, thigh, shin, arm: cm longer (+) or shorter than the standard body}, kg:{neck,
-  // chest, waist, hips, thigh, calf, arm: thickness against the standard body}}
-  function shape(b){ mdl=data.models[b.sex==="f"?"f":"m"]; const J=mdl.J,nb=data.nb,bi=data.bi,par=data.par,n=mdl.n,src=mdl.pos;
-    const cl=(v,a,c)=>Math.max(a,Math.min(c,v)),dl=b.dlen||{},kg=b.kg||{},g=k=>cl(kg[k]||1,.7,1.45);
+  // b: {sex:"m"|"f", H (cm), cm:{targets in cm: sit (sitting height), knee (knee height, sitting), span (arm span),
+  // neck, chest, waist, hips, thigh, calf, arm (girths)}, sw (shoulder width factor)}. The base characters are stylised
+  // (a hero's chest and a narrow waist), so the body is fitted to the targets: shaped, measured the way a tape would
+  // (round the hull of each cross-section; the hips, the calf and the arm at their widest), then each factor corrected
+  // by target over measured, four times over. Without cm (older callers) the dlen/kg factors apply to the mesh as is.
+  function shape(b){ mdl=data.models[b.sex==="f"?"f":"m"];
+    if(!b.cm){ const r=core(b,legacy(b)); J0=r.J; H=b.H; ctr=[0,b.H*.5,0]; RW=.3*b.H; return r.Q; }
+    const T=b.cm,cl=(v,a,c)=>Math.max(a,Math.min(c,v)),p={kT:1,kTh:1,kSh:1,kA:1,sw:b.sw||1,g:{neck:1,chest:1,waist:1,hips:1,thigh:1,calf:1,arm:1}};
+    let r=null; for(let it=0;it<5;it++){ r=core(b,p); if(it===4) break; const m=measure(r.Q,r.J,b.H),hY=b.H*1.05-T.sit,kY=T.knee-.03*b.H;
+      Object.keys(p.g).forEach(k=>{ if(T[k]&&m[k]) p.g[k]=cl(p.g[k]*T[k]/m[k],.55,1.7); });
+      p.kSh=cl(p.kSh*(kY-m.ank)/(m.knee-m.ank),.7,1.4); p.kTh=cl(p.kTh*(hY-kY)/(m.hip-m.knee),.7,1.4); p.kT=cl(p.kT*(b.H-hY)/(b.H-m.hip),.7,1.4);
+      if(T.span) p.kA=cl(p.kA*(T.span-m.shw)/(m.span-m.shw),.7,1.4); }
+    J0=r.J; H=b.H; ctr=[0,b.H*.5,0]; RW=.3*b.H;   // the camera fits a body standing or posing (the rest pose's T would make it tiny)
+    return r.Q; }
+  // the older inputs: lengths in cm against the mesh, thickness factors against it
+  function legacy(b){ const J=mdl.J,bi=data.bi,cl=(v,a,c)=>Math.max(a,Math.min(c,v)),dl=b.dlen||{},kg=b.kg||{},g=k=>cl(kg[k]||1,.7,1.45);
+    const [lo0,hi0]=span(mdl.pos),s0=b.H/(hi0-lo0),dist=(a,c)=>len(sub(jp(J,bi[a]),jp(J,bi[c])))*s0;
+    return {kT:cl(1+(dl.torso||0)/((J[3*bi.neck_01+1]-J[3*bi.pelvis+1])*s0),.8,1.25),kTh:cl(1+(dl.thigh||0)/dist("thigh_l","calf_l"),.8,1.25),
+      kSh:cl(1+(dl.shin||0)/dist("calf_l","foot_l"),.8,1.25),kA:cl(1+(dl.arm||0)/(dist("upperarm_l","lowerarm_l")+dist("lowerarm_l","hand_l")),.8,1.25),sw:1,
+      g:{neck:g("neck"),chest:g("chest"),waist:g("waist"),hips:g("hips"),thigh:g("thigh"),calf:g("calf"),arm:g("arm")}}; }
+  // the shaped body at rest for factors p: each part's length (kT trunk, kTh thigh, kSh shin, kA arm) and thickness (g)
+  function core(b,p){ const J=mdl.J,nb=data.nb,bi=data.bi,par=data.par,n=mdl.n,src=mdl.pos,g=k=>p.g[k];
     // each bone's direction at rest (toward its first child; a last bone keeps its parent's)
     const dir=new Array(nb); for(let k=0;k<nb;k++){ const c=data.kids[k][0]; let v=c!=null?sub(jp(J,c),jp(J,k)):null;
       if(!v||len(v)<.5) v=par[k]>=0?dir[par[k]]:[0,1,0]; const l=len(v); dir[k]=[v[0]/l,v[1]/l,v[2]/l]; }
-    const [lo0,hi0]=span(src),s0=b.H/(hi0-lo0),dist=(a,c)=>len(sub(jp(J,bi[a]),jp(J,bi[c])))*s0;
-    const kT=cl(1+(dl.torso||0)/((J[3*bi.neck_01+1]-J[3*bi.pelvis+1])*s0),.8,1.25),kTh=cl(1+(dl.thigh||0)/dist("thigh_l","calf_l"),.8,1.25),
-      kSh=cl(1+(dl.shin||0)/dist("calf_l","foot_l"),.8,1.25),kA=cl(1+(dl.arm||0)/(dist("upperarm_l","lowerarm_l")+dist("lowerarm_l","hand_l")),.8,1.25);
+    const kT=p.kT,kTh=p.kTh,kSh=p.kSh,kA=p.kA;
     const LK=new Float32Array(nb).fill(1),GK=new Float32Array(nb).fill(1),set=(nm,l,gg)=>{ ["","_l","_r"].forEach(sx=>{ const k=bi[nm+sx]; if(k!=null){ LK[k]=l; GK[k]=gg; } }); };
     set("spine_01",kT,g("waist")); set("spine_02",kT,(g("chest")+g("waist"))/2); set("spine_03",kT,g("chest")); set("neck_01",kT,g("neck")); set("pelvis",1,g("hips"));
     set("thigh",kTh,g("thigh")); set("calf",kSh,g("calf")); set("upperarm",kA,g("arm")); set("lowerarm",kA,(g("arm")+1)/2);
-    // the joints move with the lengths; a hip's or a shoulder's offset sideways widens with the hips or the chest
+    // the joints move with the lengths; a hip's or a shoulder's offset sideways widens with the hips or the chest (and the shoulder setting)
     const J1=new Float32Array(3*nb);
-    for(let k=0;k<nb;k++){ const p=par[k]; if(p<0){ J1.set(jp(J,k),3*k); continue; } const v=sub(jp(J,k),jp(J,p)),d=dir[p],al=v[0]*d[0]+v[1]*d[1]+v[2]*d[2],pe=[v[0]-d[0]*al,v[1]-d[1]*al,v[2]-d[2]*al];
-      const wk=(p===bi.pelvis||p===bi.spine_03)?Math.sqrt(GK[p]):1; for(let i=0;i<3;i++) J1[3*k+i]=J1[3*p+i]+d[i]*al*LK[p]+pe[i]*wk; }
+    for(let k=0;k<nb;k++){ const q=par[k]; if(q<0){ J1.set(jp(J,k),3*k); continue; } const v=sub(jp(J,k),jp(J,q)),d=dir[q],al=v[0]*d[0]+v[1]*d[1]+v[2]*d[2],pe=[v[0]-d[0]*al,v[1]-d[1]*al,v[2]-d[2]*al];
+      const wk=q===bi.pelvis?Math.sqrt(GK[q]):q===bi.spine_03?Math.sqrt(GK[q])*p.sw:1; for(let i=0;i<3;i++) J1[3*k+i]=J1[3*q+i]+d[i]*al*LK[q]+pe[i]*wk; }
     // the trunk's thickness by height, so each tape girth lands where it is taken: the hips at the pelvis, the waist
     // between the lower and middle spine, the chest at the upper spine, the neck at its middle; smooth in between,
     // about the spine's line at that height
-    const yJ=n=>J[3*bi[n]+1],zJ=n=>J[3*bi[n]+2],lm=[[yJ("pelvis"),g("hips")],[(yJ("spine_01")+yJ("spine_02"))/2,g("waist")],[yJ("spine_03"),g("chest")],[yJ("neck_01")+4,g("neck")]];
+    const yJ=nm=>J[3*bi[nm]+1],zJ=nm=>J[3*bi[nm]+2],lm=[[yJ("pelvis"),g("hips")],[(yJ("spine_01")+yJ("spine_02"))/2,g("waist")],[yJ("spine_03"),g("chest")],[yJ("neck_01")+4,g("neck")]];
     const tf=y=>{ if(y<=lm[0][0]) return lm[0][1]; for(let i=1;i<lm.length;i++) if(y<=lm[i][0]){ const u=(y-lm[i-1][0])/(lm[i][0]-lm[i-1][0]),e=u*u*(3-2*u); return lm[i-1][1]+(lm[i][1]-lm[i-1][1])*e; } return lm[lm.length-1][1]; };
-    const sp=["pelvis","spine_01","spine_02","spine_03","neck_01"].map(n=>[yJ(n),zJ(n)]),zc=y=>{ if(y<=sp[0][0]) return sp[0][1]; for(let i=1;i<sp.length;i++) if(y<=sp[i][0]) return sp[i-1][1]+(sp[i][1]-sp[i-1][1])*(y-sp[i-1][0])/(sp[i][0]-sp[i-1][0]); return sp[sp.length-1][1]; };
+    const sp=["pelvis","spine_01","spine_02","spine_03","neck_01"].map(nm=>[yJ(nm),zJ(nm)]),zc=y=>{ if(y<=sp[0][0]) return sp[0][1]; for(let i=1;i<sp.length;i++) if(y<=sp[i][0]) return sp[i-1][1]+(sp[i][1]-sp[i-1][1])*(y-sp[i-1][0])/(sp[i][0]-sp[i-1][0]); return sp[sp.length-1][1]; };
     const TR=new Uint8Array(nb); ["pelvis","spine_01","spine_02","spine_03","neck_01"].forEach(nm=>{ TR[bi[nm]]=1; });
     // each vertex: along its bones by their length factor, out from them by their thickness factor (the trunk's by height)
     const Q=new Float32Array(3*n);
@@ -4273,8 +4291,24 @@ const AV3=(function(){
     // then the whole body to the person's height, standing on the floor
     const [lo,hi]=span(Q),k=b.H/(hi-lo); for(let i=0;i<Q.length;i+=3){ Q[i]*=k; Q[i+1]=(Q[i+1]-lo)*k; Q[i+2]*=k; }
     for(let i=0;i<J1.length;i+=3){ J1[i]*=k; J1[i+1]=(J1[i+1]-lo)*k; J1[i+2]*=k; }
-    J0=J1; H=b.H; ctr=[0,b.H*.5,0]; RW=.3*b.H;   // the camera fits a body standing or posing (the rest pose's T would make it tiny)
-    return Q; }
+    return {Q,J:J1}; }
+  // a tape round a cross-section: the perimeter of the hull of the points (a, b) in the slice
+  function hullLen(pts){ if(pts.length<3) return 0; pts.sort((p,q)=>p[0]-q[0]||p[1]-q[1]); const cr=(o,a,c)=>(a[0]-o[0])*(c[1]-o[1])-(a[1]-o[1])*(c[0]-o[0]),lo=[],up=[];
+    for(const q of pts){ while(lo.length>1&&cr(lo[lo.length-2],lo[lo.length-1],q)<=0) lo.pop(); lo.push(q); }
+    for(let i=pts.length-1;i>=0;i--){ const q=pts[i]; while(up.length>1&&cr(up[up.length-2],up[up.length-1],q)<=0) up.pop(); up.push(q); }
+    const h=lo.slice(0,-1).concat(up.slice(0,-1)); let L=0; for(let i=0;i<h.length;i++){ const a=h[i],c=h[(i+1)%h.length]; L+=Math.hypot(c[0]-a[0],c[1]-a[1]); } return L; }
+  // the shaped body's measurements: girths where the tape goes, the hip, knee and ankle joints' heights, the arm span
+  // and the distance between the shoulder joints. Arm vertices (by their strongest bone) stay out of the trunk's slices.
+  // Each slice is a few cm thick, so it holds whole rings of the mesh.
+  function measure(Q,J1,Hh){ const bi=data.bi,n=mdl.n,y=nm=>J1[3*bi[nm]+1],arm=mdl.armV||(mdl.armV=(()=>{ const re=/^(upperarm|lowerarm|hand|index|middle|ring|pinky|thumb)_/,a=new Uint8Array(n); for(let v=0;v<n;v++) a[v]=re.test(data.names[mdl.wi[4*v]])?1:0; return a; })());
+    const slice=(yc,ok)=>{ const pts=[]; for(let v=0;v<n;v++){ const vy=Q[3*v+1]; if(Math.abs(vy-yc)<1.6&&!arm[v]&&!mdl.part[v]&&ok(Q[3*v],Q[3*v+2])) pts.push([Q[3*v],Q[3*v+2]]); } return hullLen(pts); };
+    const most=(a,c,ok)=>{ let m=0; for(let i=0;i<=6;i++) m=Math.max(m,slice(a+(c-a)*i/6,ok)); return m; },all=()=>true,left=x=>x>.5;
+    const ua=jp(J1,bi.upperarm_l),la=jp(J1,bi.lowerarm_l),dv=sub(la,ua),dl=len(dv);
+    let ap=[]; for(let v=0;v<n;v++){ if(!arm[v]) continue; const r=sub([Q[3*v],Q[3*v+1],Q[3*v+2]],ua),al=(r[0]*dv[0]+r[1]*dv[1]+r[2]*dv[2])/dl; if(Math.abs(al-dl*.5)<2.2) ap.push([Q[3*v+1],Q[3*v+2]]); }
+    let x0=1e9,x1=-1e9; for(let v=0;v<n;v++){ x0=Math.min(x0,Q[3*v]); x1=Math.max(x1,Q[3*v]); }
+    return {neck:slice(y("neck_01")+.03*Hh,x=>Math.abs(x)<.04*Hh), chest:slice(y("spine_03"),all), waist:slice((y("spine_01")+y("spine_02"))/2,all),
+      hips:most(y("pelvis")-.06*Hh,y("pelvis"),all), thigh:slice(y("thigh_l")-.055*Hh,left), calf:most(y("calf_l")-.1*Hh,y("calf_l")-.03*Hh,left), arm:hullLen(ap),
+      hip:y("thigh_l"), knee:y("calf_l"), ank:y("foot_l"), span:x1-x0, shw:len(sub(jp(J1,bi.upperarm_l),jp(J1,bi.upperarm_r)))}; }
   // ---- posing ----
   function sample(name,time,loop){ const c=data.clips[name],f=Math.max(0,(loop?((time%c.dur)+c.dur)%c.dur:Math.min(time,c.dur))*FPS),f0=Math.min(c.frames-1,Math.floor(f)),f1=Math.min(c.frames-1,f0+1),u=f-f0;
     const L=new Array(data.nb); for(let k=0;k<data.nb;k++){ const a=(f0*data.nb+k)*4,b=(f1*data.nb+k)*4; L[k]=qlerp([c.L[a],c.L[a+1],c.L[a+2],c.L[a+3]],[c.L[b],c.L[b+1],c.L[b+2],c.L[b+3]],u); }
@@ -4474,13 +4508,17 @@ const AV3=(function(){
   const rgb=c=>{ c=(c||"").trim(); if(c.startsWith("rgb")){ const m=c.match(/[\d.]+/g)||[136,136,136]; return [m[0]/255,m[1]/255,m[2]/255]; } if(!/^#[0-9a-f]{3,6}$/i.test(c)) return [.53,.53,.53];
     if(c.length===4) c="#"+c[1]+c[1]+c[2]+c[2]+c[3]+c[3]; const v=parseInt(c.slice(1,7),16); return [(v>>16&255)/255,(v>>8&255)/255,(v&255)/255]; };
   const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
-  // colour, in the exercise figures' style: the body in the figures' grey, the eyes and brows a shade darker, each muscle
-  // group filled toward its map colour by this week's share of the set target (the picked one in full, the rest faded
-  // while one is picked). Each face carries the four groups that can meet on it; the GPU picks one per pixel (see FS)
+  // colour, in the app's palette: the body in the figures' grey, the eyes and brows a shade darker, each muscle group
+  // a heat scale in the accent's two hues by this week's share of its set target: a pale accent wash for a few sets,
+  // the full accent at the target, shading to the second hue beyond it (the picked group at least half strength, the
+  // rest faded while one is picked). Each face carries the four groups that can meet on it; the GPU picks one per pixel
+  // and leaves a soft grey gap between neighbouring groups (see FS). cat (tests): each group in its muscle-map colour.
   function colors(){ const cs=getComputedStyle(document.documentElement),base=rgb(cs.getPropertyValue("--fig-base")||"#e9e9ee"),line=rgb(cs.getPropertyValue("--fig-outline")||"#c8c8ce");
     const ring=mix(base,line,.55),feat=[0,ring,mix(base,line,1.6),mix(base,line,1.3)],tw=[0],out=[0,1,2,3].map(()=>new Float32Array(3*nDraw));
-    for(let r=1;r<NAMES.length;r++){ const a=tint[NAMES[r]]>0?(.22+.78*Math.min(1,tint[NAMES[r]])):0; tw[r]=pick===r?Math.max(a,.9):(pick?a*.3:a); }
-    const col=r=>r&&tw[r]>0?mix(base,rgb((typeof MCOLOR!=="undefined"&&MCOLOR[NAMES[r]])||"#888"),tw[r]):base;
+    const ga=rgb(cs.getPropertyValue("--grad-a")||"#f26a00"),gb=rgb(cs.getPropertyValue("--grad-b")||"#f02a5a");
+    for(let r=1;r<NAMES.length;r++){ const v=tint[NAMES[r]]||0; tw[r]=pick===r?Math.max(v,.5):(pick?v*.35:v); }
+    const heat=v=>v<=0?base:v<1?mix(base,ga,.22+.78*v):mix(ga,gb,Math.min(1,(v-1)*.8));
+    const col=r=>!r?base:catMode?rgb((typeof MCOLOR!=="undefined"&&MCOLOR[NAMES[r]])||"#888"):heat(tw[r]);
     for(let f=0;f<mdl.nt;f++){ const jr=mdl.part[mdl.tri[3*f]];
       // an eye or a brow (part 2 or 3): darker, as the figures draw features; a joint ring (part 1, older files) a shade darker than what it sits on
       for(let i=0;i<4;i++){ const r=mdl.quad[4*f+i],c=jr>1?feat[jr]:jr?(r&&tw[r]>0?mix(col(r),line,.15):ring):col(r),C4=out[i]; for(let k=0;k<3;k++){ const d=9*f+3*k; C4[d]=c[0];C4[d+1]=c[1];C4[d+2]=c[2]; } } }
@@ -4489,11 +4527,13 @@ const AV3=(function(){
   // outline ring drawn as the body's back faces pushed out a little (the figures' outline colour) ----
   // four colours per face (front-upper, front-lower, back-upper, back-lower) and the two values s (upper +) and t (front +)
   const VS="attribute vec3 p;attribute vec3 n;attribute vec3 c0;attribute vec3 c1;attribute vec3 c2;attribute vec3 c3;attribute vec2 st;uniform mat4 PV;uniform mat3 R;uniform vec3 O;uniform float grow;uniform float push;varying vec3 vn;varying vec3 v0;varying vec3 v1;varying vec3 v2;varying vec3 v3;varying vec2 vst;void main(){vec3 w=R*(p+n*grow-O);w.z-=push;vn=R*n;v0=c0;v1=c1;v2=c2;v3=c3;vst=st;gl_Position=PV*vec4(w,1.0);}";
-  const FS="precision mediump float;varying vec3 vn;varying vec3 v0;varying vec3 v1;varying vec3 v2;varying vec3 v3;varying vec2 vst;uniform float ol;uniform vec3 olc;void main(){if(ol>.5){gl_FragColor=vec4(olc,1.0);return;}vec3 vc=vst.y>=0.0?(vst.x>=0.0?v0:v1):(vst.x>=0.0?v2:v3);vec3 N=normalize(vn),L=normalize(vec3(-.35,.55,.75));float d=dot(N,L),t=smoothstep(.0,.12,d)*.5+smoothstep(.5,.62,d)*.5;gl_FragColor=vec4(vc*(.86+.14*t),1.0);}";
+  // each muscle is a soft patch: where the colour across a border differs, it fades to the body's grey over the last
+  // 1.1 cm before the border, leaving a thin grey gap between neighbouring muscles (s and t are distances in cm)
+  const FS="precision mediump float;varying vec3 vn;varying vec3 v0;varying vec3 v1;varying vec3 v2;varying vec3 v3;varying vec2 vst;uniform float ol;uniform vec3 olc;uniform vec3 bc;void main(){if(ol>.5){gl_FragColor=vec4(olc,1.0);return;}bool up=vst.x>=0.0,fr=vst.y>=0.0;vec3 vc=fr?(up?v0:v1):(up?v2:v3),cs=fr?(up?v1:v0):(up?v3:v2),ct=fr?(up?v2:v3):(up?v0:v1);float e=99.0;if(distance(vc,cs)>.004) e=abs(vst.x);if(distance(vc,ct)>.004) e=min(e,abs(vst.y));vc=mix(bc,vc,smoothstep(.12,1.1,e));vec3 N=normalize(vn),L=normalize(vec3(-.35,.55,.75));float d=dot(N,L),t=smoothstep(.0,.12,d)*.5+smoothstep(.5,.62,d)*.5;gl_FragColor=vec4(vc*(.86+.14*t),1.0);}";
   function sh(type,src){ const s=gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s); if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
   function init(canvas){ const g=canvas.getContext("webgl",{antialias:true,alpha:true,premultipliedAlpha:true})||canvas.getContext("experimental-webgl"); if(!g) return false; gl=g; cv=canvas;
     prog=gl.createProgram(); gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS)); gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS)); gl.linkProgram(prog); gl.useProgram(prog);
-    ["PV","R","O","grow","push","ol","olc"].forEach(u=>{ U[u]=gl.getUniformLocation(prog,u); }); ["p","n","c0","c1","c2","c3","st"].forEach(a=>{ A[a]=gl.getAttribLocation(prog,a); B[a]=gl.createBuffer(); }); gl.enable(gl.DEPTH_TEST); return true; }
+    ["PV","R","O","grow","push","ol","olc","bc"].forEach(u=>{ U[u]=gl.getUniformLocation(prog,u); }); ["p","n","c0","c1","c2","c3","st"].forEach(a=>{ A[a]=gl.getAttribLocation(prog,a); B[a]=gl.createBuffer(); }); gl.enable(gl.DEPTH_TEST); return true; }
   function upload(name,arr){ gl.bindBuffer(gl.ARRAY_BUFFER,B[name]); gl.bufferData(gl.ARRAY_BUFFER,arr,gl.DYNAMIC_DRAW); }
   const upC=()=>{ if(!gl) return; C.forEach((a,i)=>upload("c"+i,a)); upload("st",part.st); };
   function rot(){ const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch); return [cy,sp*sy,-cp*sy, 0,cp,sp, sy,-sp*cy,cp*cy]; }
@@ -4506,7 +4546,7 @@ const AV3=(function(){
     gl.viewport(0,0,w,h); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT); gl.useProgram(prog);
     const v=view(); gl.uniformMatrix4fv(U.PV,false,new Float32Array(v.PV)); gl.uniformMatrix3fv(U.R,false,new Float32Array(rot())); gl.uniform3fv(U.O,new Float32Array(ctr));
     ["p","n","c0","c1","c2","c3","st"].forEach(a=>{ gl.bindBuffer(gl.ARRAY_BUFFER,B[a]); gl.enableVertexAttribArray(A[a]); gl.vertexAttribPointer(A[a],a==="st"?2:3,gl.FLOAT,false,0,0); });
-        const cs=getComputedStyle(document.documentElement); gl.uniform3fv(U.olc,new Float32Array(rgb(cs.getPropertyValue("--fig-outline")||"#c8c8ce")));
+        const cs=getComputedStyle(document.documentElement); gl.uniform3fv(U.olc,new Float32Array(rgb(cs.getPropertyValue("--fig-outline")||"#c8c8ce"))); gl.uniform3fv(U.bc,new Float32Array(rgb(cs.getPropertyValue("--fig-base")||"#e9e9ee")));
     // the ring sits 2.5 cm further from the camera than the body, so it shows only past the silhouette and never through
     // the body where two parts press together (a raised arm against the shoulders)
     if(OLW>0){ gl.enable(gl.CULL_FACE); gl.cullFace(OLFACE); gl.uniform1f(U.grow,OLW*H/170*v.dist/420); gl.uniform1f(U.push,2.5*H/170); gl.uniform1f(U.ol,1); gl.drawArrays(gl.TRIANGLES,0,nDraw); }
@@ -4515,6 +4555,7 @@ const AV3=(function(){
   function loop(now){ raf=0; let more=false;
     if(t0){ const k=Math.min(1,(now-t0)/1100),e=1-Math.pow(1-k,3); yaw=Y0-1.3*(1-e); if(k<1) more=true; else t0=0; }
     if(Math.abs(vyaw)>.0005){ yaw+=vyaw; vyaw*=.92; more=true; }
+    if(yawTo!=null){ let d=yawTo-yaw; d=Math.atan2(Math.sin(d),Math.cos(d)); if(Math.abs(d)<.003||reduce()){ yaw=yawTo; yawTo=null; } else { yaw+=d*.18; more=true; } }
     const live=visible&&!document.hidden&&!reduce()&&!frozen;
     if(live&&now-lastPose>=1000/FPS-2){ const dt=Math.min(.1,(now-(lastPose||now))/1000); clock+=dt; idleStep(dt); lastPose=now; pose(clock); }
     if(!live) lastPose=0;
@@ -4532,7 +4573,7 @@ const AV3=(function(){
     return hit; }
   // a poke: the reaction where it landed, then the muscle's panel
   function poke(hit){ if(reduce()||!data) return;
-    const g=NAMES[hit]||"", share=tint[g]||0, arm=/Biceps|Triceps|Forearms|Shoulders/.test(g);
+    const g=NAMES[hit]||"", share=tint[g]||0, arm=/Biceps|Triceps|Forearms|Delts/.test(g);
     const r=hit===HEAD?{clip:"hitHead"}:hit<=0?{clip:"hitChest"}:share>=.8?(arm?{flex:1,dur:1.6}:{clip:"yes",dur:1.7}):share<=0?{clip:"no",dur:1.7}:{clip:"hitChest"};
     react={clip:r.clip,flex:!!r.flex,start:clock,dur:r.dur||(data.clips[r.clip].dur+.25)}; kick(); return r.flex?"flex":r.clip; }
   function setPick(r){ pick=r; C=colors(); upC(); kick(); onPick&&onPick(pick?NAMES[pick]:null); }
@@ -4544,6 +4585,7 @@ const AV3=(function(){
     canvas.addEventListener("pointerup",e=>{ if(!down||!gl) return; down=null; if(moved){ if(reduce()) vyaw=0; return; }
       const r=canvas.getBoundingClientRect(),hit=pickAt(e.clientX-r.left,e.clientY-r.top),now=performance.now();
       if(hit<0){ if(now-lastTap<350){ yaw=Y0; pitch=.05; vyaw=0; kick(); } lastTap=now; if(pick) setPick(0); return; }
+      const th=taps.get(canvas); if(th){ th(hit>0&&hit!==HEAD?NAMES[hit]:null); return; }   // a canvas that hands taps on (the Me card opens the body view)
       lastTap=0; poke(hit); setPick(hit>0&&hit!==HEAD&&pick!==hit?hit:0); });
     canvas.addEventListener("pointercancel",()=>{ down=null; });
     canvas.addEventListener("click",e=>e.stopPropagation());
@@ -4559,16 +4601,19 @@ const AV3=(function(){
     part={code,st}; }
   // draws the body on a canvas; later calls reshape, re-dress or recolour only what changed. body: see shape(); tints:
   // {group: share of the weekly target}
-  async function show(canvas,body,tints,cb,lost){ onPick=cb; onLost=lost; await load();
+  // opts.onTap(group or null): taps on this canvas go there instead of poking (drags still turn the body)
+  async function show(canvas,body,tints,cb,lost,opts){ onPick=cb; onLost=lost; if(opts&&opts.onTap) taps.set(canvas,opts.onTap); else taps.delete(canvas); await load();
     if(cv!==canvas||!gl){ if(!init(canvas)) throw new Error("webgl"); if(!bound.has(canvas)){ bind(canvas); bound.add(canvas); } shapeKey=""; lookKey=""; pick=0; yaw=Y0; if(!reduce()) t0=performance.now(); }
     look={sex:body.sex}; const key=JSON.stringify(body);
     if(key!==shapeKey){ shapeKey=key; Q=shape(body); assemble(); idl=null; }
     if(!idl||key!==idl.key){ idleReset(); idl.key=key; }
     tint=tints||{}; pose(clock); C=colors(); upC(); kick(); }
   const bound=new WeakSet();
-  return {supported, show, load, NAMES, clear:()=>{ if(pick&&gl) setPick(0); }, redraw:()=>{ if(gl&&part){ C=colors(); upC(); kick(); } },
-    _pickAt:(x,y)=>pickAt(x,y), _poke:h=>poke(h), _react:(clip,flexOn)=>{ react={clip,flex:!!flexOn,start:clock,dur:flexOn?1.6:(data.clips[clip].dur+.25)}; return react; }, _sim:(sec,dtt)=>{ const out=[]; dtt=dtt||1/30; for(let t=0;t<sec;t+=dtt){ clock+=dtt; idleStep(dtt); const S=poseAt(clock); out.push({X:S.X.map(x=>x.slice()),step:idl.step,w:idl.w,feet:idl.feet.map(f=>f.p.slice()),pb:idl.pose?idl.pose.b:0,pose:idl.pose?idl.pose.name:null,free:idl.pose&&idl.pose.si>=0?idl.pose.fi:-1,tg:Object.fromEntries(Object.entries(lastTargets).map(([k,v])=>[k,v.slice()]))}); } return out; }, _idle:()=>idl, _startPose:n=>{ startPose(n); return idl.pose; }, _targets:()=>lastTargets, POSES:Object.keys(POSES), _olface:v=>{ OLFACE=v; kick(); }, _olw:v=>{ OLW=v; }, _shb:v=>{ SHB=v; }, _clb:v=>{ CLB=v; }, _freeze:v=>{ frozen=!!v; if(!v) kick(); }, _pose:t=>{ pose(t); return {R:S0.R,X:S0.X,P,nR:data.nR}; }, _info:()=>({tri:mdl.tri,bi:data.bi,par:data.par,skel:data.names,J0,wi:mdl.wi,n:mdl.n,clips:Object.keys(data.clips).map(k=>[k,data.clips[k].dur]),react,clock}),
-    _state:()=>({yaw,pitch,pick,H,n:mdl&&mdl.n,anim:!!(t0||raf),nDraw,sex:look.sex}), _setYaw:v=>{ yaw=v; t0=0; vyaw=0; kick(); }, _span:()=>Q?span(Q):null, _width:(y0,y1)=>{ let lo=1e9,hi=-1e9; for(let i=0;i<Q.length;i+=3){ if(Q[i+1]<y0||Q[i+1]>y1) continue; lo=Math.min(lo,Q[i]); hi=Math.max(hi,Q[i]); } return hi-lo; }, _joint:n=>J0?jp(J0,data.bi[n]):null, _lm:()=>{ const y=n=>J0[3*data.bi[n]+1],k=H/(mdl?1:1); return {hips:y("pelvis"),waist:(y("spine_01")+y("spine_02"))/2}; }};
+  return {supported, show, load, NAMES, clear:()=>{ if(pick&&gl) setPick(0); },
+    // select: highlights a group quietly (no callback); turnTo: eases the body round to a yaw
+    select:name=>{ const r=NAMES.indexOf(name); if(gl&&part){ pick=r>0?r:0; C=colors(); upC(); kick(); } }, turnTo:y=>{ yawTo=y; t0=0; vyaw=0; kick(); }, redraw:()=>{ if(gl&&part){ C=colors(); upC(); kick(); } },
+    _pickAt:(x,y)=>pickAt(x,y), _poke:h=>poke(h), _react:(clip,flexOn)=>{ react={clip,flex:!!flexOn,start:clock,dur:flexOn?1.6:(data.clips[clip].dur+.25)}; return react; }, _sim:(sec,dtt)=>{ const out=[]; dtt=dtt||1/30; for(let t=0;t<sec;t+=dtt){ clock+=dtt; idleStep(dtt); const S=poseAt(clock); out.push({X:S.X.map(x=>x.slice()),step:idl.step,w:idl.w,feet:idl.feet.map(f=>f.p.slice()),pb:idl.pose?idl.pose.b:0,pose:idl.pose?idl.pose.name:null,free:idl.pose&&idl.pose.si>=0?idl.pose.fi:-1,tg:Object.fromEntries(Object.entries(lastTargets).map(([k,v])=>[k,v.slice()]))}); } return out; }, _idle:()=>idl, _startPose:n=>{ startPose(n); return idl.pose; }, _targets:()=>lastTargets, POSES:Object.keys(POSES), _olface:v=>{ OLFACE=v; kick(); }, _olw:v=>{ OLW=v; }, _shb:v=>{ SHB=v; }, _clb:v=>{ CLB=v; }, _freeze:v=>{ frozen=!!v; if(!v) kick(); }, _cat:v=>{ catMode=!!v; if(gl&&part){ C=colors(); upC(); kick(); } }, _pose:t=>{ pose(t); return {R:S0.R,X:S0.X,P,nR:data.nR}; }, _info:()=>({tri:mdl.tri,bi:data.bi,par:data.par,skel:data.names,J0,wi:mdl.wi,n:mdl.n,clips:Object.keys(data.clips).map(k=>[k,data.clips[k].dur]),react,clock}),
+    _state:()=>({yaw,pitch,pick,H,n:mdl&&mdl.n,anim:!!(t0||raf),nDraw,sex:look.sex}), _setYaw:v=>{ yaw=v; t0=0; vyaw=0; kick(); }, _span:()=>Q?span(Q):null, _measure:()=>Q?measure(Q,J0,H):null, _width:(y0,y1)=>{ let lo=1e9,hi=-1e9; for(let i=0;i<Q.length;i+=3){ if(Q[i+1]<y0||Q[i+1]>y1) continue; lo=Math.min(lo,Q[i]); hi=Math.max(hi,Q[i]); } return hi-lo; }, _joint:n=>J0?jp(J0,data.bi[n]):null, _lm:()=>{ const y=n=>J0[3*data.bi[n]+1],k=H/(mdl?1:1); return {hips:y("pelvis"),waist:(y("spine_01")+y("spine_02"))/2}; }};
 })();
 // ---- the avatar on Me: the person's body in 3D (AV3 above), or the exercise figure's body (FIG) where WebGL is missing,
 // standing at the top of the page with its muscles tinted by this week's sets. On the 3D body a tap on a muscle opens
@@ -4576,56 +4621,118 @@ const AV3=(function(){
 let avPick=null, av3Failed=false;
 const AV_REF={m:{H:175.5,sit:91.8,knee:55.3,span:181.2,neck:39.5,chest:105.6,waist:93.7,hips:101.7,thigh:51.6,calf:39.2,arm:32.8},
               f:{H:162.6,sit:85.7,knee:51,span:165.7,neck:32.8,chest:94,waist:85.2,hips:101.8,thigh:50.6,calf:37.2,arm:28}};   // ANSUR II medians, as in FIG's REF
-// the 3D body's inputs. Lengths: sitting height, knee height and arm span against the median body of that height, as cm
-// longer or shorter (the same stature: a longer trunk or shin takes from the thigh). Thickness: each tape girth against the
-// median for that height; where there is no tape, from weight (the fat-mass index when body fat is known, else the BMI)
-// and muscle (the fat-free mass index, else the stated experience).
-function avatarBody(){ const pb=personalBody(),sx=pb.sex,R=AV_REF[sx],H=pb.H||(sx==="f"?162.6:180),k=H/R.H,m2=(H/100)*(H/100);
+// the 3D body's inputs: targets in cm that AV3 fits the body to. Without tape, the median adult of that sex and height
+// (ANSUR II), its girths moved by weight (the fat-mass index when body fat is known, else the BMI) and muscle (the
+// fat-free mass index, else the stated experience), or by the person's own settings in the Adjust sheet (build, muscle,
+// shoulders, hips, legs); each tape measurement, where taken, sets its part exactly. dlen and kg (against the median)
+// stay for the flat figure and the tests.
+const BODY_ADJ_KEYS=["build","muscle","shoulders","hips","legs"];
+function bodyAdj(){ const a=settings.bodyAdj||{}, o={}; BODY_ADJ_KEYS.forEach(k=>{ o[k]=typeof a[k]==="number"?a[k]:null; }); return o; }
+function avatarBody(){ const pb=personalBody(),sx=pb.sex,R=AV_REF[sx],H=pb.H||(sx==="f"?162.6:175.5),k=H/R.H,m2=(H/100)*(H/100),adj=bodyAdj();
   const kg=bw&&bw.length&&settings.heightCm?bwNow():null, bf=+settings.bodyfatPct||0, ref=sx==="f"?22.5:24, cl=(v,a,c)=>Math.max(a,Math.min(c,v));
   let wt=0, lift=0;
   if(kg && bf>2 && bf<60){ const fmi=kg*bf/100/m2, ffmi=kg*(1-bf/100)/m2, f0=sx==="f"?6.8:4.8;
     wt=fmi>=f0?(fmi-f0)/(sx==="f"?8:7):-(f0-fmi)/(sx==="f"?3:2.5); lift=(ffmi-(sx==="f"?15:19))/(sx==="f"?5:6); }
   else { if(kg){ const bmi=kg/m2; wt=bmi>=ref?(bmi-ref)/12:-(ref-bmi)/6; } lift={beginner:.1,intermediate:.25,advanced:.4}[settings.exp]||0; }
-  wt=cl(wt,-1,1); lift=cl(lift,0,1);
-  const est={neck:1+.06*wt+.08*lift, chest:1+.14*wt+.08*lift, waist:1+.2*wt, hips:1+.14*wt, thigh:1+.1*wt+.06*lift, calf:1+.06*wt+.05*lift, arm:1+.08*wt+.14*lift};
-  const kgs={}; Object.keys(est).forEach(site=>{ kgs[site]=+(pb[site]?cl((pb[site]/H)/(R[site]/R.H),.7,1.45):est[site]).toFixed(3); });
+  const est0={build:+cl(wt,-1,1).toFixed(2), muscle:+cl(lift,0,1).toFixed(2)};
+  if(adj.build!=null) wt=adj.build; if(adj.muscle!=null) lift=adj.muscle;
+  wt=cl(wt,-1,1); lift=cl(lift,0,1); const sh=adj.shoulders||0, hp=adj.hips||0, lg=adj.legs||0;
+  const est={neck:1+.06*wt+.08*lift, chest:1+.14*wt+.08*lift+.05*sh, waist:1+.2*wt, hips:1+.14*wt+.07*hp, thigh:1+.1*wt+.06*lift, calf:1+.06*wt+.05*lift, arm:1+.08*wt+.14*lift};
+  const kgs={}, cm={}; Object.keys(est).forEach(site=>{ kgs[site]=+(pb[site]?cl((pb[site]/H)/(R[site]/R.H),.7,1.45):est[site]).toFixed(3); cm[site]=+(pb[site]||R[site]*k*est[site]).toFixed(1); });
+  cm.sit=+(pb.sit||R.sit*k-lg*.02*H).toFixed(1); cm.knee=+(pb.knee||R.knee*k+lg*.012*H).toFixed(1); cm.span=+(pb.span||R.span*k).toFixed(1);
   const ds=pb.sit?pb.sit-R.sit*k:0, dk=pb.knee?pb.knee-R.knee*k:0, da=pb.span?(pb.span-R.span*k)/2:0;
-  return {sex:sx, H:Math.round(H*10)/10, dlen:{torso:+ds.toFixed(1), thigh:+(-ds-dk).toFixed(1), shin:+dk.toFixed(1), arm:+da.toFixed(1)}, kg:kgs}; }
+  return {sex:sx, H:Math.round(H*10)/10, est:est0, cm, sw:+(1+.07*sh).toFixed(3), dlen:{torso:+ds.toFixed(1), thigh:+(-ds-dk).toFixed(1), shin:+dk.toFixed(1), arm:+da.toFixed(1)}, kg:kgs}; }
 function avTints(){ const det=expandLegacyMtot(weeklyEquiv(muscleVolume(7,"sets","total").totals,7)||{}), tint={};
-  GAUGE_GROUPS.concat(["Forearms","Lower Back","Neck"]).forEach(g=>{ const v=gaugeVal(det,g); if(v>0) tint[g]=v/WEEKLY_SET_TARGET; });
+  // per muscle-map group, as the 3D body shows them; the broad groups too, for the flat figure
+  MGROUPS.forEach(g=>{ const v=det[g]||0; if(v>0) tint[g]=v/WEEKLY_SET_TARGET; });
+  GAUGE_GROUPS.forEach(g=>{ const v=gaugeVal(det,g); if(v>0&&tint[g]==null) tint[g]=v/WEEKLY_SET_TARGET; });
   return {det, tint}; }
 // a muscle's panel, shared by the balance sheet's map and the avatar card: this week's sets, the tape trend where the
 // tape shows that muscle, and the actions
 function musPickHTML(g, det){ const x=Math.round(gaugeVal(det,g)*10)/10, site=MAP_SITE[g], ser=site?mSeries(site):[];
-  let h='<div class="mmh"><i style="background:'+(MCOLOR[g]||"#888")+'"></i><b>'+esc(g)+'</b><span>'+(NO_TARGET.has(g)?x+' sets this week':x+' of '+WEEKLY_SET_TARGET+' sets this week')+'</span></div>';
+  let h='<div class="mmh"><i style="background:var(--accent)"></i><b>'+esc(g)+'</b><span>'+(NO_TARGET.has(g)?x+' sets this week':x+' of '+WEEKLY_SET_TARGET+' sets this week')+'</span></div>';
   if(site){ const st=mSite(site);
     if(ser.length){ const l=ser[ser.length-1],f=ser[0],ch=l.v-f.v; h+='<div class="mmline">'+st.label+' '+mFmt(l,st)+(ser.length>1?' · '+(Math.abs(ch)<.3?'steady':(ch>0?'up ':'down ')+Math.abs(Math.round(ch*10)/10)+' cm')+' since '+mDate(f.d):'')+'</div>'; }
     else h+='<div class="mmline">'+st.label+': not measured yet.</div>'; }
   return h+'<div class="mmbtns"><button class="btn tinted sm" type="button" data-act="grow">Grow this</button><button class="btn tinted sm" type="button" data-act="protect">Protect</button>'+(site?'<button class="btn tinted sm" type="button" data-act="measure">Measure</button>':'')+'</div>'; }
+// the hero card on Me: the 3D body (or the flat figure where WebGL is missing), the week in one line and the heat key.
+// A tap anywhere on it, the body included, opens the body view; a drag on the body turns it.
 function renderAvatar(){ const box=$("meBody"); if(!box) return;
   const {det,tint}=avTints(), use3d=!av3Failed && AV3.supported();
-  if(!box.querySelector(".avfig")) box.innerHTML='<div class="avfig'+(use3d?' av3':'')+'">'+(use3d?'<div class="avflat"></div><canvas aria-label="Your body in 3D: drag to turn it, tap a muscle"></canvas>':'')+'</div><div class="avtxt"></div>';
+  if(!box.querySelector(".avfig")) box.innerHTML='<div class="avfig'+(use3d?' av3':'')+'">'+(use3d?'<div class="avflat"></div><canvas aria-label="Your body in 3D: drag to turn it, tap to open"></canvas>':'')+'</div><div class="avtxt"></div>';
   const fig=box.querySelector(".avfig"), cv=fig.querySelector("canvas");
   box.classList.toggle("is3d", !!cv);
-  if(cv){ const flat=fig.querySelector(".avflat"); if(!fig.classList.contains("ready")) flat.innerHTML=FIG.avatar(tint);   // the flat figure stands in while the mesh loads
-    AV3.show(cv, avatarBody(), tint, g=>{ avPick=g; renderAvText(); }, renderAvatar).then(()=>fig.classList.add("ready"))
+  if(cv && !bvOpen){ const flat=fig.querySelector(".avflat"); if(!fig.classList.contains("ready")) flat.innerHTML=FIG.avatar(tint);   // the flat figure stands in while the mesh loads
+    AV3.show(cv, avatarBody(), tint, ()=>{}, renderAvatar, {onTap:g=>openBodyView(g)}).then(()=>fig.classList.add("ready"))
       .catch(()=>{ av3Failed=true; avPick=null; box.innerHTML=""; renderAvatar(); }); }
-  else fig.innerHTML=FIG.avatar(tint);
+  else if(!cv) fig.innerHTML=FIG.avatar(tint);
   renderAvText(det); }
 function renderAvText(det){ const box=$("meBody"), t=box&&box.querySelector(".avtxt"); if(!t) return; det=det||avTints().det;
-  const is3d=box.classList.contains("is3d");
-  if(is3d && avPick){ t.innerHTML='<div class="mmpick avpick">'+musPickHTML(avPick,det)+'</div>'; return; }
-  const onT=GAUGE_GROUPS.filter(g=>gaugeVal(det,g)>=WEEKLY_SET_MIN).length;
+  const is3d=box.classList.contains("is3d"), onT=GAUGE_GROUPS.filter(g=>gaugeVal(det,g)>=WEEKLY_SET_MIN).length, own=FIG.own||Object.keys(settings.bodyAdj||{}).length;
   t.innerHTML='<div class="avh">Your body</div>'
-    +'<div class="avl">'+(Object.keys(hist).length?onT+' of '+GAUGE_GROUPS.length+' muscle groups trained enough this week':'Your muscles light up here as you train')+'</div>'
-    +'<div class="avn">'+(FIG.own?'Shaped to your height and measurements.':'A standard body until you add your height and measurements.')+(is3d?' Drag to turn it, poke a muscle.':'')+'</div>'
-    +'<div class="avbtns"><button class="btn tinted sm" type="button" id="avMeasure">'+(FIG.own?'Measurements':'Make it yours')+'</button></div>'; }
-(function(){ const b=$("meBody"); if(!b) return; const go=()=>{ if(typeof _editing==="function"&&_editing()) return; openMuscles(); };
+    +'<div class="avl">'+(Object.keys(hist).length?'<b>'+onT+' of '+GAUGE_GROUPS.length+'</b> muscle groups on target this week':'Your muscles light up as you train')+'</div>'
+    +'<div class="avleg" aria-hidden="true"><i></i><span>Sets this week</span></div>'
+    +'<div class="avn">'+(own?'Shaped to you.':'A standard body for now.')+'</div>'
+    +'<div class="avbtns">'+(is3d?'<button class="btn tinted sm" type="button" id="avOpen">Open</button><button class="btn tinted sm" type="button" id="avAdjust">'+(own?'Adjust':'Make it yours')+'</button>'
+      :'<button class="btn tinted sm" type="button" id="avMeasure">'+(FIG.own?'Measurements':'Make it yours')+'</button>')+'</div>'; }
+(function(){ const b=$("meBody"); if(!b) return; const go=()=>{ if(typeof _editing==="function"&&_editing()) return; if(b.classList.contains("is3d")) openBodyView(); else openMuscles(); };
   b.addEventListener("click", e=>{ if(e.target.closest("canvas")) return;
-    const act=e.target.closest("[data-act]"); if(act && avPick){ const g=avPick; AV3.clear(); avPick=null; renderAvText(); musMapAct(act.dataset.act, g); return; }
+    if(e.target.closest("#avAdjust")){ openBodyView(null,"adj"); return; }
     if(e.target.closest("#avMeasure")){ if(!settings.heightCm && !FIG.own) toast("Add your height in Settings and a few tape measurements.",true); openMeasure(); return; }
-    if(!e.target.closest("button")) go(); });
+    if(!e.target.closest("button")||e.target.closest("#avOpen")) go(); });
   b.addEventListener("keydown", e=>{ if((e.key==="Enter"||e.key===" ")&&e.target===b){ e.preventDefault(); go(); } }); })();
+// ---- the body view: the 3D body full size in a sheet. Front / side / back turn it; the Muscles tab lists every group of
+// the muscle map with this week's sets (a tap selects it on the body, turns the body to face it and opens its panel);
+// the Adjust tab shapes it (sex, height, build, muscle, shoulders, hips, legs) with the body updating as a slider moves.
+// Tape measurements, where taken, still set their parts exactly. ----
+let bvOpen=false, bvSel=null, bvTab="mus", bvRaf=0;
+const BV_GROUPS=[["Upper body",["Chest","Front Delts","Side Delts","Rear Delts","Lats","Upper Back","Biceps","Triceps","Forearms","Neck"]],
+  ["Core",["Core","Lower Back"]],["Lower body",["Glutes","Glute Med","Quads","Adductors","Hamstrings","Calves"]]];
+const BV_FACE={Lats:Math.PI,"Upper Back":Math.PI,"Lower Back":Math.PI,"Rear Delts":Math.PI,Triceps:Math.PI,Hamstrings:Math.PI,Glutes:Math.PI,Calves:Math.PI,"Side Delts":Math.PI/2,"Glute Med":Math.PI/2};
+function openBodyView(sel,tab){ if(av3Failed||!AV3.supported()){ openMuscles(); return; }
+  bvOpen=true; bvSel=sel||null; bvTab=tab||"mus"; openSheet("Body"); bvDraw(); renderBodyTabs();
+  if(bvSel) setTimeout(()=>AV3.turnTo(BV_FACE[bvSel]||0),400); }
+function closeBodyView(){ if(!bvOpen) return; bvOpen=false; closeSheet("Body"); AV3.clear(); renderAvatar(); }
+// (re)draws the body in the sheet: a change of shape reshapes it, else only the colours and the selection update
+function bvDraw(){ const cv=$("bvCanvas"); if(!cv) return; const {tint}=avTints();
+  return AV3.show(cv, avatarBody(), tint, g=>{ bvSel=g; if(bvTab!=="mus"){ bvTab="mus"; renderBodyTabs(); } else renderBodyMus(); }, ()=>bvDraw())
+    .then(()=>{ AV3.select(bvSel); }).catch(()=>{ av3Failed=true; closeBodyView(); }); }
+function renderBodyTabs(){ document.querySelectorAll("#bvTabs .s").forEach(x=>{ const on=x.dataset.t===bvTab; x.classList.toggle("active",on); x.setAttribute("aria-selected",on?"true":"false"); });
+  $("bvMus").hidden=bvTab!=="mus"; $("bvAdj").hidden=bvTab!=="adj"; if(bvTab==="mus") renderBodyMus(); else renderBodyAdj(); }
+function renderBodyMus(){ const box=$("bvMus"); if(!box) return; const det=avTints().det;
+  let h=bvSel?'<div class="mmpick bvpick">'+musPickHTML(bvSel,det)+'</div>':'<p class="bvhint">Tap a muscle on the body, or one below.</p>';
+  BV_GROUPS.forEach(([sec,gs])=>{ h+='<div class="bvsec">'+sec+'</div>';
+    gs.forEach(g=>{ const x=Math.round((det[g]||0)*10)/10, p=Math.min(100,x/WEEKLY_SET_TARGET*100), nt=NO_TARGET.has(g);
+      h+='<button type="button" class="bvrow'+(g===bvSel?' on':'')+'" data-g="'+esc(g)+'" aria-pressed="'+(g===bvSel)+'"><span class="n">'+esc(g)+'</span><span class="bar"><i style="width:'+p.toFixed(0)+'%"></i></span><span class="v">'+(nt?x+' sets':x+' / '+WEEKLY_SET_TARGET)+'</span></button>'; }); });
+  box.innerHTML=h; }
+// the Adjust tab: each slider shows its end labels; build and muscle start where weight and training put them ("Auto")
+const BV_SLIDERS=[["build","Build","Slimmer","Heavier",-1,1],["muscle","Muscle","Less","More",0,1],["shoulders","Shoulders","Narrower","Broader",-1,1],["hips","Hips","Narrower","Wider",-1,1],["legs","Legs","Shorter","Longer",-1,1]];
+function renderBodyAdj(){ const box=$("bvAdj"); if(!box) return; const adj=bodyAdj(), est=avatarBody().est, sx=settings.sex==="female"?"female":"male", H=settings.heightCm||(sx==="female"?162.6:175.5);
+  const row=(k,lab,a,b,lo,hi,val,auto,step)=>'<div class="arow"><div class="ah"><label for="bva_'+k+'">'+lab+'</label><small>'+(auto?'Auto':'')+'</small></div>'
+    +'<input class="rng" type="range" id="bva_'+k+'" data-k="'+k+'" min="'+lo+'" max="'+hi+'" step="'+(step||.05)+'" value="'+val+'" style="--p:'+((val-lo)/(hi-lo)*100).toFixed(1)+'%"><div class="ends"><span>'+a+'</span><span>'+b+'</span></div></div>';
+  let h='<div class="arow"><div class="ah"><span>Body</span></div><div class="seg" id="bvSex"><div class="s'+(sx==="male"?' active':'')+'" data-sex="male" role="button" tabindex="0">Man</div><div class="s'+(sx==="female"?' active':'')+'" data-sex="female" role="button" tabindex="0">Woman</div></div></div>';
+  h+=row("height","Height <b id=\"bvHt\">"+Math.round(H)+" cm</b>","140","210",140,210,Math.round(H),!settings.heightCm,1);
+  BV_SLIDERS.forEach(([k,lab,a,b,lo,hi])=>{ const v=adj[k]!=null?adj[k]:(k==="build"?est.build:k==="muscle"?est.muscle:0); h+=row(k,lab,a,b,lo,hi,(+v).toFixed(2),adj[k]==null&&(k==="build"||k==="muscle"),.05); });
+  h+='<p class="bvhint">Tape measurements, where you have taken them, set those parts exactly. Height and body are also used for your body stats.</p>'
+    +'<div class="btnpair"><button class="btn tinted" type="button" id="bvReset">Reset to automatic</button><button class="btn tinted" type="button" id="bvTape">Measurements</button></div>';
+  box.innerHTML=h; }
+(function(){ const sh=$("sheetBody"); if(!sh) return;
+  $("bodyClose").onclick=closeBodyView; $("scrimBody").onclick=closeBodyView;
+  $("bvViews").addEventListener("click",e=>{ const b=e.target.closest("button[data-y]"); if(!b) return; AV3.turnTo(+b.dataset.y); $("bvViews").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b)); });
+  $("bvTabs").addEventListener("click",e=>{ const t=e.target.closest(".s[data-t]"); if(!t) return; bvTab=t.dataset.t; renderBodyTabs(); });
+  $("bvTabs").addEventListener("keydown",e=>{ const t=e.target.closest(".s[data-t]"); if(t&&(e.key==="Enter"||e.key===" ")){ e.preventDefault(); bvTab=t.dataset.t; renderBodyTabs(); } });
+  $("bvMus").addEventListener("click",e=>{ const act=e.target.closest("[data-act]"); if(act&&bvSel){ const g=bvSel; closeBodyView(); musMapAct(act.dataset.act,g); return; }
+    const r=e.target.closest(".bvrow"); if(!r) return; const g=r.dataset.g; bvSel=bvSel===g?null:g; AV3.select(bvSel); if(bvSel) AV3.turnTo(BV_FACE[g]||0); renderBodyMus(); });
+  const adj=$("bvAdj"), redraw=()=>{ if(!bvRaf) bvRaf=requestAnimationFrame(()=>{ bvRaf=0; bvDraw(); }); };
+  adj.addEventListener("input",e=>{ const r=e.target.closest("input.rng"); if(!r) return; const k=r.dataset.k,v=+r.value; r.style.setProperty("--p",((v-r.min)/(r.max-r.min)*100).toFixed(1)+"%");
+    if(k==="height"){ settings.heightCm=v; const l=$("bvHt"); if(l) l.textContent=v+" cm"; }
+    else { settings.bodyAdj=Object.assign({},settings.bodyAdj||{},{[k]:v}); const sm=r.closest(".arow").querySelector("small"); if(sm) sm.textContent=""; }
+    redraw(); });
+  adj.addEventListener("change",async e=>{ if(e.target.closest("input.rng")){ await sset("settings",settings); if(e.target.dataset.k==="height") renderDash(); } });
+  adj.addEventListener("click",async e=>{ const sx=e.target.closest("#bvSex .s");
+    if(sx){ settings.sex=sx.dataset.sex; await sset("settings",settings); renderBodyAdj(); redraw(); return; }
+    if(e.target.closest("#bvReset")){ settings.bodyAdj={}; await sset("settings",settings); renderBodyAdj(); redraw(); toast("Back to automatic"); return; }
+    if(e.target.closest("#bvTape")){ closeBodyView(); openMeasure(); } }); })();
 // ---- weekly progress bars (Me sheet) ----
 const PROG_WEEKS=10;
 let progMeta={};
@@ -11729,7 +11836,7 @@ function renderStarYear(){
 function renderStars(){
   const top=$("starTop"); if(!top) return; const on=starsOn();
   const t=$("starFoldT"); if(t) t.textContent=on?STAR_COPY.fold:STAR_COPY.foldOff;
-  top.hidden=!on; const off=$("starOff"); if(off) off.hidden=on; const me=$("meSky"); if(me) me.hidden=!on;
+  top.hidden=!on; const off=$("starOff"); if(off) off.hidden=on; const me=$("meSky"); if(me) me.hidden=!on; const mz=$("meSkyZone"); if(mz) mz.hidden=!on;
   if(!on) return;
   $("starSky").innerHTML=skyBox("card");
   renderStarWeek(); renderStarYear(); top.hidden=$("starYear").hidden;

@@ -14,7 +14,8 @@ sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from gltf import GLB, qmul, qinv, qrot, qnorm
 SRC=sys.argv[1]; OUT=sys.argv[2]
 M_GLB=os.path.join(SRC,'Superhero_Male_FullBody.gltf'); F_GLB=os.path.join(SRC,'Superhero_Female_FullBody.gltf'); U2=os.path.join(SRC,'ual2.glb'); U1=os.path.join(SRC,'ual1.glb')
-REG={'Chest':1,'Shoulders':2,'Biceps':3,'Triceps':4,'Core':5,'Back':6,'Glutes':7,'Quads':8,'Hamstrings':9,'Calves':10,'Forearms':11,'Lower Back':12,'Neck':13}
+# the muscle groups of the app's muscle map (its MGROUPS), numbered for the file
+REG={n:i+1 for i,n in enumerate(['Chest','Lats','Upper Back','Lower Back','Front Delts','Side Delts','Rear Delts','Biceps','Triceps','Forearms','Quads','Adductors','Hamstrings','Glutes','Glute Med','Calves','Core','Neck'])}
 
 def model(path):
     g=GLB(path); G=g.globals(); sk=g.j['skins'][0]; J=sk['joints']
@@ -47,69 +48,138 @@ def model(path):
     return {'bones':bones,'pos':pos,'tri':tri,'part':part,'jt':jt,'wt':wt,'nrm':nrm,'g':g,'G':G,'order':order}
 
 def regions(md):
-    # the muscle colouring, drawn with smooth borders. Every border is a cut through the rest-pose body (a T-pose: arms
-    # out along x): across the arms at set distances from the shoulder, across the trunk, head and legs at set heights.
-    # A trunk cut sits at one height in front and another behind (the hip crease in front, the gluteal fold behind),
-    # blended round the side; the neck's lower cut rises fast away from the midline so the shoulders stay off the neck.
-    # Each triangle takes the cut nearest to it and names the regions on either side of it, in front and behind
-    # (front-upper, front-lower, back-upper, back-lower; on the arms "upper" is the side toward the shoulder); each of
-    # its corners carries s (signed distance past the cut: + upper) and t (+ front, - back). The GPU picks the colour
-    # per pixel from those two values, so every border runs as a smooth curve across the faces; two neighbouring
-    # triangles that take different cuts agree, since between two cuts both name the same region.
+    # the muscle colouring, as on the app's muscle map: 18 groups, each its own patch with soft edges. Where each group
+    # sits is a map over the rest-pose body (a T-pose, arms out along x), written below as a function of position
+    # (region): on the trunk by height and the angle round the trunk's centre line (0 in front, 180 behind), on the legs
+    # by height and the angle round each leg (0 in front, + toward the outside), on the arms by distance from the
+    # shoulder joint and the angle round the arm (0 on top, + in front). The shapes follow the anatomy: the pectorals'
+    # lower edge rising to the armpit, the trapezius a diamond down the upper back, the lats as wings tapering to the
+    # waist, the erectors as two strips beside the spine, the glutes split by the cleft, the deltoid ending in a V, the
+    # calves narrowing to the Achilles.
+    # Each corner of the mesh then finds, by stepping across that map in 16 directions, how far it is to each group near
+    # it; each triangle takes its own group and the nearest other one, and its corners carry s = (distance to the other)
+    # − (distance to its own), which is + on its side and − past the border, at any angle. The GPU picks the group by the
+    # sign and fades each patch out over the last 1.6 cm before the border, so borders run as smooth curves with a thin
+    # grey gap between neighbouring muscles (where three meet, the gap hides the join). Head, hands and feet stay plain;
+    # eyes and brows are drawn apart.
     B=md['bones']; name=[b['name'] for b in B]; bi={n:k for k,n in enumerate(name)}
     H=lambda n: np.array(B[bi[n]]['h'])
-    P=np.array(md['pos']).reshape(-1,3); N=np.array(md['nrm']); T=np.array(md['tri']).reshape(-1,3); R=REG
+    P=np.array(md['pos']).reshape(-1,3); T=np.array(md['tri']).reshape(-1,3); R=REG; part=md['part']
     hipY=H('thigh_l')[1]; chestY=H('spine_03')[1]; neckY=H('neck_01')[1]; headY=H('Head')[1]; pelY=H('pelvis')[1]
-    lowY=(H('spine_01')[1]+H('spine_02')[1])/2; kneeY=H('calf_l')[1]; ankY=H('foot_l')[1]
-    ff=lambda nz: (lambda f: f*f*(3-2*f))(min(1,max(0,(nz+.3)/.6)))     # how far to the front a surface faces, 0 behind to 1 in front
-    # trunk, head and legs: (height in front, height behind, change in height per cm from the midline beyond a given
-    # distance), then the regions above (front, back) and below (front, back). The head's cut drops beside the neck so
-    # the ears stay plain; the neck's lower cut rises beside it so the shoulders stay off the neck
-    CUTS=[((headY-3,headY-.5,-3,5.5),(0,0),(R['Neck'],R['Neck'])),
-          ((neckY-2,neckY+2,2.5,6),(R['Neck'],R['Neck']),(R['Chest'],R['Back'])),
-          ((chestY-2,lowY,0,0),(R['Chest'],R['Back']),(R['Core'],R['Lower Back'])),
-          ((hipY+2,pelY+3,0,0),(R['Core'],R['Lower Back']),(R['Quads'],R['Glutes'])),
-          ((hipY-12,hipY-12,0,0),(R['Quads'],R['Glutes']),(R['Quads'],R['Hamstrings'])),
-          ((kneeY+5,kneeY+1,0,0),(R['Quads'],R['Hamstrings']),(0,R['Calves'])),
-          ((ankY+7,ankY+7,0,0),(0,R['Calves']),(0,0))]
-    cutY=lambda c,x,nz: (lambda f: c[0][0]*f+c[0][1]*(1-f))(ff(nz))+c[0][2]*max(0,abs(x)-c[0][3])
-    # which cuts a triangle may take, by its bone: the head only its own, the neck the two neck cuts, the rest all but the head's
-    cand=lambda b: [0] if b=='Head' else [0,1] if b=='neck_01' else list(range(1,len(CUTS)))
-    # front or back on the trunk: by how far in front of the spine's line a point is (the mid-line of the side), which
-    # follows the body's shape better than which way the surface faces (a breast's underside faces down and out); on the
-    # legs by which way the surface faces; blended across the hips
-    sp=sorted([(H(n)[1],H(n)[2]) for n in ('pelvis','spine_01','spine_02','spine_03','neck_01')])
-    zsp=lambda y: float(np.interp(y,[a for a,_ in sp],[b for _,b in sp]))
-    def tval(p,nz):
-        # the line runs 2 cm in front of the spine at the chest (the armpit's mid-line) and 3 cm behind it at the waist,
-        # where the obliques (core) wrap round the flank and the lower back is only the strip beside the spine
-        off=float(np.interp(p[1],[lowY,chestY-2],[-3,2]))
-        w=min(1,max(0,(p[1]-(hipY-14))/18)); w=w*w*(3-2*w); return w*max(-1,min(1,(p[2]-zsp(p[1])-off)/8))+(1-w)*nz
-    # arms, by distance along the arm from the shoulder joint: trunk | shoulder cap | upper arm | forearm | hand
-    def arm_cuts(sd):
-        S=H('upperarm_'+sd); E=H('lowerarm_'+sd); W=H('hand_'+sd); d=(W-S)/np.linalg.norm(W-S); le=np.linalg.norm(E-S)
-        return S,d,[(-5,(R['Chest'],R['Back']),(R['Shoulders'],R['Shoulders'])),(.32*le,(R['Shoulders'],R['Shoulders']),(R['Biceps'],R['Triceps'])),
-                     (le,(R['Biceps'],R['Triceps']),(R['Forearms'],R['Forearms'])),(np.linalg.norm(W-S)-2,(R['Forearms'],R['Forearms']),(0,0))]
-    ARM={sd:arm_cuts(sd) for sd in 'lr'}
-    armb=re.compile(r'^(upperarm|lowerarm|hand|index|middle|ring|pinky|thumb)_')
-    from collections import Counter
+    lowY=(H('spine_01')[1]+H('spine_02')[1])/2; kneeY=H('calf_l')[1]; ankY=H('foot_l')[1]; hipX=abs(H('thigh_l')[0])
+    foldY=hipY-12; midY=(kneeY+ankY)/2; armre=re.compile(r'^(upperarm|lowerarm|hand|index|middle|ring|pinky|thumb)_')
+    # the trunk's centre line (front to back) by height: the middle of each 2 cm slice of the body near the midline
+    body=np.array([not armre.match(name[md['jt'][4*v]]) and part[v]==0 for v in range(len(P))])
+    ys=np.arange(P[:,1].min(),P[:,1].max()+2,2.0); zc=[]
+    for y in ys:
+        m=body&(np.abs(P[:,1]-y)<1.5)&(np.abs(P[:,0])<10); zc.append((P[m,2].max()+P[m,2].min())/2 if m.sum()>3 else np.nan)
+    zc=np.array(zc); ok=~np.isnan(zc); zc=np.interp(ys,ys[ok],zc[ok]); zcen=lambda y: float(np.interp(y,ys,zc))
+    def legax(y,sd):
+        j=[H('thigh_'+sd),H('calf_'+sd),H('foot_'+sd)]; yy=[j[2][1],j[1][1],j[0][1]]
+        return float(np.interp(y,yy,[j[2][0],j[1][0],j[0][0]])),float(np.interp(y,yy,[j[2][2],j[1][2],j[0][2]]))
+    ARM={}
+    for sd in 'lr':
+        S=H('upperarm_'+sd); E=H('lowerarm_'+sd); W=H('hand_'+sd); d=(W-S)/np.linalg.norm(W-S); ARM[sd]=(S,d,float(np.linalg.norm(E-S)),float(np.linalg.norm(W-S)))
+    def ang(a): return (a+180)%360-180
+    lin=lambda v,a0,a1,b0,b1: b0+(b1-b0)*min(1,max(0,(v-a0)/(a1-a0)))
+    def body_region(x,y,z):
+        ax=abs(x); a=abs(math.degrees(math.atan2(ax,z-zcen(y)))); fr=.5+.5*math.cos(math.radians(a))
+        headcut=(headY-3)*fr+(headY-.5)*(1-fr)-3*max(0,ax-5.5); neckcut=(neckY-2)*fr+(neckY+2)*(1-fr)+2.5*max(0,ax-6)
+        if ax<10 and y>headcut and y>neckY: return 0
+        if y>neckcut and y>neckY-6: return R['Neck'] if a<110 else R['Upper Back']        # behind, the trapezius reaches the skull
+        if y>pelY+6:
+            if a<85:
+                if y>neckY-3: return R['Upper Back']                                     # the trapezius' slope, seen from the front
+                if y>chestY-6+9*(a/85)**1.5: return 0 if a<2.5 else R['Chest']           # the pectorals: their lower edge rises to the armpit; the sternum between
+                return R['Core']
+            tw=lin(y,lowY+4,neckY-3,0,80)                                                # the trapezius' half-width (degrees from the back midline) by height
+            if a>180-tw or y>neckY-3: return R['Upper Back']
+            if a>152 and y<lin(a,152,180,lowY-2,lowY+6): return R['Lower Back']          # the erectors beside the spine, tapering up
+            ylo=lin(a,100,160,lowY+3,pelY+8)                                              # the lats' lower edge slants down toward the spine
+            if y<chestY+3 and y>ylo and a>lin(y,chestY+3,ylo,92,112): return R['Lats']
+            if a<105 and y>chestY: return R['Chest'] if a<93 else R['Upper Back']
+            return R['Lower Back'] if a>150 else R['Core']
+        if a<75 and y>hipY+2+5*(a/75): return R['Core']
+        if y>foldY and a>=75:
+            if a<120: return R['Glute Med'] if y>lin(a,75,120,hipY-1,hipY-6) and y<pelY+8 else (R['Quads'] if a<100 else R['Glutes'])
+            if y>lin(a,120,175,pelY+6,pelY+1): return R['Lower Back'] if a>150 else R['Glute Med']
+            return 0 if a>176 else R['Glutes']                                            # the gluteal cleft
+        sd='l' if x>=0 else 'r'; lx,lz=legax(y,sd); lat=(x-lx)*(1 if sd=='l' else -1); th=math.degrees(math.atan2(lat,z-lz))
+        if y>kneeY+1:
+            if th>115 or th<-140: return R['Glutes'] if y>lin(th if th>0 else 360+th,115,220,foldY+5,foldY) else R['Hamstrings']
+            if y<kneeY+lin(-th,-60,0,6,3) and th>-140: return 0                              # the kneecap
+            if th<-55: return R['Adductors'] if y>kneeY+.45*(hipY-kneeY) else R['Quads']
+            return R['Quads']
+        if y>ankY+7: return R['Calves'] if abs(th)>lin(y,ankY+7,midY,128,95) else 0     # narrowing smoothly to the Achilles
+        return 0
+    def arm_region(sd,u,th,p):
+        S,d,le,lw=ARM[sd]; at=abs(th)
+        if u<-5: return body_region(*p)
+        if u<lin(at,0,150,.46,.26)*le:                                                    # the deltoid, ending in a V on the outside of the arm
+            if at>150: return 0
+            return R['Front Delts'] if th>35 else R['Rear Delts'] if th<-35 else R['Side Delts']
+        if u<le-1.5: return 0 if at<8 or at>172 else (R['Biceps'] if th>0 else R['Triceps'])
+        if u<le+2: return R['Triceps'] if th<-20 and u<le else 0                         # the elbow
+        if u<lw-2: return R['Forearms']
+        return 0
+    def to_uv(kind,sd,p):
+        x,y,z=p
+        if kind=='arm':
+            S,d,le,lw=ARM[sd]; q=np.array(p)-S; u=float(q@d); w=q-d*u; return u,math.degrees(math.atan2(w[2],w[1])),max(1.5,float(math.hypot(w[1],w[2])))
+        if kind=='leg':
+            lx,lz=legax(y,sd); lat=(x-lx)*(1 if sd=='l' else -1); return y,math.degrees(math.atan2(lat,z-lz)),max(1.5,math.hypot(lat,z-lz))
+        zz=zcen(y); return y,math.degrees(math.atan2(x,z-zz)),max(1.5,math.hypot(x,z-zz))
+    def from_uv(kind,sd,u,v,r):
+        c,s_=math.cos(math.radians(v)),math.sin(math.radians(v))
+        if kind=='arm':
+            S,d,le,lw=ARM[sd]; return tuple(S+d*u+np.array([0,c*r,s_*r]))
+        if kind=='leg':
+            lx,lz=legax(u,sd); sg=1 if sd=='l' else -1; return (lx+sg*s_*r,u,lz+c*r)
+        zz=zcen(u); return (s_*r,u,zz+c*r)
+    def reg(kind,sd,u,v,r):
+        p=from_uv(kind,sd,u,v,r)
+        if kind=='arm': return arm_region(sd,u,ang(v),p)
+        return body_region(*p)
+    REACH=8.0; STEP=.5; DIRS=[(math.cos(2*math.pi*k/16),math.sin(2*math.pi*k/16)) for k in range(16)]
+    cache={}
+    def near(vx,kind,sd):
+        # this corner's group and how far (cm across the surface) to each other group within reach
+        key=(vx,kind,sd)
+        if key in cache: return cache[key]
+        u0,v0,r0=to_uv(kind,sd,P[vx]); g0=reg(kind,sd,u0,v0,r0); D={g0:0.0}
+        at=lambda du,dc: reg(kind,sd,u0+du,v0+math.degrees(dc/r0),r0)
+        for cu,cv in DIRS:
+            k=1
+            while k*STEP<=REACH:
+                g=at(cu*k*STEP,cv*k*STEP)
+                if g!=g0:
+                    a,b=(k-1)*STEP,k*STEP
+                    for _ in range(5):
+                        m=(a+b)/2
+                        if at(cu*m,cv*m)==g0: a=m
+                        else: b=m
+                    dd=(a+b)/2
+                    if dd<D.get(g,1e9): D[g]=dd
+                    break
+                k+=1
+        cache[key]=(g0,D); return cache[key]
     quads=[]; st=[]
+    from collections import Counter
     for f,tri in enumerate(T):
+        if part[tri[0]]>1: quads.append((0,0,0,0)); st+=[0,0]*3; continue     # eyes and brows: their own colour
         b=name[Counter([md['jt'][4*v] for v in tri]).most_common(1)[0][0]]; c=P[tri].mean(0); sd='l' if c[0]>=0 else 'r'
-        onarm=bool(armb.match(b)) or (b.startswith('clavicle') and abs(c[0])>abs(ARM[sd][0][0])-8)
-        if md['part'][tri[0]]>1: quads.append((0,0,0,0)); st+=[0,0]*3; continue     # eyes and brows: their own colour
-        if onarm:
-            S,d,cuts=ARM[sd]; u=float(np.dot(c-S,d)); k=min(range(len(cuts)),key=lambda i: abs(u-cuts[i][0])); cu,up,lo=cuts[k]
-            quads.append((up[0],lo[0],up[1],lo[1]))
-            for v in tri: st+=[max(-30000,min(30000,round((cu-float(np.dot(P[v]-S,d)))*100))),round(float(N[v][2])*1000)]
-        else:
-            nzc=float(N[tri].mean(0)[2]); k=min(cand(b),key=lambda i: abs(c[1]-cutY(CUTS[i],c[0],nzc))); cu,up,lo=CUTS[k]
-            quads.append((up[0],lo[0],up[1],lo[1]))
-            for v in tri:
-                nz=float(N[v][2]); t=tval(P[v],nz)
-                st+=[max(-30000,min(30000,round((float(P[v][1])-cutY(CUTS[k],P[v][0],nz))*100))),max(-1000,min(1000,round(t*1000)))]
+        kind='arm' if (armre.match(b) or (b.startswith('clavicle') and abs(c[0])>abs(ARM[sd][0][0])-8)) else ('leg' if c[1]<=foldY else 'trunk')
+        nn=[near(int(v),kind,sd) for v in tri]; own=Counter([g for g,_ in nn]).most_common(1)[0][0]
+        others={}
+        for g,D in nn:
+            for k,dd in D.items():
+                if k!=own: others[k]=min(others.get(k,1e9),dd)
+        if not others: quads.append((own,)*4); st+=[9900,9900]*3; continue
+        oth=min(others,key=others.get); quads.append((own,oth,own,oth))
+        for g,D in nn:
+            sv=D.get(oth,REACH)-D.get(own,REACH)
+            st+=[max(-30000,min(30000,round(sv*100))),9900]
     return quads,st
-
 def clip_delta(g,name,bone_names,rename=None,fps=30):
     # each bone's world turn from rest per frame, and the pelvis's travel (cm)
     G0=g.globals(); ch,dur=g.anim(name); nf=max(2,int(round(float(dur)*fps))+1)
@@ -152,7 +222,7 @@ for g,nm,ren,key in CLIPS:
     clips.append({'name':key,'src':nm,'fps':30,'frames':nf,'dur':round(dur,3),'bones':drv,
       'q':add(np.round(np.clip(q.reshape(-1),-1,1)*32767).astype('<i2').tobytes()),'tr':add(np.array(tr,dtype='<f4').reshape(-1).tobytes())})
     print('clip',key,nf,'frames',len(drv),'bones')
-hdr=json.dumps({'v':5,'names':names,'models':mods,'clips':clips,'regions':REG,
+hdr=json.dumps({'v':6,'names':names,'models':mods,'clips':clips,'regions':REG,
   'source':'Quaternius Universal Base Characters and Universal Animation Library 1 and 2 (CC0 1.0), quaternius.com'},separators=(',',':')).encode()
 hdr+=b' '*((4-(len(hdr)+4)%4)%4)
 out=struct.pack('<I',len(hdr))+hdr+b''.join(blobs); gz=gzip.compress(out,9,mtime=0); open(OUT,'wb').write(gz)

@@ -270,8 +270,8 @@
     <button class="iconbtn" id="openSettings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
   </div></div>
   <div class="pagebody">
-    <!-- the avatar: the figure body drawn to the person, muscles tinted by this week's training; tap for muscle balance -->
-    <div class="panel bodyav" id="meBody" role="button" tabindex="0" aria-label="Your body: open muscle balance"></div>
+    <!-- the hero: the person's body in 3D, each muscle lit in the accent by this week's sets; tap opens the full body view -->
+    <div class="panel bodyav" id="meBody" role="button" tabindex="0" aria-label="Your body: open the body view"></div>
     <div class="profcard" id="meProfile" style="display:none;"></div>
     <div class="stats" id="meStats">
       <div class="stat"><div class="n" id="stSessions">0</div><div class="k">Sessions</div></div>
@@ -279,13 +279,14 @@
       <div class="stat"><div class="n" id="stSince">0</div><div class="k">Since deload</div></div>
       <div class="stat"><div class="n" id="stBeat">0</div><div class="k">Beat last</div></div>
     </div>
-    <!-- week stars, up top: the sky card and this week's line; tap opens the Stars sheet (renderStars). Hidden with stars off -->
+    <!-- cross-gym proposal: shown only when the detector finds clusters and the split is still off -->
+    <div id="gymCard" style="display:none;"></div>
+    <!-- week stars: the sky card and this week's line; tap opens the Stars sheet (renderStars). Hidden with stars off -->
+    <div class="mezone" id="meSkyZone">This week</div>
     <div class="mesky" id="meSky">
       <div id="starSky" role="button" tabindex="0" aria-label="Open your stars"></div>
       <div class="starweek" id="starWeek"></div>
     </div>
-    <!-- cross-gym proposal: shown only when the detector finds clusters and the split is still off -->
-    <div id="gymCard" style="display:none;"></div>
     <div class="mezone rowzone">Your training<span class="tilebtns"><button class="tilereset" id="tileReset" type="button" style="display:none;">Reset</button><button class="tileedit" id="tileEdit" type="button">Edit</button></span></div>
     <div class="metiles" id="meTiles">
       <!-- Strength — one glanceable line (trend + forecast + size outlook); tap opens the full detail sheet -->
@@ -317,10 +318,6 @@
           <span class="tsum-chev">›</span></div>
       </div>
     </div>
-
-    <div class="mezone" id="meDiscZone" style="display:none;">Discover</div>
-    <div class="discwrap" id="meDiscover" style="display:none;"></div>
-    <div class="discdots" id="meDiscDots" style="display:none;"></div>
 
     <div class="mezone">Body</div>
     <div class="panel" id="bodyCard">
@@ -435,6 +432,10 @@
       </div>
     </details>
     </div><!-- /setBody -->
+
+    <div class="mezone" id="meDiscZone" style="display:none;">Discover</div>
+    <div class="discwrap" id="meDiscover" style="display:none;"></div>
+    <div class="discdots" id="meDiscDots" style="display:none;"></div>
 
     <div class="mezone">History</div>
     <div class="igroup">
@@ -1241,6 +1242,23 @@
 </div>
 
 <!-- TAPE MEASUREMENTS SHEET -->
+<!-- THE BODY VIEW: the 3D body full size; front / side / back; the muscles with this week's sets; Adjust shapes it -->
+<div class="scrim" id="scrimBody"></div>
+<div class="sheet detailsheet bodysheet" id="sheetBody" role="dialog" aria-label="Your body">
+  <div class="grabber"></div>
+  <div class="sheethdr"><span class="t">Your body</span><button class="btn plain sm" id="bodyClose">Done</button></div>
+  <div class="sheetbody">
+    <div class="bvstage">
+      <canvas id="bvCanvas" aria-label="Your body in 3D: drag to turn it, tap a muscle"></canvas>
+      <div class="bvviews" id="bvViews" role="group" aria-label="View"><button type="button" data-y="0" class="on">Front</button><button type="button" data-y="1.5708">Side</button><button type="button" data-y="3.1416">Back</button></div>
+    </div>
+    <div class="bvlegend" aria-hidden="true"><span>No sets</span><i></i><span>Weekly target</span></div>
+    <div class="seg bvtabs" id="bvTabs" role="tablist"><div class="s active" data-t="mus" role="tab" tabindex="0">Muscles</div><div class="s" data-t="adj" role="tab" tabindex="0">Adjust</div></div>
+    <div id="bvMus"></div>
+    <div id="bvAdj" hidden></div>
+  </div>
+</div>
+
 <div class="scrim" id="scrimMeasure"></div>
 <div class="sheet detailsheet" id="sheetMeasure">
   <div class="grabber"></div>
