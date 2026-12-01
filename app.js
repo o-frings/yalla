@@ -9171,7 +9171,8 @@ const FIG=(function(){
     // true, so the lean you see is the result of gravity. Dead hang at the bottom (arms straight, shoulder joints 64 below
     // the bar); the forearms stay vertical under the bar while the shoulders rise and the torso leans back about 24°
     // relative to the arms until the chin clears the bar. The upper arms point out to the sides, so they look short from
-    // the side. Knees bent about 35°, feet relaxed. The mistake stops short of the dead hang (half reps).
+    // the side. Knees bent about 35°, feet relaxed. The head draws back up to 3 cm (5 in a chin-up) as the face passes the bar, so it
+    // clears it, and comes forward again above it. The mistake stops short of the dead hang (half reps).
     pullup:{vb:"-90 -278 180 284", tempo:[1.2,.6,1.8,.8], glow:t=>1-t, stretch:["Lats"],
       // Assisted: kneeling on a pad that a counterweight pushes up, thighs hanging straight, shins back along the pad.
       // Scapular pull-up: arms straight from the dead hang (shoulders up by the ears); the shoulder blades pull down,
@@ -9180,10 +9181,14 @@ const FIG=(function(){
         if(o.scap){const j=this.pose(0,0,false,{}),e=6*BK.s*(1-t)+(bad?3*BK.s*t:0),mv=q=>q&&{x:q.x,y:q.y+e};["H","K","Ak","toe","L"].forEach(k=>{ if(j[k]) j[k]=mv(j[k]); });j.St=mv(j.S);if(bad&&t>.2) j.uc=BAD;return j;}
         // the dead hang holds the bottom (the mistake: a swing)
         const p=o.hold?0:bad?lerp(.42,1,t):t,G={x:0,y:-232};
-        const S={x:G.x-11*BK.s*Math.pow(p,1.5),y:G.y+lerp((SEG.ua+ARM)*.955,8*BK.s,p)},E={x:G.x+4*BK.s*Math.sin(Math.PI*p),y:G.y+ARM*.955};
-        const tb=lerp(0,-24,p),u={x:Math.sin(tb*R),y:-Math.cos(tb*R)},H={x:S.x-u.x*SEG.torso,y:S.y-u.y*SEG.torso};
+        // chin-up (palms toward the face, hands shoulder-width): the upper arms swing down in front of the trunk, in the
+        // side view's plane, so they show their full length; at the top the chest comes up close under the bar, the elbows in front of the ribs and the forearms slanting back to the bar; the trunk leans back
+        // less (12°). It hangs true about the bar the same way.
+        const S=o.chin?{x:G.x-12*BK.s*Math.pow(p,1.2),y:G.y+lerp((SEG.ua+ARM)*.955,8*BK.s,p)}:{x:G.x-11*BK.s*Math.pow(p,1.5),y:G.y+lerp((SEG.ua+ARM)*.955,8*BK.s,p)};
+        const E=o.chin?elbowOf2(S,G,SEG.ua,ARM,1):{x:G.x+4*BK.s*Math.sin(Math.PI*p),y:G.y+ARM*.955};
+        const tb=lerp(0,o.chin?-12:-24,p),u={x:Math.sin(tb*R),y:-Math.cos(tb*R)},H={x:S.x-u.x*SEG.torso,y:S.y-u.y*SEG.torso};
         const build=kb=>{const ath=tb+180-(o.assist?0:5),ash=ath+kb,K=seg(H,SEG.thigh,ath),Ak=seg(K,SEG.shin,ash),toe=seg(Ak,15,ash-60);
-          const j={S,E,Wr:G,H,K,Ak,toe,tb,uc:bad?BAD:0};if(o.load) j.L={x:H.x-u.y*7*BK.s,y:H.y+24*BK.s};return hang(j,G,o.load||0);};
+          const j={S,E,Wr:G,H,K,Ak,toe,tb,uc:bad?BAD:0,hb:(o.chin?5:3)*BK.s*Math.sin(Math.PI*clamp((p-.35)/.65))};if(o.load) j.L={x:H.x-u.y*7*BK.s,y:H.y+24*BK.s};return hang(j,G,o.load||0);};
         if(o.assist) return build(92);
         let j=build(20);for(let kb=30;kb<=90&&Math.max(j.Ak.y,j.toe.y)>-8;kb+=10) j=build(kb);   // knees 20°, more if the feet would reach the floor
         return j;},
@@ -11115,12 +11120,14 @@ const FIG=(function(){
     "Dumbbell Bench Press":{f:"bench",prop:"db",deep:4,caps:[1,-1,2,0],bad:2},
     "Close-Grip Bench Press":{f:"bench",touch:.66,caps:[1,-1,2,0],bad:2},
     "Incline Bench Press":{f:"bench",incline:30,caps:[1,-1,2,0],bad:2},
+    "Incline Press":{f:"bench",incline:30,caps:[1,-1,2,0],bad:2},
     "Incline DB Press":{f:"bench",incline:30,prop:"db",deep:4,caps:[1,-1,2,0],bad:2},
     "Pull-Up":{f:"pullup",caps:[1,-1,2,0],bad:1},
     "Pull-Ups":{f:"pullup",caps:[1,-1,2,0],bad:1},
     "Weighted Pull-Up":{f:"pullup",load:.25,caps:[1,-1,2,0],bad:1},
     "Wide-Grip Pull-Up":{f:"pullup",caps:[1,-1,2,0],bad:1},
     "Neutral-Grip Pull-Up":{f:"pullup",caps:[1,-1,2,0],bad:1},
+    "Chin-Up":{f:"pullup",chin:1,caps:[1,-1,2,0],bad:1,cues:["Palms toward you, hands shoulder-width.","Pull the elbows down in front until the chin clears the bar.","Lower to straight arms."],badText:"Don’t stop short of straight arms at the bottom."},
     "Lat Pulldown":{f:"pulldown",caps:[1,-1,2,0],bad:0},
     "Underhand Lat Pulldown":{f:"pulldown",caps:[1,-1,2,0],bad:0},
     "Neutral-Grip Lat Pulldown":{f:"pulldown",caps:[1,-1,2,0],bad:0},
