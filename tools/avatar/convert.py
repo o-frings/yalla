@@ -180,6 +180,13 @@ wi=bytearray(4*n); ww=bytearray(4*n); per=[[] for _ in range(n)]
 for bone,lst in W.items():
     for i,w in lst:
         if i in remap and bone in bidx: per[remap[i]].append((w,bidx[bone]))
+# the neck and upper back do not follow the arm: drop arm-bone weights from vertices whose strongest bone is in the neck,
+# the head or the top of the spine (MakeHuman's weights let the upper arm drag the base of the neck when it is raised)
+ARMB=re.compile(r'^(upperarm|lowerarm|wrist|metacarpal|finger)')
+for j in range(n):
+    if per[j]:
+        topb=bones[max(per[j])[1]]['name']
+        if re.match(r'^(neck|head|jaw|spine0[12])',topb): per[j]=[(w,b) for w,b in per[j] if not ARMB.match(bones[b]['name'])] or per[j]
 for j in range(n):
     top=sorted(per[j],reverse=True)[:4]; tot_=sum(w for w,_ in top) or 1
     q=[round(255*w/tot_) for w,_ in top]

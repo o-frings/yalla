@@ -1376,11 +1376,6 @@
   .avpick .mmbtns{ gap:6px; }
   .avbtns{ display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
   .avbtns .btn{ margin-top:0; }
-  /* the look sheet */
-  .lsec{ margin:0 0 var(--s4); } .lh{ font-size:var(--t-sm); color:var(--l2); margin:0 0 var(--s2); }
-  .lrow{ display:flex; flex-wrap:wrap; gap:var(--s2); }
-  .lsw{ width:34px; height:34px; border-radius:50%; border:0; padding:0; box-shadow:inset 0 0 0 1px rgba(0,0,0,.12); cursor:pointer; }
-  .lsw.on{ box-shadow:0 0 0 2px var(--sheetbg),0 0 0 4px var(--accent); }
   .avpick .mmbtns .btn{ min-height:32px; padding:5px 12px; }
   @media (prefers-reduced-motion: reduce){ .avfig.av3 canvas, .avfig.av3 .avflat{ transition:none; } }
   /* the balance sheet's body map: tappable muscles, one picked at a time */

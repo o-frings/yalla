@@ -1,6 +1,6 @@
 # Retargets Quaternius Universal Animation Library clips (CC0) onto MakeHuman's default skeleton (CC0). Both rigs are Y up,
 # facing +Z, the character's left at +X. Spine, neck and head take the source bone's world rotation change from its rest
-# ("delta"); limbs, hands and feet are matched by direction ("dir"): the target bone turns by the minimal rotation that
+# ("delta"), and so do the collarbones (the two rigs hold them about 25° apart at rest); limbs, hands and feet are matched by direction ("dir"): the target bone turns by the minimal rotation that
 # lines its rest direction up with the source's rest direction, then follows the source's change from rest, so the
 # T-pose of the source and the A-pose of MakeHuman both land in the same pose. Unmapped bones keep their parent's turn.
 import numpy as np, math
@@ -23,7 +23,7 @@ FING={'1':'thumb','2':'f_index','3':'f_middle','4':'f_ring','5':'f_pinky'}
 def map_ual1():
     m={'root':('DEF-hips','delta'),'spine05':('DEF-hips','delta'),'pelvis.L':('DEF-hips','delta'),'spine04':('DEF-spine.001','delta'),'spine03':('DEF-spine.001','delta'),
        'spine02':('DEF-spine.002','delta'),'spine01':('DEF-spine.003','delta'),'neck01':('DEF-neck','delta'),'neck02':('DEF-neck','delta'),'neck03':('DEF-neck','delta'),'head':('DEF-head','delta'),
-       'clavicle.L':('DEF-shoulder.L','dir'),'upperarm01.L':('DEF-upper_arm.L','dir'),'lowerarm01.L':('DEF-forearm.L','dir'),'wrist.L':('DEF-hand.L','dir'),
+       'clavicle.L':('DEF-shoulder.L','delta'),'upperarm01.L':('DEF-upper_arm.L','dir'),'lowerarm01.L':('DEF-forearm.L','dir'),'wrist.L':('DEF-hand.L','dir'),
        'upperleg01.L':('DEF-thigh.L','dir'),'lowerleg01.L':('DEF-shin.L','dir'),'foot.L':('DEF-foot.L','dir')}
     for f,s in FING.items():
         for k in '123': m['finger%s-%s.L'%(f,k)]=('DEF-%s.0%s.L'%(s,k),'dir')
@@ -33,7 +33,7 @@ UE={'1':'thumb','2':'index','3':'middle','4':'ring','5':'pinky'}
 def map_ual2():
     m={'root':('pelvis','delta'),'spine05':('pelvis','delta'),'pelvis.L':('pelvis','delta'),'spine04':('spine_01','delta'),'spine03':('spine_01','delta'),
        'spine02':('spine_02','delta'),'spine01':('spine_03','delta'),'neck01':('neck_01','delta'),'neck02':('neck_01','delta'),'neck03':('neck_01','delta'),'head':('Head','delta'),
-       'clavicle.L':('clavicle_l','dir'),'upperarm01.L':('upperarm_l','dir'),'lowerarm01.L':('lowerarm_l','dir'),'wrist.L':('hand_l','dir'),
+       'clavicle.L':('clavicle_l','delta'),'upperarm01.L':('upperarm_l','dir'),'lowerarm01.L':('lowerarm_l','dir'),'wrist.L':('hand_l','dir'),
        'upperleg01.L':('thigh_l','dir'),'lowerleg01.L':('calf_l','dir'),'foot.L':('foot_l','dir')}
     for f,s in UE.items():
         for k in '123': m['finger%s-%s.L'%(f,k)]=('%s_0%s_l'%(s,k),'dir')
