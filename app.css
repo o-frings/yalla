@@ -1437,6 +1437,9 @@
   .msite .mk{ display:flex; flex-direction:column; gap:2px; min-width:0; }
   .mhowl{ font-size:var(--t-xs); color:var(--l2); font-weight:400; line-height:1.35; white-space:normal; }
   .msite[open] .mhowl{ display:none; }
+  .bvmus{ margin:var(--s4) 0 0; }
+  .bvmus > summary{ font-size:var(--t-xs); font-weight:var(--w-semi); letter-spacing:.06em; text-transform:uppercase; color:var(--l2); cursor:pointer; min-height:36px; display:flex; align-items:center; }
+  .bvsub{ font-size:var(--t-xs); color:var(--l2); margin:var(--s3) 0 0; }
   .bvhair{ flex-wrap:wrap; margin-bottom:var(--s3); }
   .bvhair > .s{ flex:1 1 30%; }
   .arow.off input.rng{ cursor:not-allowed; }

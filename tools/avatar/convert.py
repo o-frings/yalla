@@ -163,13 +163,17 @@ def regions(md):
                     break
                 k+=1
         cache[key]=(g0,D); return cache[key]
-    quads=[]; st=[]
+    quads=[]; st=[]; VR={}; VD={}
     from collections import Counter
     for f,tri in enumerate(T):
         if part[tri[0]]>1: quads.append((0,0,0,0)); st+=[0,0]*3; continue     # eyes and brows: their own colour
         b=name[Counter([md['jt'][4*v] for v in tri]).most_common(1)[0][0]]; c=P[tri].mean(0); sd='l' if c[0]>=0 else 'r'
         kind='arm' if (armre.match(b) or (b.startswith('clavicle') and abs(c[0])>abs(ARM[sd][0][0])-8)) else ('leg' if c[1]<=foldY else 'trunk')
         nn=[near(int(v),kind,sd) for v in tri]; own=Counter([g for g,_ in nn]).most_common(1)[0][0]
+        # each corner's own group and how far inside it it lies (for sizing one muscle on its own)
+        for v,(g,D) in zip(tri,nn):
+            v=int(v)
+            if v not in VR: VR[v]=g; VD[v]=min([dd for k,dd in D.items() if k!=g] or [REACH])
         others={}
         for g,D in nn:
             for k,dd in D.items():
@@ -179,7 +183,8 @@ def regions(md):
         for g,D in nn:
             sv=D.get(oth,REACH)-D.get(own,REACH)
             st+=[max(-30000,min(30000,round(sv*100))),9900]
-    return quads,st
+    n=len(P); vreg=[VR.get(v,0) for v in range(n)]; vdist=[min(255,round(VD.get(v,0)*20)) for v in range(n)]
+    return quads,st,vreg,vdist
 def clip_delta(g,name,bone_names,rename=None,fps=30):
     # each bone's world turn from rest per frame, and the pelvis's travel (cm)
     G0=g.globals(); ch,dur=g.anim(name); nf=max(2,int(round(float(dur)*fps))+1)
@@ -205,7 +210,7 @@ def ual1_names():
 M=model(M_GLB); F=model(F_GLB)
 assert [b['name'] for b in M['bones']]==[b['name'] for b in F['bones']], 'the two mannequins must share the rig'
 names=[b['name'] for b in M['bones']]
-M['q'],M['st']=regions(M); F['q'],F['st']=regions(F)
+M['q'],M['st'],M['vreg'],M['vdist']=regions(M); F['q'],F['st'],F['vreg'],F['vdist']=regions(F)
 G2=GLB(U2); CLIPS=[(G2,'Yes',None,'yes'),(G2,'Idle_No_Loop',None,'no'),(GLB(U1),'Idle_Loop',ual1_names(),'idle'),(GLB(U1),'Hit_Chest',ual1_names(),'hitChest'),(GLB(U1),'Hit_Head',ual1_names(),'hitHead')]
 # ---- hairstyles: Quaternius's CC0 hair meshes from the same pack (Hairstyles/Origin at 0/glTF), each refitted to the
 # other body's head too (scaled about the head joint by the heads' heights, then pushed out wherever it would dip under
@@ -279,7 +284,7 @@ for key,md in (('m',M),('f',F)):
     n=len(md['part']); print(key,'vertices',n,'triangles',len(md['tri'])//3)
     mods[key]={'n':n,'tris':len(md['tri'])//3,'bones':md['bones'],
       'pos':add(struct.pack('<%df'%len(md['pos']),*md['pos'])),'tri':add(struct.pack('<%dH'%len(md['tri']),*md['tri'])),
-      'part':add(bytes(md['part'])),'jt':add(bytes(md['jt'])),'wt':add(bytes(md['wt'])),'quad':add(bytes([r for q in md['q'] for r in q])),'st':add(struct.pack('<%dh'%len(md['st']),*md['st']))}
+      'part':add(bytes(md['part'])),'jt':add(bytes(md['jt'])),'wt':add(bytes(md['wt'])),'quad':add(bytes([r for q in md['q'] for r in q])),'st':add(struct.pack('<%dh'%len(md['st']),*md['st'])),'vreg':add(bytes(md['vreg'])),'vdist':add(bytes(md['vdist']))}
     hs=[]
     for st,P,T,D in styles(md,key,F if key=='m' else M):
         fl=[float(x) for x in np.array(P).reshape(-1)]
@@ -292,7 +297,7 @@ for g,nm,ren,key in CLIPS:
     clips.append({'name':key,'src':nm,'fps':30,'frames':nf,'dur':round(dur,3),'bones':drv,
       'q':add(np.round(np.clip(q.reshape(-1),-1,1)*32767).astype('<i2').tobytes()),'tr':add(np.array(tr,dtype='<f4').reshape(-1).tobytes())})
     print('clip',key,nf,'frames',len(drv),'bones')
-hdr=json.dumps({'v':7,'names':names,'models':mods,'clips':clips,'regions':REG,
+hdr=json.dumps({'v':8,'names':names,'models':mods,'clips':clips,'regions':REG,
   'source':'Quaternius Universal Base Characters and Universal Animation Library 1 and 2 (CC0 1.0), quaternius.com'},separators=(',',':')).encode()
 hdr+=b' '*((4-(len(hdr)+4)%4)%4)
 out=struct.pack('<I',len(hdr))+hdr+b''.join(blobs); gz=gzip.compress(out,9,mtime=0); open(OUT,'wb').write(gz)

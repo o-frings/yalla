@@ -4200,7 +4200,7 @@ function personalBody(){ const g=id=>{ const m=mLatest(id); return m?m.v:null; }
 const AV3=(function(){
   // the muscle groups by their number in the file (the muscle map's groups); filled when the file loads
   const NAMES=[""], HEAD=99;
-  const Y0=.42, SRC="avatar.bin.gz?v=7", FPS=30;
+  const Y0=.42, SRC="avatar.bin.gz?v=8", FPS=30;
   let OLW=.9, OLFACE=1028;   // gl.FRONT: the outline is the back of the pushed-out body (1029, gl.BACK, if the mesh winds the other way)
   let data=null, loading=null, gl=null, cv=null, prog=null, U={}, A={}, B={}, nTri=0, ok=null;
   let zm=1, zmTo=1, yawTo=null, taps=new WeakMap(), yaw=Y0, pitch=.05, vyaw=0, raf=0, shapeKey="", lookKey="", tint={}, pick=0, onPick=null, onLost=null, ctr=[0,90,0], H=180, RW=55, t0=0;
@@ -4232,7 +4232,7 @@ const AV3=(function(){
       NAMES.length=1; Object.entries(h.regions).sort((a,b)=>a[1]-b[1]).forEach(([n,i])=>{ NAMES[i]=n; });
       for(const key of ["m","f"]){ const m=h.models[key],J=new Float32Array(3*d.nb); m.bones.forEach((b,k)=>J.set(b.h,3*k));
         d.models[key]={n:m.n, nt:m.tris, pos:new Float32Array(ab,o+m.pos,3*m.n), tri:new Uint16Array(ab,o+m.tri,3*m.tris), part:new Uint8Array(ab,o+m.part,m.n),
-          wi:new Uint8Array(ab,o+m.jt,4*m.n), ww:new Uint8Array(ab,o+m.wt,4*m.n), quad:new Uint8Array(ab,o+m.quad,4*m.tris), st:new Int16Array(ab,o+m.st,6*m.tris), J,
+          wi:new Uint8Array(ab,o+m.jt,4*m.n), ww:new Uint8Array(ab,o+m.wt,4*m.n), quad:new Uint8Array(ab,o+m.quad,4*m.tris), st:new Int16Array(ab,o+m.st,6*m.tris), J, vreg:new Uint8Array(ab,o+m.vreg,m.n), vdist:new Uint8Array(ab,o+m.vdist,m.n),
           hair:Object.fromEntries((m.hair||[]).map(hs=>[hs.name,{n:hs.n,nt:hs.tris,pos:new Float32Array(ab,o+hs.pos,3*hs.n),tri:new Uint16Array(ab,o+hs.tri,3*hs.tris),dens:new Uint8Array(ab,o+hs.dens,hs.n)}]))}; }
       // the rig (shared by both mannequins): parents, children, named bones, each bone's subtree
       d.par=h.models.m.bones.map(b=>b.parent); d.kids=d.par.map(()=>[]); d.par.forEach((p,k)=>{ if(p>=0) d.kids[p].push(k); });
@@ -4258,8 +4258,8 @@ const AV3=(function(){
   function withHair(base,hr){ const st=hr&&hr.style&&base.hair[hr.style]?hr.style:"",bd=hr&&hr.beard&&base.hair.beard?1:0,key=st+"|"+bd;
     if(!st&&!bd) return base; base._mix=base._mix||{}; if(base._mix[key]) return base._mix[key];
     const parts=[st&&base.hair[st],bd&&base.hair.beard].filter(Boolean),n=base.n+parts.reduce((a,h)=>a+h.n,0),nt=base.nt+parts.reduce((a,h)=>a+h.nt,0),hd=data.bi.Head;
-    const m={n,nt,J:base.J,hair:base.hair,pos:new Float32Array(3*n),tri:new Uint16Array(3*nt),part:new Uint8Array(n),wi:new Uint8Array(4*n),ww:new Uint8Array(4*n),quad:new Uint8Array(4*nt),st:new Int16Array(6*nt),dens:new Float32Array(n)};
-    m.pos.set(base.pos); m.tri.set(base.tri); m.part.set(base.part); m.wi.set(base.wi); m.ww.set(base.ww); m.quad.set(base.quad); m.st.set(base.st);
+    const m={n,nt,J:base.J,hair:base.hair,vreg:new Uint8Array(n),vdist:new Uint8Array(n),pos:new Float32Array(3*n),tri:new Uint16Array(3*nt),part:new Uint8Array(n),wi:new Uint8Array(4*n),ww:new Uint8Array(4*n),quad:new Uint8Array(4*nt),st:new Int16Array(6*nt),dens:new Float32Array(n)};
+    m.vreg.set(base.vreg); m.vdist.set(base.vdist); m.pos.set(base.pos); m.tri.set(base.tri); m.part.set(base.part); m.wi.set(base.wi); m.ww.set(base.ww); m.quad.set(base.quad); m.st.set(base.st);
     let v0=base.n,t0=base.nt; parts.forEach(h=>{ m.pos.set(h.pos,3*v0); for(let i=0;i<3*h.nt;i++) m.tri[3*t0+i]=h.tri[i]+v0; for(let v=0;v<h.n;v++){ m.part[v0+v]=4; m.wi[4*(v0+v)]=hd; m.ww[4*(v0+v)]=255; m.dens[v0+v]=h.dens[v]/255; } v0+=h.n; t0+=h.nt; });
     return base._mix[key]=m; }
   function shape(b){ mdl=withHair(data.models[b.sex==="f"?"f":"m"],b.hair);
@@ -4280,7 +4280,21 @@ const AV3=(function(){
       p.kSh=cl(p.kSh*(kY-m.ank)/(m.knee-m.ank),.7,1.4); p.kTh=cl(p.kTh*(hY-kY)/(m.hip-m.knee),.7,1.4); p.kT=cl(p.kT*(b.H-hY)/(b.H-m.hip),.7,1.4);
       if(T.span) p.kA=cl(p.kA*(T.span-m.shw)/(m.span-m.shw),.7,1.4); }
     J0=r.J; H=b.H; ctr=[0,b.H*.5,0]; RW=.3*b.H;   // the camera fits a body standing or posing (the rest pose's T would make it tiny)
-    armClear(r.Q); return r.Q; }
+    muscleSize(r.Q,b.msz,b.H); armClear(r.Q); return r.Q; }
+  // each muscle group bigger or smaller on its own (−1 … +1): the surface moves out or in along its normal, up to the
+  // group's own reach (a big muscle more than a small one), full inside the group and fading to nothing over the last
+  // 2.5 cm before its border, so neighbours blend; applied after the fit, so it adds to the measured shape
+  const MSZ={Chest:1.2,Lats:1.0,"Upper Back":.8,"Lower Back":.6,"Front Delts":.9,"Side Delts":.9,"Rear Delts":.8,Biceps:.9,Triceps:.9,Forearms:.6,Quads:1.2,Adductors:.8,Hamstrings:1.0,Glutes:1.4,"Glute Med":.8,Calves:.8,Core:.8,Neck:.5};
+  function muscleSize(Qs,msz,Hh){ if(!msz||!Object.keys(msz).some(k=>Math.abs(msz[k]||0)>.001)) return; const n=mdl.n,t=mdl.tri,Nv=new Float32Array(3*n);
+    for(let i=0;i<t.length;i+=3){ const a=3*t[i],b=3*t[i+1],c=3*t[i+2],ux=Qs[b]-Qs[a],uy=Qs[b+1]-Qs[a+1],uz=Qs[b+2]-Qs[a+2],vx=Qs[c]-Qs[a],vy=Qs[c+1]-Qs[a+1],vz=Qs[c+2]-Qs[a+2],x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;
+      for(const q of [a,b,c]){ Nv[q]+=x; Nv[q+1]+=y; Nv[q+2]+=z; } }
+    // the mesh's winding is not the same everywhere, so each normal is turned to point away from its bone's axis
+    const nb=data.nb,dir=new Array(nb); for(let q=0;q<nb;q++){ const c=data.kids[q][0],v=c!=null?sub(jp(J0,c),jp(J0,q)):[0,1,0],l=len(v)||1; dir[q]=[v[0]/l,v[1]/l,v[2]/l]; }
+    const k=Hh/175; for(let v=0;v<n;v++){ const g=NAMES[mdl.vreg[v]],s_=g?msz[g]||0:0; if(!s_||mdl.part[v]) continue; const e=Math.min(1,mdl.vdist[v]/20/2.5),w=e*e*(3-2*e);
+      const bq=mdl.wi[4*v],d=dir[bq],r=[Qs[3*v]-J0[3*bq],Qs[3*v+1]-J0[3*bq+1],Qs[3*v+2]-J0[3*bq+2]],al=r[0]*d[0]+r[1]*d[1]+r[2]*d[2],rad=[r[0]-d[0]*al,r[1]-d[1]*al,r[2]-d[2]*al];
+      if(Nv[3*v]*rad[0]+Nv[3*v+1]*rad[1]+Nv[3*v+2]*rad[2]<0){ Nv[3*v]=-Nv[3*v]; Nv[3*v+1]=-Nv[3*v+1]; Nv[3*v+2]=-Nv[3*v+2]; }
+      const l=Math.hypot(Nv[3*v],Nv[3*v+1],Nv[3*v+2])||1,amp=s_*MSZ[g]*k*w;
+      Qs[3*v]+=Nv[3*v]/l*amp; Qs[3*v+1]+=Nv[3*v+1]/l*amp; Qs[3*v+2]+=Nv[3*v+2]/l*amp; } }
   // how far out the hanging arms lean (sine from vertical) so they clear the trunk and hips at their widest, with the
   // arm's own thickness and 1.5 cm to spare; 0.16 (about 9°) on a body of median build
   let ARMX=.16;
@@ -4797,7 +4811,11 @@ const AV_REF={m:{H:175.5,sit:91.8,knee:55.3,span:181.2,neck:39.5,chest:105.6,wai
 // stay for the flat figure and the tests.
 // the Adjust sheet's settings: build and muscle (overall), then each proportion, −1 … +1 around the standard (0)
 const BODY_FACE=[["size","Head size","Smaller","Bigger"],["width","Face width","Narrower","Wider"],["jaw","Jaw","Narrower","Wider"],["chin","Chin length","Shorter","Longer"],["proj","Chin","Further back","Further forward"],["nose","Nose","Flatter","Longer"],["eyes","Eye spacing","Closer","Wider"],["eyesize","Eye size","Smaller","Bigger"],["brows","Brows","Lower","Higher"]];
-const BODY_ADJ_KEYS=["build","muscle","shoulders","chest","waist","hips","arms","forearms","thighs","calves","neck","legs","armlen"].concat(BODY_FACE.map(f=>"f_"+f[0]));
+// the muscle groups one can size on their own, and the tape site that sets each one's girth (its slider then rests)
+const BODY_MUS=[["Upper body",["Chest","Lats","Upper Back","Front Delts","Side Delts","Rear Delts","Biceps","Triceps","Forearms","Neck"]],["Core",["Core","Lower Back"]],["Lower body",["Glutes","Glute Med","Quads","Hamstrings","Adductors","Calves"]]];
+const MUS_TAPE={Chest:"chest",Biceps:"arm",Triceps:"arm",Core:"waist",Glutes:"hips",Quads:"thigh",Hamstrings:"thigh",Adductors:"thigh",Calves:"calf",Neck:"neck"};
+const mKey=g=>"m_"+g.replace(/ /g,"_");
+const BODY_ADJ_KEYS=["build","muscle","shoulders","chest","waist","hips","arms","forearms","thighs","calves","neck","legs","armlen"].concat(BODY_FACE.map(f=>"f_"+f[0])).concat(BODY_MUS.flatMap(([,gs])=>gs.map(mKey)));
 // each proportion's reach either way (a share of its target), and the tape site that overrides it
 const BODY_PROP={shoulders:{k:.08,tape:null},chest:{k:.12,tape:"chest"},waist:{k:.18,tape:"waist"},hips:{k:.12,tape:"hips"},arms:{k:.15,tape:"arm"},forearms:{k:.12,tape:null},
   thighs:{k:.15,tape:"thigh"},calves:{k:.12,tape:"calf"},neck:{k:.10,tape:"neck"},legs:{k:0,tape:"knee"},armlen:{k:.03,tape:"span"}};
@@ -4828,7 +4846,8 @@ function avatarBody(){ const pb=personalBody(),sx=pb.sex,R=AV_REF[sx],H=pb.H||(s
   const hk=Math.pow(k,.35),FR=AV_FACE[sx];
   cm.face={circ:+(FR.circ*hk*(1+.08*A("f_size"))).toFixed(2), msl:+(FR.msl*hk+1.0*A("f_chin")).toFixed(2), ipd:+(FR.ipd*hk+.7*A("f_eyes")).toFixed(2), jaw:+(FR.jaw*(1+.1*A("f_jaw"))).toFixed(3), proj:+(-.2+(A("f_proj")<0?.8:.3)*A("f_proj")).toFixed(2)};   // forward, the chin reaches a little past the lip line at most
   const hr=settings.avatarHair||{};
-  return {sex:sx, H:Math.round(H*10)/10, est:est0, cm, face, hair:{style:hr.style||"",beard:!!hr.beard,tone:hr.tone||"dark"}, dlen:{torso:+ds.toFixed(1), thigh:+(-ds-dk).toFixed(1), shin:+dk.toFixed(1), arm:+da.toFixed(1)}, kg:kgs}; }
+  const msz={}; BODY_MUS.forEach(([,gs])=>gs.forEach(g=>{ const v=A(mKey(g)); if(v&&!(MUS_TAPE[g]&&pb[MUS_TAPE[g]]!=null)) msz[g]=+v.toFixed(2); }));
+  return {sex:sx, H:Math.round(H*10)/10, est:est0, cm, face, msz, hair:{style:hr.style||"",beard:!!hr.beard,tone:hr.tone||"dark"}, dlen:{torso:+ds.toFixed(1), thigh:+(-ds-dk).toFixed(1), shin:+dk.toFixed(1), arm:+da.toFixed(1)}, kg:kgs}; }
 function avTints(){ const det=expandLegacyMtot(weeklyEquiv(muscleVolume(7,"sets","total").totals,7)||{}), tint={};
   // per muscle-map group, as the 3D body shows them; the broad groups too, for the flat figure
   MGROUPS.forEach(g=>{ const v=det[g]||0; if(v>0) tint[g]=v/WEEKLY_SET_TARGET; });
@@ -4922,6 +4941,9 @@ function renderBodyAdj(){ const box=$("bvAdj"); if(!box) return; const adj=bodyA
   BV_OVERALL.forEach(([k,lab,a,b,lo,hi])=>{ const v=adj[k]!=null?adj[k]:est[k]; h+=row(k,lab,a,b,lo,hi,(+v).toFixed(2),adj[k]==null?"Auto":"",.05); });
   h+='<div class="bvsec">Proportions</div>';
   BV_PROPS.forEach(([k,lab,a,b])=>{ const t=BODY_PROP[k].tape,taped=t&&pb[t]!=null; h+=row(k,lab,a,b,-1,1,(adj[k]||0).toFixed(2),taped?"Tape":(adj[k]?"":"Standard"),.05,taped); });
+  h+='<details class="bvmus"'+(BODY_MUS.some(([,gs])=>gs.some(g=>adj[mKey(g)]))?' open':'')+'><summary>Muscle sizes</summary>';
+  BODY_MUS.forEach(([sec,gs])=>{ h+='<div class="bvsub">'+sec+'</div>'; gs.forEach(g=>{ const t=MUS_TAPE[g],taped=t&&pb[t]!=null; h+=row(mKey(g),g,"Smaller","Bigger",-1,1,(adj[mKey(g)]||0).toFixed(2),taped?"Tape":"",.05,taped); }); });
+  h+='</details>';
   const hr=settings.avatarHair||{},chip=(v,l,on)=>'<div class="s'+(on?' active':'')+'" data-v="'+v+'" role="button" tabindex="0">'+l+'</div>';
   h+='<div class="bvsec">Hair</div><div class="seg wrap bvhair" id="bvHair">'+BV_HAIR.map(([v,l])=>chip(v,l,(hr.style||"")===v)).join('')+'</div>'
     +'<div class="arow"><div class="ah"><span>Beard</span></div><div class="seg" id="bvBeard">'+chip("0","None",!hr.beard)+chip("1","Beard",!!hr.beard)+'</div></div>'
@@ -10650,7 +10672,120 @@ const FIG=(function(){
         [0,1].forEach(i=>{const P=this.P(j,i),Pp=PJ(P),rise=Math.max(0,vl(vs(j.wr[i],P))-vl(vs(j0.wr[i],P))),sx=i?1:-1;
           back+='<rect x="'+f1(Pp.x+sx*8-2)+'" y="-228" width="4" height="228" fill="var(--fill)"/>'+stackR(Pp.x+(i?6:-24),Pp,rise)+'<circle cx="'+f1(Pp.x)+'" cy="'+f1(Pp.y)+'" r="5" fill="var(--fill)"/>';
           front+=ln(PJ(j.wr[i]),Pp,2,"var(--l3)")+PROP.handle(PJ(j.wr[i]));});
-        return {back, front};}}
+        return {back, front};}},
+    // Kettlebell swings and their relatives, from the side. The body hinges: from the bottom (hips back, the trunk
+    // leaning about 50°, knees soft, the bell back between the legs) the hips snap forward to standing tall, and the bell
+    // floats up on straight arms to chest height (a pendulum from the shoulders). The thigh angle is solved so lifter and
+    // bell together balance over mid-foot in every frame. The bell hangs beyond the hand along the arm while it swings;
+    // for the rack (clean) and overhead (snatch, press) it turns over onto the back of the forearm. Snatch: the swing
+    // goes on into a high pull and the hand punches through to lockout over the shoulder. Clean: the bell is drawn in
+    // close and lands in the rack at the chest, the elbow by the ribs. High pull: the elbow pulls high and back. Clean
+    // and press: the clean, then a strict press from the rack. The mistake squats the swing and lifts with the arms.
+    kbswing:{vb:"-110 -235 230 241", tempo:[.7,.15,.7,.15], glow:t=>1-t, stretch:["Hamstrings","Glutes"], caps:[0,1,2,-1],
+      cues:["Hinge: hips back, flat back, bell between the legs.","Snap the hips forward; the bell floats up.","Let it fall back between the legs and hinge again."], badText:"Don’t squat the swing or lift the bell with the arms.",
+      M:{swing:{},snatch:{snatch:1},clean:{clean:1},highpull:{hp:1},cleanpress:{clean:1,press:1}},
+      LOAD:.25,RACK:{x:-.3,y:.954},
+      // the hand, its elbow and the bell's centre at time t for the body j
+      hand(m,t,j){const S=j.S,r=(SEG.ua+ARM)*.99,arm=a=>({x:S.x+r*Math.sin(a*R),y:S.y+r*Math.cos(a*R)}),unit=v=>{const l=Math.hypot(v.x,v.y)||1;return {x:v.x/l,y:v.y/l};};
+        const bz=(a,c,b,u)=>({x:(1-u)*(1-u)*a.x+2*(1-u)*u*c.x+u*u*b.x,y:(1-u)*(1-u)*a.y+2*(1-u)*u*c.y+u*u*b.y}),RK=this.RACK;
+        let W,E=null,dir,flip=0;
+        if(m.snatch){ if(t<.55) W=arm(lerp(-28,75,t/.55)); else{const u=smooth01((t-.55)/.45);W=bz(arm(75),{x:S.x+18*BK.s,y:S.y-34*BK.s},{x:S.x+1.5*BK.s,y:S.y-r*.98},u);} flip=smooth01((t-.68)/.25); }
+        else if(m.clean){ const tc=m.press?Math.min(1,t/.6):t; if(tc<.5) W=arm(lerp(-28,40,tc/.5)); else{const u=smooth01((tc-.5)/.5);W=bz(arm(40),{x:S.x+20*BK.s,y:S.y+18*BK.s},{x:S.x+8*BK.s,y:S.y+1*BK.s},u);} flip=smooth01((tc-.55)/.35);
+          if(m.press&&t>.6){const u=smooth01((t-.6)/.4),R0={x:S.x+8*BK.s,y:S.y+1*BK.s};W={x:lerp(R0.x,S.x+1.5*BK.s,u),y:lerp(R0.y,S.y-r*.98,u)};flip=1;} }
+        else if(m.hp){ if(t<.5) W=arm(lerp(-28,55,t/.5)); else{const u=smooth01((t-.5)/.5);W={x:lerp(arm(55).x,S.x+16*BK.s,u),y:lerp(arm(55).y,S.y+8*BK.s,u)};const e1=ik(S,W,SEG.ua,ARM,1).e,e2=ik(S,W,SEG.ua,ARM,-1).e;E=e1.y<e2.y?e1:e2;} }
+        else W=arm(lerp(-28,92,t));
+        if(!E) E=Math.hypot(W.x-S.x,W.y-S.y)>=r*.995?{x:S.x+(W.x-S.x)*SEG.ua/r,y:S.y+(W.y-S.y)*SEG.ua/r}:elbowNat(S,W,SEG.ua,ARM);
+        const ad=unit({x:W.x-S.x,y:W.y-S.y});dir=unit({x:lerp(ad.x,RK.x,flip),y:lerp(ad.y,RK.y,flip)});
+        return {W,E,dir,bell:{x:W.x+dir.x*12*BK.s,y:W.y+dir.y*12*BK.s}};},
+      // the body at hinge s (0 bottom, 1 standing), the thigh angle solved for balance over mid-foot, bell included
+      body(m,t,s,bad){const tb=bad?lerp(22,0,s):lerp(50,0,s),sa=bad?lerp(30,0,s):lerp(12,0,s),A={x:0,y:-SEG.ankle},self=this;
+        const mk=ta=>{const K=seg(A,SEG.shin,sa),H=seg(K,SEG.thigh,ta),S=seg(H,SEG.torso,tb),j={A,K,H,S,tb},h=self.hand(m,t,j);j.Wr=h.W;j.E=h.E;j.L=h.bell;j.dir=h.dir;return j;};
+        return balance(mk,MID,-75,25,this.LOAD);},
+      pose(t,ph,bad,o){o=o||{};const m=this.M[o.mode||"swing"],s=m.snatch||m.clean||m.hp?smooth01(t/.5):smooth01(t/.55),j=this.body(m,t,s,bad);if(bad&&t>.15) j.tc=BAD;return j;},
+      scene(j,t,ph,bad,o){const pts=[];for(let i=0;i<=16;i++) pts.push(this.pose(i/16,0,false,o).L);const d=j.dir,n={x:-d.y,y:d.x},W=j.Wr,B=j.L;
+        const handle='<path d="M'+f1(W.x+n.x*5)+' '+f1(W.y+n.y*5)+'Q'+f1(W.x-d.x*4)+' '+f1(W.y-d.y*4)+' '+f1(W.x-n.x*5)+' '+f1(W.y-n.y*5)+'" fill="none" stroke="url(#figGear)" stroke-width="3"/>';
+        return {back:ground(-105,120), front:trace(pts,ph===0||ph===2?.6:.3)+handle+'<circle cx="'+f1(B.x)+'" cy="'+f1(B.y)+'" r="'+f1(10*BK.s)+'" fill="url(#figGear)"/>'};}},
+    // Kettlebell windmill, seen from the front: feet wide and planted, the bell locked out overhead in one hand (eyes
+    // on it); the hips push out toward the bell side and the trunk hinges down toward the other side until that hand
+    // reaches the front foot, the bell arm staying vertical over its shoulder. The hips' sideways shift is solved so
+    // the centre of mass, the bell's included, stays between the feet. The mistake lets the bell arm bend and drift.
+    windmill:{vb:"-120 -240 240 246", tempo:[1.8,.6,1.6,.6], glow:t=>t, stretch:["Hamstrings","Core"], caps:[0,1,2,-1],
+      cues:["Bell locked out overhead, eyes on it.","Push the hips out; hinge down toward the front foot.","Stand back up, the bell straight above the shoulder."], badText:"Don’t bend the bell arm or let it drift.",
+      LOAD:.2,
+      pose(t,ph,bad,o){const st=FAM.lateral.stand(),f=v3(0,0,1),j0=legs3(body3(v3(0,st,0),v3(0,1,0),f),.55),an=j0.an.slice(),a=lerp(0,62,t)*R,r=(SEG.ua+ARM)*.98,self=this;
+        const mk=sh=>{const Hc=v3(sh,st-6*t*BK.s,0),u=v3(-Math.sin(a),Math.cos(a),0),j=body3(Hc,u,f);j.an=an.slice();j.kn=[0,1].map(i=>ik3(an[i],j.hip[i],SEG.shin,SEG.thigh,f));
+          const up=j.sh[0].y>j.sh[1].y?0:1,dn=1-up,drift=bad?18*smooth01(t)*BK.s:0;j.el=[];j.wr=[];
+          j.wr[up]=v3(j.sh[up].x-drift,j.sh[up].y+r*(bad?.9:1),j.sh[up].z);j.el[up]=bad?ik3(j.sh[up],j.wr[up],SEG.ua,ARM,v3(1,0,.4)):vlerp(j.sh[up],j.wr[up],SEG.ua/(SEG.ua+ARM));
+          j.wr[dn]=v3(j.sh[dn].x,j.sh[dn].y-r,j.sh[dn].z+4);j.el[dn]=vlerp(j.sh[dn],j.wr[dn],SEG.ua/(SEG.ua+ARM));j.up=up;j.W=j.wr[up];return j;};
+        let lo=-25,hi=35;for(let i=0;i<30;i++){const m=(lo+hi)/2,c=com3(mk(m),[{m:self.LOAD,p:mk(m).W}]).x;if(c>0) hi=m;else lo=m;}
+        const j=mk((lo+hi)/2);if(bad&&t>.2) j.uc=BAD;return j;},
+      scene(j,t,ph,bad,o){return {back:ground(-115,115), front:PROP.kb(PJ(j.W))};}},
+    // Kettlebell halo, seen from the front: standing tall, the bell held upside down by the horns at chin height, circled
+    // round the head close to it (in front, past one ear, behind the head, past the other ear), then the other way. The
+    // body stays still; behind the head the bell is hidden by it.
+    halo:{vb:"-90 -232 180 238", tempo:[2.4,.2,2.4,.2], glow:()=>0, stretch:[], caps:[0,1,2,-1],
+      cues:["Bell upside down by the horns, at the chin.","Circle it close round the head.","Keep the ribs down; go the other way."], badText:"Don’t lean or arch to get the bell round.",
+      pose(t,ph,bad,o){const j=legs3(body3(v3(0,FAM.lateral.stand(),0),v3(0,1,0),v3(0,0,1)),.3),h=headC(j),th=2*Math.PI*t,R0=(bad?22:16)*BK.s,C=va(h,v3(0,-5*BK.s,0)),W=va(C,v3(R0*Math.sin(th),0,R0*Math.cos(th)));
+        [0,1].forEach(i=>arm3(j,i,va(W,v3((i?3:-3)*BK.s,-3*BK.s,0)),v3(i?1:-1,-.5,.3)));j.W=W;j.front=W.z>h.z-2;if(bad&&t>.2) j.uc=BAD;return j;},
+      scene(j,t,ph,bad,o){const B=PJ(j.W),bell='<circle cx="'+f1(B.x)+'" cy="'+f1(B.y-6)+'" r="'+f1(10*BK.s)+'" fill="url(#figGear)"/>';return {back:ground(-85,85)+(j.front?"":bell), front:j.front?bell:""};}},
+    // Thruster: a front squat that flows straight into an overhead press: from the bottom of the squat (the bar in the
+    // front rack) the lifter drives up, and as the hips reach full extension the bar keeps going to lockout over the
+    // shoulders, over mid-foot. The squat half is the front squat's (balanced over mid-foot); the press runs straight up.
+    thruster:{vb:"-95 -260 200 266", tempo:[1.4,.4,1.2,.6], glow:t=>1-t, stretch:["Quads","Glutes"], caps:[0,1,2,-1],
+      cues:["Bar in the front rack, squat deep.","Drive up and push the bar on overhead.","Bring it back to the rack as you sit down."], badText:"Don’t press before the legs have finished driving.",
+      pose(t,ph,bad,o){const s=1-smooth01(t/.6),q=smooth01((t-(bad?.2:.5))/.5),j=FAM.squat.pose(s,0,false,{rack:"front"}),S=j.S,R0=j.Wr,L=(SEG.ua+ARM)*.97,dx=MID-S.x,top={x:MID,y:S.y-Math.sqrt(Math.max(0,L*L-dx*dx))};
+        if(q<=0) return Object.assign(j,{tc:0});const W={x:lerp(R0.x,top.x,q),y:lerp(R0.y,top.y,q)-(bad?0:0)};let E={x:W.x,y:W.y+ARM*.955};if(Math.hypot(E.x-S.x,E.y-S.y)>SEG.ua) E=elbowOf(S,W);
+        const out=Object.assign({},j,{E,Wr:W,L:W});if(bad&&t>.3&&t<.7) out.tc=BAD;return out;},
+      scene(j,t,ph,bad,o){return {back:ground(-70,80), front:disc(j.Wr,22)+dash({x:MID,y:-3},{x:MID,y:-250},ph===0?.8:.35)};}},
+    // Turkish get-up, from the side, getting up (and back down in reverse). The bell stays locked out straight above
+    // its shoulder the whole way. Stages: lying on the back, the bell-side knee bent with the foot flat, the other leg
+    // straight; roll up onto the far elbow; up onto the far hand; the high bridge (hips lifted, on the hand, the near foot
+    // and the far heel, the far leg straight); the far leg sweeps under to kneel on that knee; the trunk comes upright
+    // and the hand leaves the floor; the lunge up; the back foot steps up beside the front. Every contact that bears
+    // weight stays put while it does (the near foot throughout, the far heel to the bridge, the hand from planting to
+    // lifting, the knee while kneeling); the legs and the support arm reach them by inverse kinematics.
+    tgu:{vb:"-120 -248 250 254", tempo:[5,1,5,1], glow:()=>0, stretch:[], caps:[0,1,2,-1],
+      cues:["Bell locked out, eyes on it, the near knee bent.","Elbow, hand, bridge, sweep the leg under, stand.","Reverse every step to lie back down."], badText:"Don’t let the bell arm bend or drift off vertical.",
+      KT:[0,.15,.3,.45,.6,.72,.86,1],
+      keys(){if(this._k&&this._ks===BK.s) return this._k;const T=SEG.torso,LL=SEG.shin+SEG.thigh,ank=SEG.ankle,hy=-(2+14*BK.hips)*BK.s,rs=(SEG.ua+SEG.fa)*.97,H0={x:0,y:hy};
+        const Ap={x:38*BK.kl,y:-ank},A2f={x:Math.sqrt(LL*LL-(hy+ank)*(hy+ank))*.995,y:-ank},S1=seg(H0,T,-62),S2=seg(H0,T,-44),Ph={x:S2.x-8*BK.s,y:-2.8*BK.s};
+        const h3y=-40*BK.s,H3={x:A2f.x-Math.sqrt(Math.max(0,LL*LL-(h3y+ank)*(h3y+ank))),y:h3y},Kf={x:Ph.x+34*BK.s,y:-6*BK.s},H4={x:Kf.x+3*BK.s,y:Kf.y-SEG.thigh*.99};
+        const tbFor=(H,P,lo,hi)=>{let a=lo,b=hi;for(let i=0;i<30;i++){const m=(a+b)/2;if(Math.hypot(seg(H,T,m).x-P.x,seg(H,T,m).y-P.y)>rs*.98) b=m;else a=m;}return a;};
+        const tb3=tbFor(H3,Ph,-80,-20),tb4=tbFor(H4,Ph,-60,0),A2k={x:Kf.x-SEG.shin*.97,y:-ank*.7},H6={x:(Ap.x+Kf.x)/2,y:-(SEG.shin+SEG.thigh)*.9-ank},H7={x:Ap.x-2*BK.s,y:-(SEG.shin+SEG.thigh)*.99-ank};
+        this._ks=BK.s;return this._k={T,LL,rs,H0,Ap,A2f,Ph,Kf,A2k,S1,H:[H0,H0,H0,H3,H4,H4,H6,H7],tb:[-90,-62,-44,tb3,tb4,0,0,0]};},
+      pose(t,ph,bad,o){const k=this.keys(),KT=this.KT;let i=0;while(i<KT.length-2&&t>KT[i+1]) i++;const u=smooth01((t-KT[i])/(KT[i+1]-KT[i]));
+        const H={x:lerp(k.H[i].x,k.H[i+1].x,u),y:lerp(k.H[i].y,k.H[i+1].y,u)};let tb=lerp(k.tb[i],k.tb[i+1],u);
+        // while the hand is planted the trunk stays within its reach (it leans toward the hand as far as it must)
+        if(i===2||i===3){const ra=(SEG.ua+SEG.fa)*.985,far=a=>Math.hypot(seg(H,k.T,a).x-k.Ph.x,seg(H,k.T,a).y-k.Ph.y)>ra;if(far(tb)) for(let dd=1;dd<=70;dd++){ if(!far(tb-dd)){ tb-=dd; break; } if(!far(tb+dd)){ tb+=dd; break; } }}
+        const S=seg(H,k.T,tb),r=(SEG.ua+ARM)*.98,mid=(a,b,f)=>({x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f}),dirv=(a,b)=>{const l=Math.hypot(b.x-a.x,b.y-a.y)||1;return {x:(b.x-a.x)/l,y:(b.y-a.y)/l};};
+        // the bell arm, straight up over the shoulder (the mistake lets it drift back)
+        const drift=bad?14*Math.sin(Math.PI*t)*BK.s:0,Wr={x:S.x-drift,y:S.y-r*(bad?.92:1)},E=bad?elbowNat(S,Wr,SEG.ua,ARM):mid(S,Wr,SEG.ua/(SEG.ua+ARM));
+        // the near (bent) leg: its foot planted, until it is the front foot of the lunge and stays
+        const K=ik(k.Ap,H,SEG.shin,SEG.thigh,1).e;
+        // the far leg
+        let K2,A2,toe2;const kneeOn=Kf=>({x:H.x+(Kf.x-H.x)*SEG.thigh/Math.max(1e-6,Math.hypot(Kf.x-H.x,Kf.y-H.y)),y:H.y+(Kf.y-H.y)*SEG.thigh/Math.max(1e-6,Math.hypot(Kf.x-H.x,Kf.y-H.y))});
+        if(t<=KT[3]){A2=k.A2f;K2=ik(A2,H,SEG.shin,SEG.thigh,1).e;toe2={x:A2.x+3,y:A2.y-14};}
+        else if(t<=KT[4]){const K3=ik(k.A2f,k.H[3],SEG.shin,SEG.thigh,1).e,kk=mid(K3,k.Kf,u);K2=kneeOn(kk);const d3=dirv(K3,k.A2f),d4=dirv(k.Kf,k.A2k),d={x:lerp(d3.x,d4.x,u),y:lerp(d3.y,d4.y,u)},dl=Math.hypot(d.x,d.y)||1;
+          // the swept shin keeps its length; where it would reach under the floor (or should lift) it turns up instead
+          let dx=d.x/dl,dy=d.y/dl;const yMax=-SEG.ankle*.7-6*Math.sin(Math.PI*u)*BK.s;if(K2.y+dy*SEG.shin>yMax){const ny=Math.max(-1,Math.min(1,(yMax-K2.y)/SEG.shin));dy=ny;dx=Math.sign(dx||-1)*Math.sqrt(1-ny*ny);}
+          A2={x:K2.x+dx*SEG.shin,y:K2.y+dy*SEG.shin};toe2={x:A2.x-12,y:A2.y+6};}
+        else if(i<6){const T2={x:k.A2k.x-13,y:-1},LLr=(SEG.shin+SEG.thigh)*.995,dA=Math.hypot(k.A2k.x-H.x,k.A2k.y-H.y);A2=dA>LLr?{x:H.x+(k.A2k.x-H.x)*LLr/dA,y:H.y+(k.A2k.y-H.y)*LLr/dA}:k.A2k;toe2=T2;
+          if(i===4){K2=kneeOn(k.Kf);const dd=dirv(k.Kf,k.A2k);A2={x:K2.x+dd.x*SEG.shin,y:K2.y+dd.y*SEG.shin};} else K2=ik(A2,H,SEG.shin,SEG.thigh,1).e;}
+        else{const LLr=(SEG.shin+SEG.thigh)*.995,T6={x:k.A2k.x-13,y:-1},dA=Math.hypot(k.A2k.x-H.x,k.A2k.y-H.y),Aup=dA>LLr?{x:H.x+(k.A2k.x-H.x)*LLr/dA,y:H.y+(k.A2k.y-H.y)*LLr/dA}:k.A2k,B={x:k.Ap.x-3*BK.s,y:-SEG.ankle},lift=6*Math.sin(Math.PI*u)*BK.s;
+          A2={x:lerp(Aup.x,B.x,u),y:lerp(Aup.y,B.y,u)-lift};const dd=Math.hypot(A2.x-H.x,A2.y-H.y);if(dd>LLr) A2={x:H.x+(A2.x-H.x)*LLr/dd,y:H.y+(A2.y-H.y)*LLr/dd};K2=ik(A2,H,SEG.shin,SEG.thigh,1).e;toe2=u>.9?{x:A2.x+14,y:A2.y}:{x:lerp(T6.x,A2.x+14,u),y:lerp(-1,A2.y,u)};}
+        // the far (support) arm
+        let E2,Wr2,palm2;const ra=(SEG.ua+SEG.fa)*.985,hangW={x:S.x+2*BK.s,y:S.y+ra},reachT=W=>{const dd=Math.hypot(W.x-S.x,W.y-S.y);return dd>ra?{x:S.x+(W.x-S.x)*ra/dd,y:S.y+(W.y-S.y)*ra/dd}:W;};
+        // lying, the arm rests straight along the floor toward the hip (a little out from the side)
+        const W0={x:S.x+Math.sqrt(Math.max(0,ra*ra*.96-(S.y+3*BK.s)*(S.y+3*BK.s))),y:-3*BK.s},W1={x:k.S1.x+3*BK.s+SEG.fa*.9,y:-3*BK.s};
+        if(i===0){Wr2=reachT(mid(W0,W1,u));palm2=0;}
+        else if(i===1){Wr2=reachT(mid(W1,k.Ph,u));palm2=lerp(0,Math.PI,u);}
+        else if(i<4){Wr2=k.Ph;palm2=Math.PI;}
+        else if(i===4){Wr2=reachT(mid(k.Ph,hangW,smooth01(u*1.4)));palm2=u<.25?Math.PI:undefined;}
+        else{Wr2=hangW;}
+        // the elbow by inverse kinematics; low down (lying and rolling up) the bend that stays above the floor
+        if(i<2){const c=[1,-1].map(g=>ik(S,Wr2,SEG.ua,SEG.fa,g).e);E2=c[0].y<c[1].y?c[0]:c[1];} else E2=elbowNat(S,Wr2,SEG.ua,SEG.fa);
+        const j={A:k.Ap,K,H,S,tb,E,Wr,K2,A2,toe2,E2,Wr2,W:Wr};if(palm2!==undefined) j.palm2=palm2;if(bad&&t>.1) j.uc=BAD;return j;},
+      scene(j,t,ph,bad,o){return {back:ground(-115,130), front:PROP.kb(j.Wr)+dash({x:j.S.x,y:j.S.y},{x:j.S.x,y:j.S.y-80},.35)};}}
   };
   // exercise → family, equipment, which cue (by index into its cues) to show in each phase (first move, hold, return,
   // hold; -1 for none), and which of its common mistakes the family's fault shows
@@ -10955,7 +11090,17 @@ const FIG=(function(){
     "Single-Arm Lat Pulldown":{f:"pulldown",bad:-1,cues:["One handle, arm straight overhead.","Pull the elbow down to the side.","Let the arm rise all the way."],badText:"Don’t lean back to pull."},
     "Iso-Lateral Pulldown":{f:"pulldown",iso:1,bad:-1,vb:"-72 -238 190 244",cues:["Thighs under the pad, arms long.","Drive the elbows down and back.","Let the handles rise all the way."],badText:"Don’t lean back to pull."},
     "Bayesian Cable Curl":{f:"curl",bayes:1,bad:-1,vb:"-110 -210 215 220",cues:["Facing away from the low pulley, arm back.","Curl without letting the elbow drift forward.","Lower to a full stretch."],badText:"Don’t let the elbow drift forward."},
-    "Overhead Cable Curl":{f:"ohcurl",bad:-1}
+    "Overhead Cable Curl":{f:"ohcurl",bad:-1},
+    "Two-Hand Kettlebell Swing":{f:"kbswing",mode:"swing",bad:-1},
+    "One-Arm Kettlebell Swing":{f:"kbswing",mode:"swing",bad:-1,cues:["One hand on the bell, hips back, flat back.","Snap the hips; the bell floats to chest height.","Guide it back between the legs and hinge."]},
+    "Kettlebell Snatch":{f:"kbswing",mode:"snatch",bad:-1,tempo:[.9,.4,.9,.2],cues:["Hike the bell back, hips loaded.","Snap the hips, pull high, punch through overhead.","Lock out, then let it fall back into the swing."],badText:"Don’t let the bell flip over and bang the wrist."},
+    "Kettlebell Clean":{f:"kbswing",mode:"clean",bad:-1,tempo:[.8,.5,.8,.2],cues:["Hike the bell back, hips loaded.","Snap the hips, keep the bell close, tuck the elbow.","Catch it soft in the rack at the chest."],badText:"Don’t let the bell crash onto the forearm."},
+    "Kettlebell High Pull":{f:"kbswing",mode:"highpull",bad:-1,cues:["Hike the bell back, hips loaded.","Snap the hips, then pull the elbow high and back.","Let the arm straighten as it swings back."],badText:"Don’t pull with the arm before the hips have snapped."},
+    "Kettlebell Clean & Press":{f:"kbswing",mode:"cleanpress",bad:-1,tempo:[1.6,.5,1.4,.3],cues:["Clean the bell to the rack.","Press it straight up to lockout.","Lower to the rack, then back into the swing."],badText:"Don’t lean back to press."},
+    "Kettlebell Windmill":{f:"windmill",bad:-1},
+    "Kettlebell Halo":{f:"halo",bad:-1},
+    "Turkish Get-Up":{f:"tgu",bad:-1},
+    "Thruster":{f:"thruster",bad:-1}
   };
   // centre of mass of body and load, in the side view (both limbs together). Segment masses and centres from Winter's
   // anthropometric tables: trunk .497 of body mass at its middle, head and neck .081, both thighs .200 (43% down from the
