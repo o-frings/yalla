@@ -1,5 +1,5 @@
-# minimal glTF (.glb) reader: node hierarchy, rest TRS, skins, animations sampled to global rotations/positions
-import json,struct,math
+# minimal glTF (.glb or .gltf with its .bin) reader: node hierarchy, rest TRS, skins, animations sampled to global rotations/positions
+import json,struct,math,os
 import numpy as np
 def qmul(a,b):
     x1,y1,z1,w1=a; x2,y2,z2,w2=b
@@ -15,8 +15,12 @@ def slerp(a,b,t):
     th=math.acos(d); return (math.sin((1-t)*th)*a+math.sin(t*th)*b)/math.sin(th)
 class GLB:
     def __init__(s,path):
-        b=open(path,'rb').read(); L=struct.unpack('<I',b[12:16])[0]; s.j=json.loads(b[20:20+L]); o=20+L
-        L2=struct.unpack('<I',b[o:o+4])[0]; s.bin=b[o+8:o+8+L2]
+        if path.lower().endswith('.gltf'):
+            # a .gltf (JSON) with its buffer in a .bin beside it
+            s.j=json.load(open(path)); s.bin=open(os.path.join(os.path.dirname(path),s.j['buffers'][0]['uri']),'rb').read()
+        else:
+            b=open(path,'rb').read(); L=struct.unpack('<I',b[12:16])[0]; s.j=json.loads(b[20:20+L]); o=20+L
+            L2=struct.unpack('<I',b[o:o+4])[0]; s.bin=b[o+8:o+8+L2]
         s.nodes=s.j['nodes']; s.parent={}
         for i,n in enumerate(s.nodes):
             for c in n.get('children',[]): s.parent[c]=i

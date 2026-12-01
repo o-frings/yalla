@@ -4176,22 +4176,22 @@ function personalBody(){ const g=id=>{ const m=mLatest(id); return m?m.v:null; }
   if($("measureClose")) $("measureClose").onclick=()=>closeSheet("Measure");
   if($("scrimMeasure")) $("scrimMeasure").onclick=()=>closeSheet("Measure");
 })();
-// ---- the 3D avatar on Me: Quaternius's jointed mannequin (CC0 1.0, quaternius.com), a man's or a woman's, shaped to the
-// person (avatarBody below: each body part's length from their height, sitting height, knee height and arm span, its
-// thickness from their tape girths, or from their weight and training when there is no tape), drawn like the exercise
-// figures: matte grey with an outline ring and darker joint rings, each muscle group's part filled in its map colour by
-// this week's sets (each face one colour, so the edges between groups stay crisp).
-// It moves on the mannequin's own 65-bone rig, skinned with dual quaternions. It stands at ease and waits the way people
+// ---- the 3D avatar on Me: Quaternius's Universal Base Characters (CC0 1.0, quaternius.com), a smooth human body, a
+// man's or a woman's, shaped to the person (avatarBody below: each body part's length from their height, sitting height,
+// knee height and arm span, its thickness from their tape girths, or from their weight and training when there is no
+// tape), drawn like the exercise figures: matte grey with an outline ring, the eyes and brows a shade darker, each
+// muscle group's patch (the neck's too) filled in its map colour by this week's sets, with soft curved borders.
+// It moves on the body's own 65-bone rig, skinned with dual quaternions. It stands at ease and waits the way people
 // do, strikes a bodybuilding pose now and then, and reacts when poked (Quaternius's Universal Animation Library clips,
 // CC0 1.0, made for this rig: a flinch for the body or the head, a nod and a head shake; the flex is posed here).
 // Physics: both feet stay planted (two-bone leg IK), a step only once the weight is on the other foot, the centre of
 // mass over the feet, knees and elbows bending only the way they can, the neck within what a neck does (all checked in
 // the tests). Drag to turn it; poke it and it reacts (a trained muscle: a flex for the arms, a nod elsewhere; an
-// untrained one: a head shake; the rest a flinch) and the muscle's panel opens. The file (avatar.bin.gz, about 0.4 MB)
+// untrained one: a head shake; the rest a flinch) and the muscle's panel opens. The file (avatar.bin.gz, about 0.5 MB)
 // loads the first time Me shows it and is kept by the service worker; without WebGL or gzip streams the flat figure stays. ----
 const AV3=(function(){
-  const NAMES=["","Chest","Shoulders","Biceps","Triceps","Core","Back","Glutes","Quads","Hamstrings","Calves","Forearms","Lower Back"], HEAD=99;
-  const Y0=.42, SRC="avatar.bin.gz?v=4", FPS=30;
+  const NAMES=["","Chest","Shoulders","Biceps","Triceps","Core","Back","Glutes","Quads","Hamstrings","Calves","Forearms","Lower Back","Neck"], HEAD=99;
+  const Y0=.42, SRC="avatar.bin.gz?v=5", FPS=30;
   let OLW=.9, OLFACE=1028;   // gl.FRONT: the outline is the back of the pushed-out body (1029, gl.BACK, if the mesh winds the other way)
   let data=null, loading=null, gl=null, cv=null, prog=null, U={}, A={}, B={}, nTri=0, ok=null;
   let yaw=Y0, pitch=.05, vyaw=0, raf=0, shapeKey="", lookKey="", tint={}, pick=0, onPick=null, onLost=null, ctr=[0,90,0], H=180, RW=55, t0=0;
@@ -4474,16 +4474,16 @@ const AV3=(function(){
   const rgb=c=>{ c=(c||"").trim(); if(c.startsWith("rgb")){ const m=c.match(/[\d.]+/g)||[136,136,136]; return [m[0]/255,m[1]/255,m[2]/255]; } if(!/^#[0-9a-f]{3,6}$/i.test(c)) return [.53,.53,.53];
     if(c.length===4) c="#"+c[1]+c[1]+c[2]+c[2]+c[3]+c[3]; const v=parseInt(c.slice(1,7),16); return [(v>>16&255)/255,(v>>8&255)/255,(v&255)/255]; };
   const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
-  // colour, in the exercise figures' style: the body in the figures' grey, the joint rings a shade darker, each muscle
+  // colour, in the exercise figures' style: the body in the figures' grey, the eyes and brows a shade darker, each muscle
   // group filled toward its map colour by this week's share of the set target (the picked one in full, the rest faded
   // while one is picked). Each face carries the four groups that can meet on it; the GPU picks one per pixel (see FS)
   function colors(){ const cs=getComputedStyle(document.documentElement),base=rgb(cs.getPropertyValue("--fig-base")||"#e9e9ee"),line=rgb(cs.getPropertyValue("--fig-outline")||"#c8c8ce");
-    const ring=mix(base,line,.55),tw=[0],out=[0,1,2,3].map(()=>new Float32Array(3*nDraw));
+    const ring=mix(base,line,.55),feat=[0,ring,mix(base,line,1.6),mix(base,line,1.3)],tw=[0],out=[0,1,2,3].map(()=>new Float32Array(3*nDraw));
     for(let r=1;r<NAMES.length;r++){ const a=tint[NAMES[r]]>0?(.22+.78*Math.min(1,tint[NAMES[r]])):0; tw[r]=pick===r?Math.max(a,.9):(pick?a*.3:a); }
     const col=r=>r&&tw[r]>0?mix(base,rgb((typeof MCOLOR!=="undefined"&&MCOLOR[NAMES[r]])||"#888"),tw[r]):base;
     for(let f=0;f<mdl.nt;f++){ const jr=mdl.part[mdl.tri[3*f]];
-      // a joint ring: a shade darker than what it sits on
-      for(let i=0;i<4;i++){ const r=mdl.quad[4*f+i],c=jr?(r&&tw[r]>0?mix(col(r),line,.15):ring):col(r),C4=out[i]; for(let k=0;k<3;k++){ const d=9*f+3*k; C4[d]=c[0];C4[d+1]=c[1];C4[d+2]=c[2]; } } }
+      // an eye or a brow (part 2 or 3): darker, as the figures draw features; a joint ring (part 1, older files) a shade darker than what it sits on
+      for(let i=0;i<4;i++){ const r=mdl.quad[4*f+i],c=jr>1?feat[jr]:jr?(r&&tw[r]>0?mix(col(r),line,.15):ring):col(r),C4=out[i]; for(let k=0;k<3;k++){ const d=9*f+3*k; C4[d]=c[0];C4[d+1]=c[1];C4[d+2]=c[2]; } } }
     return out; }
   // ---- WebGL 1, matte and flat like the figures: two soft light bands from the camera's upper left, no shine, and an
   // outline ring drawn as the body's back faces pushed out a little (the figures' outline colour) ----
@@ -4520,7 +4520,7 @@ const AV3=(function(){
     if(!live) lastPose=0;
     draw(); if(more||live||react) raf=requestAnimationFrame(loop); }
   const kick=()=>{ if(!raf) raf=requestAnimationFrame(loop); };
-  // ---- picking: a ray from the camera against every drawn triangle (Möller–Trumbore); the head and neck count as the head ----
+  // ---- picking: a ray from the camera against every drawn triangle (Möller–Trumbore); the head counts as the head, the neck as the Neck ----
   function pickAt(x,y){ const v=view(),w=cv.clientWidth,h=cv.clientHeight,dx=(2*x/w-1)*v.asp/v.f,dy=(1-2*y/h)/v.f,Rm=rot(),W=new Float32Array(3*nDraw);
     for(let i=0;i<nDraw;i++){ const a=PD[3*i]-ctr[0],b=PD[3*i+1]-ctr[1],c=PD[3*i+2]-ctr[2]; W[3*i]=Rm[0]*a+Rm[3]*b+Rm[6]*c; W[3*i+1]=Rm[1]*a+Rm[4]*b+Rm[7]*c; W[3*i+2]=Rm[2]*a+Rm[5]*b+Rm[8]*c; }
     const oz=v.dist; let best=1e9,hit=-1;
@@ -4551,8 +4551,8 @@ const AV3=(function(){
     canvas.addEventListener("webglcontextrestored",()=>{ onLost&&onLost(); });
     if(window.IntersectionObserver) new IntersectionObserver(es=>{ visible=es[es.length-1].isIntersecting; if(visible) kick(); }).observe(canvas);
     document.addEventListener("visibilitychange",()=>{ if(!document.hidden) kick(); }); }
-  // what each face is: a muscle region, or the head (the head and neck bones), for picking
-  function assemble(){ const nt=mdl.nt,t=mdl.tri,bi=data.bi,hd=new Set([bi.Head,bi.neck_01]); nDraw=3*nt;
+  // what each face is: a muscle region, or the head (the head bone), for picking
+  function assemble(){ const nt=mdl.nt,t=mdl.tri,bi=data.bi,hd=new Set([bi.Head]); nDraw=3*nt;
     P=new Float32Array(3*mdl.n); N=new Float32Array(3*mdl.n); PD=new Float32Array(3*nDraw); ND=new Float32Array(3*nDraw);
     const code=new Uint8Array(nDraw); for(let f=0;f<nt;f++){ let h=0; for(let k=0;k<3;k++) if(hd.has(mdl.wi[4*t[3*f+k]])) h++; const c=h>=2?HEAD:0; code[3*f]=code[3*f+1]=code[3*f+2]=c; }
     const st=new Float32Array(2*nDraw); for(let i=0;i<2*nDraw;i+=2){ st[i]=mdl.st[i]/100; st[i+1]=mdl.st[i+1]/1000; }
@@ -4592,7 +4592,7 @@ function avatarBody(){ const pb=personalBody(),sx=pb.sex,R=AV_REF[sx],H=pb.H||(s
   const ds=pb.sit?pb.sit-R.sit*k:0, dk=pb.knee?pb.knee-R.knee*k:0, da=pb.span?(pb.span-R.span*k)/2:0;
   return {sex:sx, H:Math.round(H*10)/10, dlen:{torso:+ds.toFixed(1), thigh:+(-ds-dk).toFixed(1), shin:+dk.toFixed(1), arm:+da.toFixed(1)}, kg:kgs}; }
 function avTints(){ const det=expandLegacyMtot(weeklyEquiv(muscleVolume(7,"sets","total").totals,7)||{}), tint={};
-  GAUGE_GROUPS.concat(["Forearms","Lower Back"]).forEach(g=>{ const v=gaugeVal(det,g); if(v>0) tint[g]=v/WEEKLY_SET_TARGET; });
+  GAUGE_GROUPS.concat(["Forearms","Lower Back","Neck"]).forEach(g=>{ const v=gaugeVal(det,g); if(v>0) tint[g]=v/WEEKLY_SET_TARGET; });
   return {det, tint}; }
 // a muscle's panel, shared by the balance sheet's map and the avatar card: this week's sets, the tape trend where the
 // tape shows that muscle, and the actions
