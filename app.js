@@ -8435,6 +8435,10 @@ const FIG=(function(){
     const phi=Math.atan2(dy,dx),al=Math.acos((a*a+d*d-b*b)/(2*a*d)),g=phi+sign*al,e={x:s.x+a*Math.cos(g),y:s.y+a*Math.sin(g)};
     const ex=h.x-e.x,ey=h.y-e.y,el=Math.hypot(ex,ey)||1;return {e,w:{x:e.x+b*ex/el,y:e.y+b*ey/el}};}
   // the elbow for a hand at w that bends the way an elbow can: the forearm folds toward the front of the upper arm
+  // two-bone elbow with the given lengths, the elbow on the side sg points to along x (-1: back toward the feet or the wall)
+  function elbowOf2(s,w,l1,l2,sg){const c=[1,-1].map(g=>ik(s,w,l1,l2,g).e);return (c[0].x-c[1].x)*sg>=0?c[0]:c[1];}
+  // the same with the natural bend (the forearm toward the front of the upper arm), as elbowOf
+  function elbowNat(s,w,l1,l2){const c=[1,-1].map(g=>ik(s,w,l1,l2,g).e).map(e=>{const L=Math.hypot(e.x-s.x,e.y-s.y)||1,T={x:(e.x-s.x)/L,y:(e.y-s.y)/L};return {e,k:(w.x-e.x)*T.y-(w.y-e.y)*T.x};});return (c[0].k>=c[1].k?c[0]:c[1]).e;}
   function elbowOf(s,w){const c=[1,-1].map(g=>ik(s,w,SEG.ua,ARM,g).e).map(e=>{const L=Math.hypot(e.x-s.x,e.y-s.y)||1,T={x:(e.x-s.x)/L,y:(e.y-s.y)/L},n={x:T.y,y:-T.x};return {e,k:(w.x-e.x)*n.x+(w.y-e.y)*n.y};});return (c[0].k>=c[1].k?c[0]:c[1]).e;}
   // the knee for a foot at a and hip at h that bends the way a knee can: the shank folds toward the back of the thigh
   function kneeOf(a,h){const c=[1,-1].map(g=>ik(a,h,SEG.shin,SEG.thigh,g).e).map(k=>{const L=Math.hypot(h.x-k.x,h.y-k.y)||1,T={x:(h.x-k.x)/L,y:(h.y-k.y)/L},nf={x:-T.y,y:T.x};return {k,s:(a.x-k.x)*nf.x+(a.y-k.y)*nf.y};});return (c[0].s<=c[1].s?c[0]:c[1]).k;}
@@ -8876,21 +8880,36 @@ const FIG=(function(){
     // is vertical so the forearms stay vertical under the bar, the elbows below the bench top at the bottom (the upper
     // arm out at about 45°, so it looks short from the side). The lifter rests on the bench, so balance is not at stake;
     // the bar always stays over the chest or the shoulders. The mistake lifts the hips off the bench to press.
+    // Floor press: lying on the floor, knees bent and feet flat; the bar stops when the upper arms (out at about 45°)
+    // touch the floor, a few centimetres above the chest. Smith machine: the bar runs on rails, so it travels straight
+    // up and down over the touch point (lockout is then over the chest, a little in front of the shoulders). Decline:
+    // the bench tips the head down about 15°, the knees hooked over a pad and the ankles under a roller.
     bench:{vb:"-104 -178 182 184", tempo:[1.6,.5,1.2,.8], glow:t=>t, stretch:["Chest"],
+      cues:["Shoulder blades pinched, feet planted.","Lower the bar to the chest under control.","Press up and back over the shoulders."], badText:"Don’t lift the hips off the bench to press.",
+      hy(o){return o&&o.floor?-(2+14*BK.hips)*BK.s:-44-13*BK.s;},
       pose(t,ph,bad,o){o=o||{};const inc=(o.incline||0)*R,lift=bad&&ph===2?10*Math.sin(Math.PI*(1-t)):0;
-        const T=SEG.torso,hy=-44-13*BK.s,S={x:-T*Math.cos(inc),y:hy-T*Math.sin(inc)},a=inc-Math.asin(lift/T);
-        const H={x:S.x+T*Math.cos(a),y:S.y+T*Math.sin(a)},A={x:37.5*BK.kl,y:-SEG.ankle},K=ik(A,H,SEG.shin,SEG.thigh,1).e;
+        const T=SEG.torso,hy=this.hy(o),S={x:-T*Math.cos(inc),y:hy-T*Math.sin(inc)},a=inc-Math.asin(lift/T);
+        const H={x:S.x+T*Math.cos(a),y:S.y+T*Math.sin(a)};let legs;
+        if(inc<0){const K=seg(H,SEG.thigh,52),Ak=seg(K,SEG.shin,168),toe=seg(Ak,15,78);legs={K,Ak,toe};}
+        else{const A={x:37.5*BK.kl,y:-SEG.ankle};legs={A,K:ik(A,H,SEG.shin,SEG.thigh,1).e};}
         const u={x:(S.x-H.x)/SEG.torso,y:(S.y-H.y)/SEG.torso},tb=Math.atan2(u.x,-u.y)/R,fw={x:-u.y,y:u.x};
-        const path=this.path(o),B=path(t),E={x:B.x,y:B.y+ARM*.955};
-        return {A,K,H,S,tb,E,Wr:B,tc:lift>1?BAD:0};},
+        const path=this.path(o),B=path(t);let E={x:B.x,y:B.y+ARM*.955};if(Math.hypot(E.x-S.x,E.y-S.y)>SEG.ua) E=elbowOf(S,B);
+        return Object.assign({H,S,tb,E,Wr:B,tc:lift>1?BAD:0},legs);},
       // the bar's J: lockout over the shoulder, touch on the chest, vertical near the bottom
-      path(o){o=o||{};const inc=(o.incline||0)*R,T=SEG.torso,hy=-44-13*BK.s,H={x:0,y:hy},S={x:-T*Math.cos(inc),y:hy-T*Math.sin(inc)};
-        const u={x:(S.x-H.x)/SEG.torso,y:(S.y-H.y)/SEG.torso},fw={x:-u.y,y:u.x},s=o.touch||(inc?.86:.72),d=SURF.torso.f(s)+GAP+RIM+1.4-(o.deep||0);
-        const B0={x:S.x,y:S.y-(SEG.ua+ARM)*.97},B1={x:H.x+(S.x-H.x)*s+fw.x*d,y:H.y+(S.y-H.y)*s+fw.y*d},C={x:B1.x,y:(B0.y+B1.y)/2};
+      path(o){o=o||{};const inc=(o.incline||0)*R,T=SEG.torso,hy=this.hy(o),H={x:0,y:hy},S={x:-T*Math.cos(inc),y:hy-T*Math.sin(inc)};
+        const u={x:(S.x-H.x)/SEG.torso,y:(S.y-H.y)/SEG.torso},fw={x:-u.y,y:u.x},s=o.touch||(inc>0?.86:.72),d=SURF.torso.f(s)+GAP+RIM+1.4-(o.deep||0);
+        let B0={x:S.x,y:S.y-(SEG.ua+ARM)*.97},B1={x:H.x+(S.x-H.x)*s+fw.x*d,y:H.y+(S.y-H.y)*s+fw.y*d};
+        // on the floor the elbows reach the floor first: the bar stops a forearm above them
+        if(o.floor) B1={x:B1.x,y:Math.min(B1.y,-4*BK.s-ARM*.955)};
+        if(o.smith){const L=(SEG.ua+ARM)*.97,dx=B1.x-S.x;B0={x:B1.x,y:S.y-Math.sqrt(Math.max(0,L*L-dx*dx))};const b0=B0,b1=B1;return t=>({x:b1.x,y:lerp(b0.y,b1.y,t)});}
+        const C={x:B1.x,y:(B0.y+B1.y)/2};
         return t=>({x:(1-t)*(1-t)*B0.x+2*(1-t)*t*C.x+t*t*B1.x,y:(1-t)*(1-t)*B0.y+2*(1-t)*t*C.y+t*t*B1.y});},
       scene(j,t,ph,bad,o){const inc=o.incline||0,path=this.path(o),pts=[];for(let i=0;i<=12;i++) pts.push(path(i/12));
-        const pad=inc?'<rect x="-16" y="-44" width="38" height="6" rx="3" fill="var(--fill)"/><rect x="-92" y="-46" width="88" height="6" rx="3" fill="var(--fill)" transform="rotate('+inc+' -4 -46)"/>'
-          :'<rect x="-92" y="-44" width="114" height="6" rx="3" fill="var(--fill)"/>';
+        if(o.floor) return {back:ground(-100,80), front:trace(pts,ph===0||ph===2?.9:.35)+(o.prop==="db"?PROP.db(j.Wr):o.prop==="kb"?PROP.kb(j.Wr):disc(j.Wr,16))};
+        const rails=o.smith?'<rect x="'+f1(path(0).x+8)+'" y="-205" width="3" height="205" fill="var(--fill)"/><rect x="'+f1(path(0).x-12)+'" y="-205" width="3" height="205" fill="var(--fill)"/>':"";
+        const hook=inc<0?'<circle cx="'+f1(j.K.x-3)+'" cy="'+f1(j.K.y+8)+'" r="5" fill="var(--fill)"/><circle cx="'+f1(j.Ak.x+8)+'" cy="'+f1(j.Ak.y+2)+'" r="5" fill="var(--fill)"/><rect x="'+f1(j.Ak.x+6)+'" y="'+f1(j.Ak.y+2)+'" width="4" height="'+f1(-j.Ak.y-2)+'" fill="var(--fill)"/>':"";
+        const pad=hook+rails+(inc?'<rect x="-16" y="-44" width="38" height="6" rx="3" fill="var(--fill)"/><rect x="-92" y="-46" width="88" height="6" rx="3" fill="var(--fill)" transform="rotate('+inc+' -4 -46)"/>'
+          :'<rect x="-92" y="-44" width="114" height="6" rx="3" fill="var(--fill)"/>');
         const legs='<rect x="-74" y="-38" width="4" height="38" rx="2" fill="var(--fill)"/><rect x="8" y="-38" width="4" height="38" rx="2" fill="var(--fill)"/>';
         return {back:ground(-100,80)+legs+pad, front:trace(pts,ph===0||ph===2?.9:.35)+(o.prop==="db"?PROP.db(j.Wr):disc(j.Wr,16))};}},
     // Pull-up. The hands hang from a fixed bar, so the centre of mass of the body (and any belt weight) stays straight
@@ -8943,8 +8962,12 @@ const FIG=(function(){
       pose(t,ph,bad,o){o=o||{};if(o.renegade){const b=this.pose(0,0,bad,Object.assign({},o,{renegade:0,hands:9*BK.s})),u={x:(b.S.x-b.H.x)/SEG.torso,y:(b.S.y-b.H.y)/SEG.torso},
           W0=b.Wr,W1={x:b.H.x+(b.S.x-b.H.x)*.42,y:b.H.y+(b.S.y-b.H.y)*.42},C={x:W0.x,y:W1.y},W={x:(1-t)*(1-t)*W0.x+2*(1-t)*t*C.x+t*t*W1.x,y:(1-t)*(1-t)*W0.y+2*(1-t)*t*C.y+t*t*W1.y};
           const j=Object.assign({},b,{E2:b.E,Wr2:b.Wr,E:ik(b.S,W,SEG.ua,ARM,1).e,Wr:W,reneg:1});delete j.palm;return j;}
+        if(o.wall) return this.wallPose(t,bad);
+        if(o.pike) return this.pikePose(t,bad);
+        if(o.hspu) return this.hspuPose(o.hold?0:t,bad,o);
+        // a deficit: the hands on blocks, the chest still going down to a fist off the floor, below the hands
         const knee=!!o.knees,hb=o.hands||0,fb=o.feet||0,len=knee?SEG.thigh+SEG.torso:SEG.shin+SEG.thigh+SEG.torso;
-        const piv=knee?{x:0,y:-6*BK.s}:{x:0,y:-15*BK.s-fb},Ht=-2.8*BK.s-hb,top=Ht-SEG.fa-SEG.ua*.95,bot=-(8+SURF.torso.f(.78)+GAP+RIM)-hb;
+        const piv=knee?{x:0,y:-6*BK.s}:{x:0,y:-15*BK.s-fb},Ht=-2.8*BK.s-hb,top=Ht-SEG.fa-SEG.ua*.95,bot=-(8+SURF.torso.f(.78)+GAP+RIM)-(o.deficit?0:hb);
         const th0=Math.asin((piv.y-top)/len),xs=len*Math.cos(th0),W={x:xs-(o.under||0),y:Ht};
         const h=lerp(top,bot+this.tilt(piv,bot,len),t),th=Math.asin((piv.y-h)/len),c={x:Math.cos(th),y:-Math.sin(th)},at=d=>({x:piv.x+c.x*d,y:piv.y+c.y*d});
         const sag=bad?lerp(5,11,t):0;let K,H,A,Ak,toe;
@@ -8952,10 +8975,38 @@ const FIG=(function(){
         if(sag){H={x:H.x-c.y*sag,y:H.y+c.x*sag};if(!knee) K={x:K.x-c.y*sag*.5,y:K.y+c.x*sag*.5};}
         const S=at(len),tb=Math.atan2(S.x-H.x,-(S.y-H.y))/R,E=ik(S,W,SEG.ua*(o.ua||.85),SEG.fa,1).e;
         return {K,H,S,tb,E,Wr:W,palm:0,Ak,toe,tc:bad?BAD:0,piv,line:[knee?K:A,S]};},
-      scene(j,t,ph,bad,o){if(o.renegade){const pts=[];for(let i=0;i<=10;i++) pts.push(this.pose(i/10,0,false,o).Wr);
+      // Wall push-up: standing, leaning into a wall, the body one straight line pivoting on the ankles (feet flat), the
+      // hands on the wall at shoulder height; the chest comes to a few centimetres from the wall.
+      wallPose(t,bad){const A={x:0,y:-SEG.ankle},len=SEG.shin+SEG.thigh+SEG.torso,r=(SEG.ua*.85+SEG.fa)*.98,th0=72*R,S0={x:len*Math.cos(th0),y:A.y-len*Math.sin(th0)},W={x:S0.x+r*Math.cos(-12*R),y:S0.y-r*Math.sin(-12*R)};
+        const sx=W.x-24*BK.s,th1=Math.acos(sx/len),th=lerp(th0,th1,t),c={x:Math.cos(th),y:-Math.sin(th)},at=d=>({x:A.x+c.x*d,y:A.y+c.y*d}),sag=bad?lerp(4,10,t):0;
+        let K=at(SEG.shin),H=at(SEG.shin+SEG.thigh);if(sag){H={x:H.x-c.y*sag,y:H.y+c.x*sag};K={x:K.x-c.y*sag*.5,y:K.y+c.x*sag*.5};}
+        const S=at(len),tb=Math.atan2(S.x-H.x,-(S.y-H.y))/R,E=elbowNat(S,W,SEG.ua*.85,SEG.fa);
+        return {A,K,H,S,tb,E,Wr:W,palm:-Math.PI/2,toe:{x:A.x+15*BK.s,y:-1.5},Ak:A,tc:bad?BAD:0,wall:W.x,line:[A,S]};},
+      // Pike push-up: hips high, the body an upside-down V on the toes and the hands; the head lowers toward the floor
+      // just in front of the hands while the hips travel forward a little (the legs pivot on the toes), the elbows bending
+      // back toward the feet. The centre of mass stays between toes and hands.
+      pikePose(t,bad){const A={x:0,y:-15*BK.s},LL=SEG.shin+SEG.thigh,T=SEG.torso,rt=(SEG.ua*.95+SEG.fa)*.98,Ht=-2.8*BK.s,ph0=58*R,H0={x:A.x+LL*Math.cos(ph0),y:A.y-LL*Math.sin(ph0)};
+        const cb=Math.min(1,(Ht-H0.y)/(T+rt)),b0=Math.acos(cb),W={x:H0.x+(T+rt)*Math.sin(b0),y:Ht},S0={x:H0.x+T*Math.sin(b0),y:H0.y+T*Math.cos(b0)},S1={x:W.x-9*BK.s,y:-29*BK.s};
+        const S={x:lerp(S0.x,S1.x,t),y:lerp(S0.y,S1.y,t)},dx=S.x-A.x,dy=S.y-A.y,D=Math.hypot(dx,dy),a=(LL*LL-T*T+D*D)/(2*D),h=Math.sqrt(Math.max(0,LL*LL-a*a)),m={x:A.x+dx/D*a,y:A.y+dy/D*a};
+        const c1={x:m.x-dy/D*h,y:m.y+dx/D*h},c2={x:m.x+dy/D*h,y:m.y-dx/D*h};let H=c1.y<c2.y?c1:c2;if(bad) H={x:H.x-6*t,y:H.y+10*t};
+        const K={x:A.x+(H.x-A.x)*SEG.shin/LL,y:A.y+(H.y-A.y)*SEG.shin/LL},tb=Math.atan2(S.x-H.x,-(S.y-H.y))/R,E=elbowOf2(S,W,SEG.ua*.95,SEG.fa,-1);
+        return {A,K,H,S,tb,E,Wr:W,palm:0,Ak:A,toe:{x:A.x+5,y:A.y+14},tc:bad?BAD:0,line:[A,H]};},
+      // Handstand push-up against a wall: upside down on the hands, heels resting on the wall behind; the hands bear the
+      // weight, so the body's lean is solved to keep its centre of mass straight over them. The head lowers to just off
+      // the floor in front of the hands, the elbows bending back toward the wall; the hold stays at the top. The mistake
+      // arches the lower back (a banana).
+      hspuPose(t,bad,o){const W={x:0,y:-2.8*BK.s},wallX=-22*BK.s,T=SEG.torso,LL=SEG.thigh+SEG.shin,ht=(SEG.ua*.95+SEG.fa)*.98,hb=32*BK.s,h=lerp(ht,hb,t),S={x:lerp(0,9,t)*BK.s,y:W.y-h};
+        const build=lam=>{const H={x:S.x-T*Math.sin(lam*R)+(bad?9*smooth01(t+.3):0),y:S.y-T*Math.cos(lam*R)},Akx=wallX+6,sa=Math.max(-1,Math.min(1,(H.x-Akx)/LL)),ca=Math.sqrt(1-sa*sa),Ak={x:H.x-LL*sa,y:H.y-LL*ca},K={x:H.x+(Ak.x-H.x)*SEG.thigh/LL,y:H.y+(Ak.y-H.y)*SEG.thigh/LL};
+          const tb=Math.atan2(S.x-H.x,-(S.y-H.y))/R;return {S,H,K,Ak,toe:{x:Ak.x-(Ak.x-H.x)/LL*14,y:Ak.y-(Ak.y-H.y)/LL*14},tb,Wr:W,palm:0,E:elbowOf2(S,W,SEG.ua*.95,SEG.fa,-1)};};
+        const j=balance(build,W.x+3*BK.s,-25,35,0);if(bad) j.tc=BAD;j.wall=wallX;j.line=[S,j.Ak];return j;},
+      scene(j,t,ph,bad,o){if(o.wall) return {back:ground(-26,150)+'<rect x="'+f1(j.wall+3)+'" y="-198" width="10" height="198" fill="var(--fill)"/>', front:dash(j.line[0],j.line[1],bad?.95:.45,bad?BAD:GUIDE)};
+        if(o.pike) return {back:ground(-26,178), front:dash(j.line[0],j.line[1],bad?.95:.45,bad?BAD:GUIDE)};
+        if(o.hspu) return {back:ground(-88,88)+'<rect x="'+f1(j.wall-10)+'" y="-233" width="10" height="233" fill="var(--fill)"/>', front:dash(j.line[0],j.line[1],bad?.95:.45,bad?BAD:GUIDE)};
+        if(o.renegade){const pts=[];for(let i=0;i<=10;i++) pts.push(this.pose(i/10,0,false,o).Wr);
           return {back:ground(-26,178)+disc({x:j.Wr2.x,y:-9*BK.s},9), front:disc(j.Wr,9)+trace(pts,ph<2?.9:.4)+dash(j.line[0],j.line[1],bad?.95:.45,bad?BAD:GUIDE)};}
         const hb=o.hands||0,fb=o.feet||0,[a,b]=j.line;
-        let rig="";if(hb) rig+='<rect x="'+f1(j.Wr.x-14)+'" y="'+f1(-hb)+'" width="34" height="'+hb+'" rx="4" fill="var(--fill)"/>';
+        let rig="";if(hb&&o.rings) rig+=ln({x:j.Wr.x+2,y:-148},{x:j.Wr.x+2,y:j.Wr.y-10},1.6,"var(--l3)")+'<circle cx="'+f1(j.Wr.x+2)+'" cy="'+f1(j.Wr.y-3)+'" r="7" fill="none" stroke="var(--l3)" stroke-width="2.4"/>';
+        else if(hb) rig+='<rect x="'+f1(j.Wr.x-(o.deficit?8:14))+'" y="'+f1(-hb)+'" width="'+(o.deficit?20:34)+'" height="'+hb+'" rx="'+(o.deficit?2:4)+'" fill="var(--fill)"/>';
         if(fb) rig+='<rect x="-18" y="'+f1(-fb)+'" width="34" height="'+fb+'" rx="4" fill="var(--fill)"/>';
         return {back:ground(-26,178)+rig, front:dash(a,b,bad?.95:.45,bad?BAD:GUIDE)};}},
     // Dip on parallel bars. The hands are the only support, so the centre of mass stays straight above them in every
@@ -9275,8 +9326,11 @@ const FIG=(function(){
     // bench, so balance is not at stake. The mistake lets the upper arms swing (the JM press: the bar drops toward the face).
     lyingext:{vb:"-140 -180 210 186", tempo:[1.6,.5,1.2,.6], glow:t=>t, stretch:["Triceps"], caps:[0,1,2,-1],
       cues:["Upper arms tipped slightly back, still.","Lower the weight past the top of the head.","Straighten the elbows fully."], badText:"Don’t let the upper arms swing; only the elbows move.",
-      M:{bar:{ua:-10,fa:-95,prop:"curlbar"},db:{ua:-15,fa:-115,prop:"db"},jm:{jm:1,prop:"curlbar"}},
+      // Tate press: dumbbells over the chest, the elbows flared out to the sides (the upper arms look short from the side)
+      // and still; the forearms tip in toward the chest until the dumbbells touch it, then press back up.
+      M:{bar:{ua:-10,fa:-95,prop:"curlbar"},db:{ua:-15,fa:-115,prop:"db"},jm:{jm:1,prop:"curlbar"},tate:{tate:1,prop:"db"}},
       pose(t,ph,bad,o){o=o||{};const m=this.M[o.mode||"bar"],b=FAM.bench.pose(0,0,false,{}),S=b.S,j={A:b.A,K:b.K,H:b.H,S,tb:b.tb};
+        if(m.tate){const a=bad?lerp(6,40,t):6,E=seg(S,SEG.ua*.78,a),W=seg(E,ARM*.86,lerp(a,96,t));return Object.assign(j,{E,Wr:W,uc:bad&&t>.2?BAD:0});}
         if(m.jm){const B0={x:S.x+2*BK.s,y:S.y-(SEG.ua+ARM)*.995},B1=bad?{x:S.x-15*BK.s,y:S.y-9*BK.s}:{x:S.x-3*BK.s,y:S.y-24*BK.s},W={x:lerp(B0.x,B1.x,t),y:lerp(B0.y,B1.y,t)};
           const e1=ik(S,W,SEG.ua,ARM,1).e,e2=ik(S,W,SEG.ua,ARM,-1).e;return Object.assign(j,{E:e1.x>e2.x?e1:e2,Wr:W,uc:bad&&t>.3?BAD:0});}   // the elbows toward the feet
         const a=bad?m.ua+40*t:m.ua,E=seg(S,SEG.ua,a),W=seg(E,ARM,a+(m.fa-m.ua)*t);return Object.assign(j,{E,Wr:W,uc:bad&&t>.2?BAD:0});},
@@ -10267,7 +10321,58 @@ const FIG=(function(){
         const Lm=(SEG.ua+ARM)*.99,dy=Math.max(...[0,1].map(i=>{const h=Math.hypot(grips[i].x-j.sh[i].x,grips[i].z-j.sh[i].z);return G.y-Math.sqrt(Math.max(0,Lm*Lm-h*h))-j.sh[i].y;})),up=p=>v3(p.x,p.y+dy,p.z);
         ["Hc","Sc"].forEach(k=>j[k]=up(j[k]));["sh","hip","kn","an"].forEach(k=>j[k]=j[k].map(up));
         [0,1].forEach(i=>arm3(j,i,grips[i],v3(i?1:-1,0,0)));j.legf=v3(0,0,1);if(bad&&t>.2) j.tc=BAD;return j;},
-      scene(j,t,ph,bad,o){return {back:'<rect x="-50" y="-237" width="100" height="4" rx="2" fill="var(--l3)"/>', front:""};}}
+      scene(j,t,ph,bad,o){return {back:'<rect x="-50" y="-237" width="100" height="4" rx="2" fill="var(--l3)"/>', front:""};}},
+    // Seated machine presses, from the side: sitting on the seat, the back against a pad reclined a little, feet on the
+    // floor. The handles ride on levers that swing from a pivot overhead, so the hands follow an arc from beside the
+    // chest out to straight arms: forward at chest height (chest press, iso-lateral), forward and up (incline), forward
+    // and down (decline). The shoulder press runs on a guide, straight up from beside the shoulders to lockout over
+    // them. Forearms stay in line with the push; the stack rises as far as the handle travels. Seat and pad hold the
+    // body, so balance is not at stake. The mistake lets the shoulders roll forward off the pad at the end.
+    mpress:{vb:"-80 -215 230 221", tempo:[1,.5,1.6,.6], glow:t=>t, stretch:["Chest"], caps:[0,1,2,-1],
+      cues:["Back flat on the pad, shoulders down.","Press until the arms are long.","Return slowly until the hands are by the chest."], badText:"Don’t let the shoulders roll forward off the pad.",
+      M:{chest:{tb:-8,dir:0},iso:{tb:-8,dir:4},incline:{tb:-16,dir:-34},decline:{tb:-6,dir:24},shoulder:{tb:-10,up:1}},
+      // the rest of the body and where the handles start and end
+      base(m){const H={x:0,y:-42-15*BK.s},A={x:40*BK.kl,y:-SEG.ankle},K=ik(A,H,SEG.shin,SEG.thigh,1).e,S=seg(H,SEG.torso,m.tb),u={x:(S.x-H.x)/SEG.torso,y:(S.y-H.y)/SEG.torso},fw={x:-u.y,y:u.x},r=(SEG.ua+ARM)*.96;
+        let W0,d;if(m.up){W0={x:S.x+3*BK.s,y:S.y-4*BK.s};d={x:0,y:-1};}else{const s=.8;W0={x:H.x+(S.x-H.x)*s+fw.x*(SURF.torso.f(s)+GAP+RIM+5),y:H.y+(S.y-H.y)*s+fw.y*(SURF.torso.f(s)+GAP+RIM+5)};d={x:Math.cos(m.dir*R),y:Math.sin(m.dir*R)};}
+        const dl=Math.hypot(d.x,d.y);d={x:d.x/dl,y:d.y/dl};const q={x:W0.x-S.x,y:W0.y-S.y},b=q.x*d.x+q.y*d.y,c=q.x*q.x+q.y*q.y-r*r,L=-b+Math.sqrt(Math.max(0,b*b-c)),W1={x:W0.x+d.x*L,y:W0.y+d.y*L};
+        return {A,K,H,S,W0,W1};},
+      path(o){const m=this.M[o.mode||"chest"],b=this.base(m);if(m.up) return t=>({x:lerp(b.W0.x,b.W1.x,t),y:lerp(b.W0.y,b.W1.y,t)});const f=FAM.rowsup.lever(b.W0,b.W1,true);return f;},
+      pose(t,ph,bad,o){o=o||{};const m=this.M[o.mode||"chest"],b=this.base(m),roll=bad?14*smooth01((t-.5)/.5):0,tb=m.tb+roll,S=seg(b.H,SEG.torso,tb),W=this.path(o)(t);
+        return {A:b.A,K:b.K,H:b.H,S,tb,E:elbowOf(S,W),Wr:W,tc:bad&&t>.5?BAD:0};},
+      scene(j,t,ph,bad,o){const m=this.M[o.mode||"chest"],path=this.path(o),W0=path(0),H=j.H,u={x:Math.sin(m.tb*R),y:-Math.cos(m.tb*R)},bk={x:u.y,y:-u.x},q=(a,b)=>f1(H.x+bk.x*a+u.x*b)+','+f1(H.y+bk.y*a+u.y*b);
+        let back=ground(-75,150)+'<rect x="-18" y="-42" width="40" height="6" rx="3" fill="var(--fill)"/><rect x="0" y="-36" width="4" height="36" fill="var(--fill)"/><polygon points="'+q(13.4,-6)+' '+q(13.4,66)+' '+q(19.4,66)+' '+q(19.4,-6)+'" fill="var(--fill)"/>';
+        const trav=Math.hypot(j.Wr.x-W0.x,j.Wr.y-W0.y);back+='<rect x="-58" y="-212" width="4" height="212" fill="var(--fill)"/>'+stackR(-50,{x:-52,y:-200},trav*.8);
+        let front="";if(path.pivot){const P=path.pivot;back+=ln({x:-56,y:P.y},P,4,"var(--fill)");front=ln(P,j.Wr,3,"var(--l3)")+'<circle cx="'+f1(P.x)+'" cy="'+f1(P.y)+'" r="4" fill="var(--l3)"/>';}
+        else back+=ln({x:j.Wr.x+6,y:-200},{x:j.Wr.x+6,y:-60},3,"var(--fill)");
+        return {back, front:front+PROP.handle(j.Wr)};}},
+    // Standing presses, from the side. Cable chest press: a split stance facing away from two cables at shoulder height;
+    // the handles press straight forward from beside the chest. The cables pull the hands back, so the lifter leans
+    // forward until the centre of pressure (gravity and the pull together) sits between the feet; the cables stay taut
+    // and the stacks rise as the hands move away. Svend press: feet together, a plate squeezed flat between the palms
+    // at the chest, pressed straight out and back; the lifter leans back a touch so body and plate balance over mid-foot.
+    // Landmine press: a split stance facing the bar's pivot on the floor ahead; the bar's end starts at the front of the
+    // shoulder and is pressed up and forward along the arc it makes about that pivot, the hand carrying part of its
+    // weight. The mistake leans back and pushes with the lower back.
+    standpress:{vb:"-110 -210 275 216", tempo:[1,.5,1.4,.6], glow:t=>t, stretch:["Chest"], caps:[0,1,2,-1],
+      cues:["Brace, ribs down.","Press straight out until the arms are long.","Bring the hands back to the chest."], badText:"Don’t lean back and push with the lower back.",
+      M:{cable:{split:1,P:{x:-80,y:-150},k:.12},svend:{load:.12},landmine:{split:1,pivot:{x:150,y:0},load:.1}},
+      build(m,lam,o){if(m.split){const A={x:0,y:-SEG.ankle},A2={x:-48*BK.kl,y:-13*BK.s},toe2={x:A2.x+11.5,y:A2.y+7.1},H={x:-18*BK.kl,y:-(SEG.shin+SEG.thigh)*.95-SEG.ankle},K=ik(A,H,SEG.shin,SEG.thigh,1).e,K2=ik(H,A2,SEG.thigh,SEG.shin,-1).e,tb=lam,S=seg(H,SEG.torso,tb);return {A,K,H,K2,A2,toe2,S,tb};}
+        const j=FAM.upright.build(lam);return j;},
+      hands(m,j,t,o){const S=j.S,u={x:(S.x-j.H.x)/SEG.torso,y:(S.y-j.H.y)/SEG.torso},fw={x:-u.y,y:u.x},r=(SEG.ua+ARM)*.96;
+        if(m.pivot){const W0={x:S.x+fw.x*8*BK.s+u.x*3,y:S.y+fw.y*8*BK.s+u.y*3},P=m.pivot,Rb=Math.hypot(W0.x-P.x,W0.y-P.y),dx=S.x-P.x,dy=S.y-P.y,D=Math.hypot(dx,dy),a=(Rb*Rb-r*r+D*D)/(2*D),h=Math.sqrt(Math.max(0,Rb*Rb-a*a)),M0={x:P.x+dx/D*a,y:P.y+dy/D*a};
+          const c1={x:M0.x-dy/D*h,y:M0.y+dx/D*h},c2={x:M0.x+dy/D*h,y:M0.y-dx/D*h},W1=c1.y<c2.y?c1:c2,a0=Math.atan2(W0.y-P.y,W0.x-P.x),a1=Math.atan2(W1.y-P.y,W1.x-P.x),aa=lerp(a0,a1,t);return {x:P.x+Rb*Math.cos(aa),y:P.y+Rb*Math.sin(aa)};}
+        const s=.82,W0={x:j.H.x+(S.x-j.H.x)*s+fw.x*(SURF.torso.f(s)+GAP+RIM+4),y:j.H.y+(S.y-j.H.y)*s+fw.y*(SURF.torso.f(s)+GAP+RIM+4)},dy=W0.y-S.y,W1={x:S.x+Math.sqrt(Math.max(0,r*r-dy*dy)),y:W0.y};return {x:lerp(W0.x,W1.x,t),y:W0.y};},
+      force(m){return j=>{if(!m.P) return {x:0,y:0,at:j.Wr};const d={x:m.P.x-j.Wr.x,y:m.P.y-j.Wr.y},l=Math.hypot(d.x,d.y)||1;return {x:d.x/l*m.k,y:d.y/l*m.k,at:j.Wr};};},
+      pose(t,ph,bad,o){o=o||{};const m=this.M[o.mode||"cable"],self=this,mk=lam=>{const j=self.build(m,lam,o),W=self.hands(m,j,t,o);j.Wr=W;j.E=elbowOf(j.S,W);if(m.load) j.L=W;return j;};
+        // split stance: lam is the trunk's lean forward; feet together (the upright row's build): lam leans back from the ankles
+        let lam;if(m.split){const mid=lam=>{const j=self.build(m,lam,o),W=self.hands(m,j,.5,o);j.Wr=W;j.E=elbowOf(j.S,W);if(m.load) j.L=W;return j;};lam=balanceF(mid,-16*BK.kl,-20,40,m.load||0,this.force(m));}
+        else lam=-balance(mk,MID,-20,20,m.load).tb;
+        if(bad) lam+=(m.split?-14:14)*smooth01(t);const j=mk(lam),E=elbowOf(j.S,j.Wr);return Object.assign(j,{E,tc:bad&&t>.15?BAD:0});},
+      scene(j,t,ph,bad,o){const mode=o.mode||"cable",m=this.M[mode];let back=ground(-105,150),front="";
+        if(mode==="cable"){const P=m.P,j0=this.pose(0,0,false,o);back+='<rect x="'+f1(P.x-12)+'" y="-205" width="4" height="205" fill="var(--fill)"/>'+stackR(P.x-30,P,Math.max(0,Math.hypot(j.Wr.x-P.x,j.Wr.y-P.y)-Math.hypot(j0.Wr.x-P.x,j0.Wr.y-P.y)))+'<circle cx="'+f1(P.x)+'" cy="'+f1(P.y)+'" r="5" fill="var(--fill)"/>'+ln(j.Wr,P,2,"var(--l3)");front=PROP.handle(j.Wr);}
+        else if(mode==="svend") front='<circle cx="'+f1(j.Wr.x+2)+'" cy="'+f1(j.Wr.y)+'" r="12" fill="url(#figGear)"/><circle cx="'+f1(j.Wr.x+2)+'" cy="'+f1(j.Wr.y)+'" r="2.5" fill="#fff" fill-opacity=".55"/>';
+        else{const P=m.pivot,d={x:j.Wr.x-P.x,y:j.Wr.y-P.y},l=Math.hypot(d.x,d.y),pl={x:j.Wr.x-d.x/l*16,y:j.Wr.y-d.y/l*16};back+='<circle cx="'+f1(P.x)+'" cy="'+f1(P.y-3)+'" r="5" fill="var(--l3)"/>';front=ln(P,j.Wr,4,"var(--l3)")+disc(pl,15);}
+        return {back, front};}}
   };
   // exercise → family, equipment, which cue (by index into its cues) to show in each phase (first move, hold, return,
   // hold; -1 for none), and which of its common mistakes the family's fault shows
@@ -10533,7 +10638,30 @@ const FIG=(function(){
     "Bicycle Crunch":{f:"bicycle",bad:-1},
     "Oblique Crunch":{f:"bicycle",mode:"oblique",bad:-1},
     "Hanging Oblique Knee Raise":{f:"hangrot",bad:-1},
-    "Hanging Windshield Wipers":{f:"hangrot",mode:"wipers",bad:-1}
+    "Hanging Windshield Wipers":{f:"hangrot",mode:"wipers",bad:-1},
+    "Machine Chest Press":{f:"mpress",mode:"chest",bad:-1},"Chest Press":{f:"mpress",mode:"chest",bad:-1},
+    "Incline Machine Press":{f:"mpress",mode:"incline",bad:-1},"Decline Machine Press":{f:"mpress",mode:"decline",bad:-1},
+    "Iso-Lateral Chest Press":{f:"mpress",mode:"iso",bad:-1},
+    "Machine Shoulder Press":{f:"mpress",mode:"shoulder",bad:-1,vb:"-80 -245 230 251",cues:["Back on the pad, handles by the shoulders.","Press straight up to long arms.","Lower until the hands are by the ears."]},
+    "Close-Grip Bench":{f:"bench",touch:.66,bad:-1},"Reverse-Grip Bench Press":{f:"bench",touch:.6,bad:-1},"Incline Barbell Press":{f:"bench",incline:30,bad:-1},
+    "Decline Bench Press":{f:"bench",incline:-15,touch:.62,bad:-1,vb:"-104 -178 182 184"},
+    "Smith Machine Bench Press":{f:"bench",smith:1,bad:-1,vb:"-104 -210 182 216"},"Smith Machine Incline Press":{f:"bench",incline:30,smith:1,bad:-1,vb:"-104 -210 182 216"},
+    "Smith Machine Close-Grip Press":{f:"bench",smith:1,touch:.66,bad:-1,vb:"-104 -210 182 216"},
+    "Dumbbell Hex Press":{f:"bench",prop:"db",deep:4,touch:.68,bad:-1,cues:["Press the dumbbells together hard.","Lower them as one to the chest.","Press up, still squeezing."]},
+    "Barbell Floor Press":{f:"bench",floor:1,badText:"Don’t bounce the elbows off the floor.",bad:-1,vb:"-104 -120 182 126",cues:["Lie on the floor, knees bent, feet flat.","Lower until the upper arms touch the floor.","Pause, then press to lockout."]},
+    "Dumbbell Floor Press":{f:"bench",floor:1,badText:"Don’t bounce the elbows off the floor.",prop:"db",bad:-1,vb:"-104 -120 182 126",cues:["Lie on the floor, knees bent, feet flat.","Lower until the upper arms touch the floor.","Pause, then press to lockout."]},
+    "Kettlebell Floor Press":{f:"bench",floor:1,badText:"Don’t bounce the elbows off the floor.",prop:"kb",bad:-1,vb:"-104 -120 182 126",cues:["Bell resting on the forearm, wrist straight.","Lower until the upper arm touches the floor.","Pause, then press to lockout."]},
+    "Tate Press":{f:"lyingext",mode:"tate",bad:-1,cues:["Dumbbells over the chest, elbows out.","Tip the dumbbells in to touch the chest.","Press back up with the triceps."],badText:"Don’t let the upper arms move; only the elbows bend."},
+    "Cable Chest Press":{f:"standpress",mode:"cable",bad:-1},
+    "Svend Press":{f:"standpress",mode:"svend",bad:-1,cues:["Squeeze the plate between flat palms.","Press it straight out from the chest.","Bring it back, still squeezing."]},
+    "Landmine Press":{f:"standpress",mode:"landmine",bad:-1,cues:["Bar end at the front of the shoulder.","Press up and forward along the bar's arc.","Lower back to the shoulder."]},
+    "Wall Push-Up":{f:"pushup",wall:1,bad:-1,vb:"-28 -200 180 206",cues:["Hands on the wall at shoulder height.","Body straight, lower the chest to the wall.","Push back to straight arms."]},
+    "Ring Push-Up":{f:"pushup",rings:1,hands:14,bad:-1,vb:"-28 -150 222 156",cues:["Hold the rings steady under the shoulders.","Lower the chest to ring height.","Press up and turn the rings out at the top."]},
+    "Archer Push-Up":{f:"pushup",ua:.75,bad:-1,cues:["Hands wide, one arm straight to the side.","Lower toward the bending arm.","Press back up, then switch sides."]},
+    "Deficit Push-Up":{f:"pushup",hands:10,deficit:1,bad:-1,cues:["Hands on blocks, body straight.","Lower the chest below the hands.","Press back up to straight arms."]},
+    "Pike Push-Ups":{f:"pushup",pike:1,bad:-1,vb:"-28 -150 222 156",cues:["Hips high, the body an upside-down V.","Lower the head just in front of the hands.","Press back up to straight arms."],badText:"Don’t let the hips drop into a push-up."},
+    "Handstand Push-Up":{f:"pushup",hspu:1,bad:-1,vb:"-90 -235 180 241",cues:["Hands a hand's length from the wall, heels on it.","Lower the head to just off the floor.","Press back up to straight arms."],badText:"Don’t arch the lower back."},
+    "Wall Handstand Hold":{f:"pushup",hspu:1,hold:1,bad:-1,vb:"-90 -235 180 241",tempo:[2,2,2,2],cues:["Kick up, heels light on the wall.","Arms straight, ribs down.","Push the floor away and breathe."],badText:"Don’t arch the lower back."}
   };
   // centre of mass of body and load, in the side view (both limbs together). Segment masses and centres from Winter's
   // anthropometric tables: trunk .497 of body mass at its middle, head and neck .081, both thighs .200 (43% down from the
