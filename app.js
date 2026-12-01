@@ -8540,7 +8540,9 @@ const FIG=(function(){
     thB:[["semi",.06,.84,-1,-.05,-1,-.05],["bf",.06,.84,.05,1,.05,1]],
     shF:[["tib",.2,.92,-.25,.5,-.2,.4],["gasm",.52,.96,-1,-.5,-1,-.45],["per",.3,.9,.55,1,.5,1]],
     shB:[["ach",-.04,.2,-.4,.4,-.5,.5,1],["sol",.14,.55,-.9,.9,-.95,.95],["gasm",.48,.97,-1,-.05,-1,-.05],["gasl",.5,.95,.05,1,.05,1]]};
-  ["F","B"].forEach(fb=>{SURF["tr"+fb]={fs:1,span:FW.tr.span,f:s=>(FW.tr.f(s)+1.2)*FW.tr.k(s)*BK.s-1.2,b:s=>(FW.tr.f(s)+1.2)*FW.tr.k(s)*BK.s-1.2};REG["tr"+fb]=FREG["tr"+fb];
+  // TWK: how wide the chest shows when the trunk is twisted (1 square to the viewer); the hips stay square
+  let TWK=1;const twk=s=>lerp(1,TWK,smooth01((s-.15)/.6));
+  ["F","B"].forEach(fb=>{SURF["tr"+fb]={fs:1,span:FW.tr.span,f:s=>(FW.tr.f(s)+1.2)*FW.tr.k(s)*BK.s*twk(s)-1.2,b:s=>(FW.tr.f(s)+1.2)*FW.tr.k(s)*BK.s*twk(s)-1.2};REG["tr"+fb]=FREG["tr"+fb];
     ["ua","fa","th","sh"].forEach(l=>{const w=FW[l],sf=fs=>({fs,span:w.span,f:s=>(w.f(s)+1.2)*w.k()*BK.s-1.2,b:s=>(w.b(s)+1.2)*w.k()*BK.s-1.2});
       SURF[l+fb]=sf(1);SURF[l+fb+"~"]=sf(-1);REG[l+fb]=REG[l+fb+"~"]=FREG[l+fb];});});
   const FGROUP={Chest:["trF.pecR","trF.pecL"],Core:["R","L"].flatMap(x=>["trF.eob"+x,"trF.ser"+x,"trF.rect1"+x,"trF.rect2"+x,"trF.rect3"+x,"trF.rect4"+x]),
@@ -8586,7 +8588,9 @@ const FIG=(function(){
   function arm3(j,i,W,pole,ua){const S=(j.sa||j.sh)[i];(j.el=j.el||[])[i]=ik3(S,W,ua||SEG.ua,ARM,pole);(j.wr=j.wr||[])[i]=W;return j;}
   function fview(j,bands){const paint={},glow={};
     bands.forEach(b=>{(FGROUP[b.m]||[]).forEach(id=>{const main=!(b.op<1);if(main||!paint[id]) paint[id]=[MCOLOR[b.m]||"#888",b.alpha!=null?b.alpha:main?1:.42];if(b.g) glow[id]=Math.max(glow[id]||0,main?b.g:b.g*.6);});});
-    const F=j.face==="F",fb=F?"F":"B",Hc=PJ(j.Hc),St=PJ(j.Sc),L3=SEG.torso,L2=Math.hypot(St.x-Hc.x,St.y-Hc.y)||1,u2={x:(St.x-Hc.x)/L2,y:(St.y-Hc.y)/L2},dir=Math.atan2(u2.x,-u2.y),k=L2/L3;
+    const F=j.face==="F",fb=F?"F":"B",Hc=PJ(j.Hc),St=PJ(j.Sc),c2=j.ctrl3?PJ(j.ctrl3):null,L3=SEG.torso,L2=Math.hypot(St.x-Hc.x,St.y-Hc.y)||1,u2={x:(St.x-Hc.x)/L2,y:(St.y-Hc.y)/L2},k=L2/L3;
+    // the neck and head follow the trunk's end: its chord, or the curve's last tangent when it bends sideways
+    const te=c2?(()=>{const dx=St.x-c2.x,dy=St.y-c2.y,l=Math.hypot(dx,dy)||1;return {x:dx/l,y:dy/l};})():u2,dir=Math.atan2(te.x,-te.y);TWK=j.twist?Math.max(.62,Math.abs(Math.cos(j.twist*R))):1;
     const seam=' stroke="'+BG+'" stroke-width="'+GAP+'" stroke-linejoin="round"',tint=(id,pts)=>{const p=paint[id];if(!p) return pathOf(pts,BASE,1,seam);return (p[1]<1?pathOf(pts,BG,1):"")+pathOf(pts,p[0],p[1],seam);};
     const side=(p,c)=>(p.x-c.x)*(-u2.y)+(p.y-c.y)*u2.x>=0?1:-1;   // which side of the trunk's axis on the page
     const body=[];
@@ -8594,7 +8598,7 @@ const FIG=(function(){
     if(j.kn&&!j.noLegs) [0,1].forEach(i=>{const H=PJ(j.hip[i]),K=PJ(j.kn[i]),A=PJ(j.an[i]),sg=side(H,Hc)*(u2.y<=0?1:-1);
       const FT=j.footTop?FOOTT:FOOTF;if(j.feet!==false) legs.push({pts:g=>place(FT,A,dir,g,{x:0,y:-3},BK.s),inner:()=>pathOf(place(FT,A,dir,0,{x:0,y:-3},BK.s),BASE,1)});
       legs.push({ax:axis(A,K),limb:"sh"+fb+(sg>0?"":"~")});legs.push({ax:axis(K,H),limb:"th"+fb+(sg>0?"":"~")});});
-    body.push({ax:axis(Hc,St),limb:"tr"+fb,fault:!!j.tc});
+    body.push({ax:axis(Hc,St,c2),limb:"tr"+fb,fault:!!j.tc});
     const nk=(pts,g)=>place(pts,St,dir,g,{x:0,y:4},[BK.s*BK.neck,BK.s*k]);
     body.push({pts:g=>nk(NECKF,g),inner:()=>pathOf(nk(NECKF,0),BASE,1)+(F?NECKF_MUS:NECKB_MUS).map(([id,p])=>tint("nk"+fb+"."+id,nk(p,0))).join("")});
     const hc=PJ(headC(j)),hd=(pts,g)=>place(pts,hc,dir,g,null,BK.head);
@@ -8606,7 +8610,7 @@ const FIG=(function(){
       const g=group([{ax:axis(S,E),limb:"ua"+fb+(sg>0?"~":""),fault:!!j.uc},{ax:axis(E,wr),limb:"fa"+fb+(sg>0?"~":"")},
         {pts:gg=>place(FISTF,wr,fdir,gg,{x:5,y:0},hs),inner:()=>pathOf(place(FISTF,wr,fdir,0,{x:5,y:0},hs),BASE,1)}],paint,glow);
       if((j.el[i].z+W3.z)/2<zt-4) far+=g;else near+=g;});
-    return far+group(body,paint,glow)+(legsNear?group(legs,paint,glow):"")+near;}
+    const out=far+group(body,paint,glow)+(legsNear?group(legs,paint,glow):"")+near;TWK=1;return out;}
   // ---- the families: each supplies only the joints for a moment of the rep (t 0 = start, 1 = the far end; ph 0 first
   // move, 1 hold, 2 return, 3 hold), its tempo, which muscles it stretches, and its guides and equipment ----
   const FAM={
@@ -10034,7 +10038,129 @@ const FIG=(function(){
         if(m.plate){const u={x:Math.sin(j.tb*R),y:-Math.cos(j.tb*R)},bk={x:u.y,y:-u.x},c={x:j.H.x+(j.S.x-j.H.x)*.7+bk.x*(SURF.torso.b(.7)+GAP+RIM+3),y:j.H.y+(j.S.y-j.H.y)*.7+bk.y*(SURF.torso.b(.7)+GAP+RIM+3)};front='<rect x="'+f1(c.x-16)+'" y="'+f1(c.y-3)+'" width="32" height="6" rx="3" fill="url(#figGear)"/>';}
         if(m.saw) back+='<rect x="'+f1(j.Ak.x-6)+'" y="-2" width="16" height="2" rx="1" fill="var(--l3)"/>';
         if(j.line&&!m.taps&&!m.climb) front+=dash(j.line[0],j.line[1],t>.8?(bad?.95:.6):.25,bad?BAD:GUIDE);
-        return {back, front};}}
+        return {back, front};}},
+    // ===== batch E2: twists and side bends, seen from the front (the Pallof press from the side). =====
+    // Side plank, seen from the front: on the lower forearm (the elbow under the shoulder) with the feet stacked; the
+    // hips rise from the floor until shoulder, hip and feet line up, then hold. Forearm and feet carry the body, its
+    // centre of mass between them. The mistake lets the hips drop.
+    sideplank:{vb:"-130 -100 260 106", tempo:[1,2.2,1,.6], glow:()=>0, stretch:[], caps:[0,1,2,-1],
+      cues:["Elbow under the shoulder, feet stacked.","Lift the hips to a straight line.","Hold and breathe."], badText:"Don’t let the hips drop.",
+      raw(t,bad){const j=legs3(body3(v3(0,FAM.lateral.stand(),0),v3(0,1,0),v3(0,0,1)),.001),ys=SEG.ua*.97+3*BK.s,ya=6*BK.s;
+        // turned onto the right side (head to the left), tipped so the lower shoulder sits over the forearm and the lower foot on the floor
+        const rot=(p,a)=>v3(p.x*Math.cos(a)-p.y*Math.sin(a),p.x*Math.sin(a)+p.y*Math.cos(a),p.z);let lo=60*R,hi=89*R;
+        for(let i=0;i<34;i++){const md=(lo+hi)/2,dy=rot(j.sh[0],md).y-rot(j.an[0],md).y;if(dy>ys-ya) lo=md;else hi=md;}const a=(lo+hi)/2;
+        xf(j,p=>rot(p,a),d=>rot(d,a));const dl=ya-j.an[0].y;xf(j,p=>v3(p.x,p.y+dl,p.z),d=>d);
+        const sag=(bad?1:1-ease(t))*Math.max(0,j.Hc.y-(FW.tr.f(0)+1.2)*BK.s*BK.hips-2),Hc=v3(j.Hc.x,j.Hc.y-sag,j.Hc.z);j.Hc=Hc;j.u=vu(vs(j.Sc,Hc));
+        const hw=8.8*BK.s*BK.hips;j.hip=[vs(Hc,vm(j.l,hw)),va(Hc,vm(j.l,hw))];j.kn=j.an.map((A,i)=>ik3(A,j.hip[i],SEG.shin,SEG.thigh,j.f));
+        const S0=j.sh[0],E=v3(S0.x,2.5*BK.s,S0.z);j.el=[E];j.wr=[va(E,v3(0,0,ARM))];arm3(j,1,va(j.hip[1],v3(0,4*BK.s,6*BK.s)),vu(va(j.l,v3(0,0,-1))));
+        j.legf=j.u;if(bad&&t>.2) j.tc=BAD;return j;},
+      pose(t,ph,bad,o){const j=this.raw(t,bad),c=(j.Sc.x+j.an[0].x)/2;return xf(j,p=>v3(p.x-c,p.y,p.z),d=>d);},
+      scene(j,t,ph,bad,o){return {back:ground(-108,108), front:dash(PJ(j.Sc),PJ(j.an[0]),t>.8?(bad?.95:.8):.25,bad?BAD:GUIDE)};}},
+    // Trunk rotation, seated. Russian twist: sitting on the floor leaning back about 40°, knees bent and feet down, the
+    // hands together holding a plate; the chest and shoulders turn from one side to the other while the hips stay square.
+    // Rotary torso machine: sitting upright, the chest against the pad, the same turn. Seat and feet carry the body. The
+    // mistake swings the arms alone without turning the trunk.
+    twist:{vb:"-64 -122 128 128", tempo:[1,.4,1,.4], glow:()=>0, stretch:[], caps:[0,1,2,-1],
+      cues:["Lean back, chest tall.","Turn the shoulders to one side.","Turn through to the other side."], badText:"Don’t swing the arms without turning the trunk.",
+      rotA(v,ax,a){const c=Math.cos(a),s=Math.sin(a),k=vu(ax);return va(va(vm(v,c),vm(vx(k,v),s)),vm(k,vd(k,v)*(1-c)));},
+      pose(t,ph,bad,o){o=o||{};const mach=o.mode==="machine",yaw=lerp(-40,40,ease(t))*(bad?.15:1),lean=mach?0:40,Hc=v3(0,mach?42+15*BK.s:13*BK.s,0),u=v3(0,Math.cos(lean*R),-Math.sin(lean*R)),f=v3(0,Math.sin(lean*R),Math.cos(lean*R));
+        const j=body3(Hc,u,f);j.kn=[];j.an=[];
+        [0,1].forEach(i=>{const H=j.hip[i];if(mach){const dy=Hc.y-SEG.ankle-SEG.shin;j.kn[i]=v3(H.x*1.15,H.y-dy,Math.sqrt(Math.max(0,SEG.thigh*SEG.thigh-dy*dy)));j.an[i]=v3(j.kn[i].x,SEG.ankle,j.kn[i].z);}
+          else{const A=v3(H.x*1.2,SEG.ankle,52*BK.kl);j.an[i]=A;j.kn[i]=ik3(A,H,SEG.shin,SEG.thigh,v3(0,1,0));}});
+        const lt=this.rotA(j.l,j.u,yaw*R),w=18.5*BK.s*(BK.sh||1);j.sh=[vs(j.Sc,vm(lt,w)),va(j.Sc,vm(lt,w))];j.f=this.rotA(j.f,j.u,yaw*R);j.l=lt;j.twist=yaw;
+        const sway=bad?lerp(-40,40,ease(t))*.85*R:0,fw=this.rotA(j.f,j.u,sway),W=va(va(j.Sc,vm(fw,(mach?22:30)*BK.s)),vm(j.u,-(mach?6:14)*BK.s));
+        [0,1].forEach(i=>arm3(j,i,va(W,vm(lt,(i?3:-3)*BK.s)),vu(va(vm(i?lt:vm(lt,-1),1),vm(j.u,-1)))));if(bad&&t>.2) j.uc=BAD;j.legf=v3(0,0,1);return j;},
+      scene(j,t,ph,bad,o){const W=PJ(vlerp(j.wr[0],j.wr[1],.5));let back=ground(-75,75);
+        if(o.mode==="machine") back+='<rect x="-24" y="'+f1(-42*BK.s)+'" width="48" height="6" rx="3" fill="var(--fill)"/><rect x="-2" y="'+f1(-36*BK.s)+'" width="4" height="'+f1(36*BK.s)+'" fill="var(--fill)"/>';
+        return {back, front:o.mode==="machine"?PROP.handle(W):'<rect x="'+f1(W.x-12)+'" y="'+f1(W.y-12)+'" width="24" height="24" rx="12" fill="url(#figGear)"/><circle cx="'+f1(W.x)+'" cy="'+f1(W.y)+'" r="3" fill="#fff" fill-opacity=".55"/>'};}},
+    // Standing rotations, seen from the front, feet wide. The hands stay together on the handle (or ball, or bar end),
+    // arms long, and the chest turns to follow them while the hips stay square. Woodchopper: from high beside the head,
+    // where the cable comes from, down across to the far hip. Cable rotation: at chest height from the cable's side round
+    // to the front. Rotational throw: the same, ending further round as the ball leaves. Landmine rotation: the bar's end
+    // swung from one hip, up over the head and down to the other hip. The cable's pull counts in the side-to-side
+    // balance, which stays between the feet; the cable stays taut. The mistake bends the elbows to pull with the arms.
+    chop:{vb:"-100 -232 200 238", tempo:[1,.5,1.4,.6], glow:()=>0, stretch:[], caps:[0,1,2,-1],
+      cues:["Arms long, hips square.","Turn the chest to drive the hands across.","Return under control."], badText:"Don’t bend the elbows to pull with the arms.",
+      M:{chop:{P:[62,200,-4],W0:[40,168,12],W1:[-30,88,26],k:.07},rot:{P:[62,130,-4],W0:[44,128,4],W1:[0,128,48],k:.07},throw:{W0:[44,128,4],W1:[-22,126,44],ball:1},mine:{mine:1}},
+      pose(t,ph,bad,o){o=o||{};const m=this.M[o.mode||"chop"],j=legs3(body3(v3(0,FAM.lateral.stand()-3*BK.s,0),v3(0,1,0),v3(0,0,1)),.55);
+        let W;if(m.mine){const a=lerp(-1,1,ease(t))*Math.PI*.42,ry=lerp(88,168,Math.cos(a)*Math.cos(a)),rx=Math.sin(a)*38;W=v3(rx*BK.s,ry*BK.s,lerp(36,20,Math.cos(a)*Math.cos(a)));}
+        else{const q=ease(t),A=v3(m.W0[0],m.W0[1],m.W0[2]),B=v3(m.W1[0],m.W1[1],m.W1[2]),mid=va(vlerp(A,B,.5),v3(0,0,16));W=va(va(vm(A,(1-q)*(1-q)),vm(mid,2*q*(1-q))),vm(B,q*q));W=vm(W,BK.s);}
+        const yaw=Math.atan2(W.x,Math.max(8,W.z))/R*.8,lt=FAM.twist.rotA(j.l,j.u,yaw*R),w=18.5*BK.s*(BK.sh||1);j.sh=[vs(j.Sc,vm(lt,w)),va(j.Sc,vm(lt,w))];j.f=FAM.twist.rotA(j.f,j.u,yaw*R);j.l=lt;j.twist=yaw;
+        const pull=bad?lerp(1,.72,Math.sin(Math.PI*t)):1;[0,1].forEach(i=>{const S=j.sh[i],T=va(W,vm(lt,(i?3:-3)*BK.s)),d=vs(T,S),L=vl(d),r=Math.min(L,(SEG.ua+ARM)*.98)*pull;arm3(j,i,va(S,vm(vu(d),r)),vu(va(vm(i?lt:vm(lt,-1),1),vm(j.u,-1))));});
+        j.W=W;j.P=m.P?vm(v3(m.P[0],m.P[1],m.P[2]),1):null;if(bad&&t>.2) j.uc=BAD;return j;},
+      scene(j,t,ph,bad,o){const m=this.M[o.mode||"chop"],Wm=PJ(vlerp(j.wr[0],j.wr[1],.5));let back=ground(-95,95),front="";
+        if(j.P){const P=j.P,j0=this.pose(0,0,false,o),W0=vlerp(j0.wr[0],j0.wr[1],.5),Wc=vlerp(j.wr[0],j.wr[1],.5),rise=Math.max(0,vl(vs(Wc,P))-vl(vs(W0,P)));
+          back+='<rect x="'+f1(P.x+20)+'" y="-228" width="4" height="228" fill="var(--fill)"/>'+stackR(P.x+2,PJ(P),rise)+'<circle cx="'+f1(P.x)+'" cy="'+f1(-P.y)+'" r="5" fill="var(--fill)"/>';front=ln(Wm,PJ(P),2,"var(--l3)")+PROP.handle(Wm);}
+        else if(m.mine){const piv=v3(0,2,150),pp=PJ(piv);front=ln(pp,Wm,4,"var(--l3)")+disc(Wm,11);back+='<circle cx="'+f1(pp.x)+'" cy="'+f1(pp.y)+'" r="4" fill="var(--l3)"/>';}
+        else if(t<.92) front='<circle cx="'+f1(Wm.x)+'" cy="'+f1(Wm.y)+'" r="11" fill="url(#figGear)"/>';
+        return {back, front};}},
+    // Pallof press, from the side: standing tall side-on to a cable at chest height, the hands press straight out from
+    // the chest and back while the trunk refuses to turn toward the pulley; the cable runs back toward it (behind the
+    // body) and stays taut. Feet under the hips, the body balanced over mid-foot. The mistake lets the trunk turn
+    // toward the cable.
+    pallof:{vb:"-95 -205 200 211", tempo:[1,1.2,1,.6], glow:()=>0, stretch:[], caps:[0,1,2,-1],
+      cues:["Side-on to the cable, chest tall.","Press straight out and hold.","Bring the hands back to the chest."], badText:"Don’t let the trunk turn toward the cable.",
+      pose(t,ph,bad,o){const A={x:0,y:-SEG.ankle},K=seg(A,SEG.shin,4),H=seg(K,SEG.thigh,-2),tb=0,S=seg(H,SEG.torso,tb),r=(SEG.ua+ARM)*.97,W0={x:S.x+SURF.torso.f(.8)+GAP+RIM+6,y:S.y+12*BK.s},W1={x:S.x+r*.98,y:S.y+6*BK.s},q=ease(t);
+        const W={x:lerp(W0.x,W1.x,q)-(bad?14*Math.sin(Math.PI*t):0),y:lerp(W0.y,W1.y,q)};return {A,K,H,S,tb,E:elbowOf(S,W),Wr:W,tc:bad&&t>.2?BAD:0};},
+      scene(j,t,ph,bad,o){const P={x:j.S.x,y:j.S.y+8*BK.s};return {back:ground(-90,110)+'<rect x="'+f1(P.x-12)+'" y="-205" width="4" height="205" fill="var(--fill)"/><circle cx="'+f1(P.x)+'" cy="'+f1(P.y)+'" r="5" fill="var(--fill)"/>'+ln(P,j.Wr,2,"var(--l3)"), front:PROP.handle(j.Wr)};}},
+    // Side bends, seen from the front: standing, the trunk bends sideways and back up (curving, the hips square over the
+    // feet). Dumbbell: the weight hangs straight from the bending side's hand. Cable: the handle in the hand nearest a low
+    // pulley, the bend away from it, the cable taut. Heel touches: lying on the back seen from above, the shoulders lifted,
+    // the trunk bending side to side as each hand reaches along the floor toward its heel. The mistake twists or leans
+    // forward instead of bending sideways.
+    sidebend:{vb:"-95 -232 190 238", tempo:[1.2,.4,1.2,.4], glow:()=>0, stretch:[], caps:[0,1,2,-1],
+      cues:["Stand tall, hips still.","Bend straight to the side.","Come back up past the middle."], badText:"Don’t twist or lean forward; bend straight sideways.",
+      M:{db:{b0:4,b1:-24},cable:{b0:20,b1:-20,P:[-44,12,4]},heel:{heel:1}},
+      pose(t,ph,bad,o){o=o||{};const m=this.M[o.mode||"db"];
+        if(m.heel){const j=body3(v3(0,-30,0),v3(0,1,0),v3(0,0,1)),b=lerp(-24,24,ease(t))*R;j.kn=[];j.an=[];
+          [0,1].forEach(i=>{const H=j.hip[i];j.kn[i]=v3(H.x*1.5,H.y-SEG.thigh*.62,H.z+SEG.thigh*.78);j.an[i]=v3(j.kn[i].x,j.kn[i].y-6,j.kn[i].z-SEG.shin);});
+          const T=SEG.torso,c3=va(j.Hc,vm(j.u,T*.45)),dE=v3(Math.sin(b),Math.cos(b)*.96,.28),Sc=va(c3,vm(vu(dE),T*.55));j.Sc=Sc;j.ctrl3=c3;const lt=v3(Math.cos(b),-Math.sin(b),0),w=18.5*BK.s*(BK.sh||1);j.sh=[vs(Sc,vm(lt,w)),va(Sc,vm(lt,w))];
+          [0,1].forEach(i=>{const S=j.sh[i],reach=(i===0?Math.max(0,-b):Math.max(0,b))*20,T2=v3(S.x+(i?1:-1)*6,S.y-(SEG.ua+ARM)*.93,S.z-14);arm3(j,i,va(T2,v3(0,-reach,0)),v3(i?1:-1,0,1));});
+          j.footTop=1;j.legf=v3(0,-1,0);if(bad&&t>.2) j.tc=BAD;return j;}
+        const j=legs3(body3(v3(0,FAM.lateral.stand(),0),v3(0,1,0),v3(0,0,1))),b=lerp(m.b0,m.b1,ease(t))*R,T=SEG.torso,c3=va(j.Hc,vm(j.u,T*.4)),fwd=bad?.35*Math.sin(Math.PI*t):0,dE=vu(v3(-Math.sin(b),Math.cos(b),fwd));
+        j.Sc=va(c3,vm(dE,T*.6));j.ctrl3=c3;const lt=v3(Math.cos(b),Math.sin(b),0),w=18.5*BK.s*(BK.sh||1);j.sh=[vs(j.Sc,vm(lt,w)),va(j.Sc,vm(lt,w))];j.l=lt;
+        const S0=j.sh[0],r=(SEG.ua+ARM)*.98;arm3(j,0,v3(S0.x,S0.y-r,S0.z+2),v3(-1,0,0));arm3(j,1,va(headC(j),v3(10*BK.s,-2,-6)),v3(1,1,-1));
+        if(m.P) j.P=v3(m.P[0],m.P[1],m.P[2]);if(bad&&t>.2) j.tc=BAD;return j;},
+      scene(j,t,ph,bad,o){const m=this.M[o.mode||"db"];let back=m.heel?"":ground(-90,90),front="";
+        if(m.heel){const Hc=PJ(j.Hc);back='<rect x="-24" y="'+f1(Hc.y-90)+'" width="48" height="140" rx="6" fill="var(--fill)" fill-opacity=".5"/>';}
+        else if(j.P){const P=j.P,j0=this.pose(0,0,false,o),rise=Math.max(0,vl(vs(j.wr[0],P))-vl(vs(j0.wr[0],P)));back+=stackR(P.x-22,PJ(P),rise)+'<circle cx="'+f1(P.x)+'" cy="'+f1(-P.y)+'" r="5" fill="var(--fill)"/>';front=ln(PJ(j.wr[0]),PJ(P),2,"var(--l3)")+PROP.handle(PJ(j.wr[0]));}
+        else front=PROP.db(PJ(j.wr[0]));
+        return {back, front};}},
+    // Bicycle and oblique crunches, from the side, lying on the back. Bicycle: the shoulders curled up, hands by the
+    // head, one knee drawing in toward the chest while the other leg reaches long and low, then switching. Oblique
+    // crunch: the knees dropped to one side, the shoulders curling up. The low back stays down. The mistake yanks the head.
+    bicycle:{vb:"-140 -110 250 116", tempo:[.9,.2,.9,.2], glow:()=>0, stretch:[], caps:[0,1,2,-1],
+      cues:["Shoulders up, hands by the head.","Elbow toward the opposite knee.","Switch sides smoothly."], badText:"Don’t yank the head forward with the hands.",
+      pose(t,ph,bad,o){o=o||{};const obl=o.mode==="oblique",hy=-(2+14*BK.hips)*BK.s,H={x:0,y:hy},c=FAM.crunch.curl(H,-93,obl?lerp(0,30,ease(t)):lerp(26,32,Math.sin(Math.PI*t)),.5),u={x:Math.sin(c.tb*R),y:-Math.cos(c.tb*R)},fw={x:-u.y,y:u.x};
+        const Wh={x:c.S.x+u.x*16*BK.s-fw.x*4,y:c.S.y+u.y*16*BK.s-fw.y*4},j={H,S:c.S,ctrl:c.ctrl,tb:c.tb,tp:c.tp,E:elbowOf(c.S,Wh),Wr:Wh};
+        if(obl){const K={x:H.x+SEG.thigh*.95,y:-9*BK.s},A={x:K.x-SEG.shin*.9,y:-7*BK.s};Object.assign(j,{K,Ak:A,toe:{x:A.x-12,y:A.y+2}});}
+        else{const q=t,nearIn=lerp(82,28,q),farIn=lerp(28,82,q),leg=th=>{const k=95*smooth01((82-th)/54),K=seg(H,SEG.thigh,th),A=seg(K,SEG.shin,th+k);return {K,A,toe:seg(A,14,th+k-90)};},a=leg(nearIn),b=leg(farIn);
+          Object.assign(j,{K:a.K,Ak:a.A,toe:a.toe,K2:b.K,A2:b.A,toe2:b.toe});}
+        if(bad){j.nk=30*Math.sin(Math.PI*t);j.tc=t>.2?BAD:0;}return j;},
+      scene(j,t,ph,bad,o){return {back:ground(-138,108), front:""};}},
+    // Hanging rotations, seen from the front: hands on the bar, the body below. Oblique knee raise: the knees come up and
+    // across to one side. Windshield wipers: the legs held up toward the bar, sweeping from one side to the other. The
+    // whole body rolls under the bar so its centre of mass stays straight below the hands. The mistake swings.
+    hangrot:{vb:"-90 -250 180 256", tempo:[1.2,.5,1.2,.5], glow:()=>0, stretch:[], caps:[0,1,2,-1],
+      cues:["Hang still, shoulders engaged.","Bring the legs up and to the side.","Lower under control, no swing."], badText:"Don’t swing to get the legs across.",
+      pose(t,ph,bad,o){o=o||{};const wipe=o.mode==="wipers",G=v3(0,235,0),gx=22*BK.s,r=(SEG.ua+ARM)*.985,Sy=G.y-Math.sqrt(Math.max(0,r*r-Math.pow(gx-18.5*BK.s,2))),Hc0=v3(0,Sy-SEG.torso,0);
+        const j=body3(Hc0,v3(0,1,0),v3(0,0,1));const q=ease(t),side=wipe?lerp(-1,1,q):lerp(0,1,q);j.kn=[];j.an=[];
+        [0,1].forEach(i=>{const H=j.hip[i];let d1,d2;
+          if(wipe){const a=side*40*R;d1=vu(v3(Math.sin(a),Math.cos(a)*.7,.75));d2=d1;}
+          else{const lift=lerp(0,105,q),ax=side*.55;d1=vu(v3(-ax*Math.sin(lift*R),-Math.cos(lift*R),Math.sin(lift*R)));d2=vu(va(d1,v3(0,-1.4*Math.sin(lift*R),-.3*Math.sin(lift*R))));}
+          j.kn[i]=va(H,vm(d1,SEG.thigh));j.an[i]=va(j.kn[i],vm(d2,SEG.shin));});
+        // the body slides sideways under the bar, the arms swinging together like a parallelogram, until its centre of mass
+        // sits straight below the hands (a roll would bend one elbow); the mistake adds a swing about the bar
+        const grips=[v3(-gx,G.y,0),v3(gx,G.y,0)];j.wr=grips.slice();
+        for(let k=0;k<3;k++){j.el=[0,1].map(i=>vlerp(j.sh[i],grips[i],.5));const dx=G.x-com3(j).x,mv=p=>v3(p.x+dx,p.y,p.z);["Hc","Sc"].forEach(k=>j[k]=mv(j[k]));["sh","hip","kn","an"].forEach(k=>j[k]=j[k].map(mv));}
+        const a=bad?.25*Math.sin(Math.PI*t):0;
+        const rz=p=>{const d=vs(p,G);return va(G,v3(d.x*Math.cos(a)-d.y*Math.sin(a),d.x*Math.sin(a)+d.y*Math.cos(a),d.z));},rd=d=>v3(d.x*Math.cos(a)-d.y*Math.sin(a),d.x*Math.sin(a)+d.y*Math.cos(a),d.z);
+        ["Hc","Sc"].forEach(k=>j[k]=rz(j[k]));["sh","hip","kn","an"].forEach(k=>j[k]=j[k].map(rz));j.u=rd(j.u);j.l=rd(j.l);j.f=rd(j.f);
+        // the roll moves one shoulder away from its hand: lift the body straight up until that arm is just long enough, so neither arm overstretches
+        const Lm=(SEG.ua+ARM)*.99,dy=Math.max(...[0,1].map(i=>{const h=Math.hypot(grips[i].x-j.sh[i].x,grips[i].z-j.sh[i].z);return G.y-Math.sqrt(Math.max(0,Lm*Lm-h*h))-j.sh[i].y;})),up=p=>v3(p.x,p.y+dy,p.z);
+        ["Hc","Sc"].forEach(k=>j[k]=up(j[k]));["sh","hip","kn","an"].forEach(k=>j[k]=j[k].map(up));
+        [0,1].forEach(i=>arm3(j,i,grips[i],v3(i?1:-1,0,0)));j.legf=v3(0,0,1);if(bad&&t>.2) j.tc=BAD;return j;},
+      scene(j,t,ph,bad,o){return {back:'<rect x="-50" y="-237" width="100" height="4" rx="2" fill="var(--l3)"/>', front:""};}}
   };
   // exercise → family, equipment, which cue (by index into its cues) to show in each phase (first move, hold, return,
   // hold; -1 for none), and which of its common mistakes the family's fault shows
@@ -10285,7 +10411,22 @@ const FIG=(function(){
     "Ab Wheel Rollout":{f:"plank",mode:"wheel",bad:-1,vb:"-80 -125 260 131",tempo:[1.8,.4,1.4,.6]},
     "Bird Dog":{f:"plank",mode:"birddog",bad:-1,vb:"-126 -100 262 106",tempo:[1,1,1,.6],cues:["Hands under shoulders, knees under hips.","Reach one arm and the other leg out level.","Return without rocking."],badText:"Don’t arch the back as the leg reaches."},
     "Dead Bug":{f:"plank",mode:"deadbug",bad:-1,vb:"-140 -115 250 121",tempo:[1.2,.5,1.2,.6],cues:["On the back, arms up, knees over the hips.","Lower one arm and the other leg toward the floor.","Keep the low back pressed down."],badText:"Don’t let the low back arch off the floor."},
-    "Cat-Cow":{f:"plank",mode:"catcow",bad:-1,vb:"-80 -100 180 106",tempo:[1.5,.6,1.5,.6],cues:["Hands under shoulders, knees under hips.","Round the back up, chin to chest.","Then let it sink, chest forward."],badText:"Don’t just nod the head; move the whole spine."}
+    "Cat-Cow":{f:"plank",mode:"catcow",bad:-1,vb:"-80 -100 180 106",tempo:[1.5,.6,1.5,.6],cues:["Hands under shoulders, knees under hips.","Round the back up, chin to chest.","Then let it sink, chest forward."],badText:"Don’t just nod the head; move the whole spine."},
+    "Side Plank":{f:"sideplank",bad:-1},
+    "Russian Twist":{f:"twist",bad:-1},
+    "Rotary Torso":{f:"twist",mode:"machine",vb:"-80 -170 160 176",cues:["Sit tall, chest on the pad.","Turn the shoulders, hips square.","Return slowly."],bad:-1},
+    "Cable Woodchopper":{f:"chop",mode:"chop",bad:-1},
+    "Cable Rotation":{f:"chop",mode:"rot",bad:-1},
+    "Medicine Ball Rotational Throw":{f:"chop",mode:"throw",cues:["Side-on to the wall, ball at the hip.","Turn the hips and chest to throw.","Catch and reset."],bad:-1},
+    "Landmine Rotation":{f:"chop",mode:"mine",cues:["Arms long, the bar end at one hip.","Swing it over the head to the other hip.","Turn through the trunk, hips steady."],bad:-1},
+    "Pallof Press":{f:"pallof",bad:-1},
+    "Dumbbell Side Bend":{f:"sidebend",mode:"db",bad:-1},
+    "Cable Side Bend":{f:"sidebend",mode:"cable",bad:-1},
+    "Heel Touches":{f:"sidebend",mode:"heel",vb:"-100 -100 200 196",bad:-1},
+    "Bicycle Crunch":{f:"bicycle",bad:-1},
+    "Oblique Crunch":{f:"bicycle",mode:"oblique",bad:-1},
+    "Hanging Oblique Knee Raise":{f:"hangrot",bad:-1},
+    "Hanging Windshield Wipers":{f:"hangrot",mode:"wipers",bad:-1}
   };
   // centre of mass of body and load, in the side view (both limbs together). Segment masses and centres from Winter's
   // anthropometric tables: trunk .497 of body mass at its middle, head and neck .081, both thighs .200 (43% down from the
