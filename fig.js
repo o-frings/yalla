@@ -55,7 +55,10 @@ const FIG=(function(){
       +'<rect class="figstack" x="'+f1(x+2)+'" y="'+f1(y)+'" width="14" height="16" rx="2" fill="var(--fill)" data-rise="'+f1(rise)+'"/><!--/q-->');};
   const ground=(x0,x1)=>'<line x1="'+x0+'" y1="1" x2="'+x1+'" y2="1" stroke="var(--sep)" stroke-width="2"/>';
   // a muscle band along one side of a limb  // equipment, seen from the side: a plate end-on, a dumbbell end-on, a kettlebell hanging from its handle, a cable handle
-  const disc=(c,r)=>(REC&&REC.push({t:"disc",c,r}),'')+'<circle cx="'+f1(c.x)+'" cy="'+f1(c.y)+'" r="'+r+'" fill="url(#figGear)"/><circle cx="'+f1(c.x)+'" cy="'+f1(c.y)+'" r="'+f1(r*.22)+'" fill="#fff" fill-opacity=".55"/>';
+  // while the 3D view reads a scene, what the helpers draw is wrapped in <!--q--> marks: it is built from their reports,
+  // so the readers of the drawn shapes skip it
+  const recd=x=>REC?'<!--q-->'+x+'<!--/q-->':x;
+  const disc=(c,r)=>{const q=!!REC;if(REC) REC.push({t:"disc",c,r});const x='<circle cx="'+f1(c.x)+'" cy="'+f1(c.y)+'" r="'+r+'" fill="url(#figGear)"/><circle cx="'+f1(c.x)+'" cy="'+f1(c.y)+'" r="'+f1(r*.22)+'" fill="#fff" fill-opacity=".55"/>';return q?'<!--q-->'+x+'<!--/q-->':x;};
   const PROP={ bar:w=>disc(w,22), backbar:w=>disc(w,19), curlbar:w=>disc(w,14), db:w=>disc(w,10),
     kb:w=>'<path d="M'+f1(w.x-5)+' '+f1(w.y+4)+'Q'+f1(w.x)+' '+f1(w.y-5)+' '+f1(w.x+5)+' '+f1(w.y+4)+'" fill="none" stroke="url(#figGear)" stroke-width="3"/><circle cx="'+f1(w.x)+'" cy="'+f1(w.y+13)+'" r="10" fill="url(#figGear)"/>',
     handle:w=>'<rect x="'+f1(w.x-3)+'" y="'+f1(w.y-7)+'" width="6" height="14" rx="3" fill="url(#figGear)"/>',
@@ -63,7 +66,7 @@ const FIG=(function(){
     dbAx:(w,a)=>{const c=Math.cos(a),s=Math.sin(a),P=(u,v)=>f1(w.x+c*u-s*v)+','+f1(w.y+s*u+c*v),plate=u=>'<polygon points="'+[P(u-2.4,-9),P(u+2.4,-9),P(u+2.4,9),P(u-2.4,9)].join(' ')+'" fill="url(#figGear)" stroke="url(#figGear)" stroke-width="1.5" stroke-linejoin="round"/>';
       return ln({x:w.x-c*8,y:w.y-s*8},{x:w.x+c*8,y:w.y+s*8},3,'var(--l3)')+plate(-8)+plate(8);},
     bag:w=>'<path d="M'+f1(w.x-3)+' '+f1(w.y)+'Q'+f1(w.x)+' '+f1(w.y-4)+' '+f1(w.x+3)+' '+f1(w.y)+'" fill="none" stroke="url(#figGear)" stroke-width="2"/><rect x="'+f1(w.x-10)+'" y="'+f1(w.y+1)+'" width="20" height="26" rx="6" fill="url(#figGear)"/>' };
-  Object.keys(PROP).forEach(k=>{const f=PROP[k];PROP[k]=(w,a)=>{if(REC) REC.push({t:k,w,a});return mute(()=>f(w,a));};});
+  Object.keys(PROP).forEach(k=>{const f=PROP[k];PROP[k]=(w,a)=>{if(!REC) return f(w,a);REC.push({t:k,w,a});return recd(mute(()=>f(w,a)));};});
   // ---- map style: the body drawn like the muscle map, seen from the side the way an anatomy atlas draws the lateral
   // view. Every limb runs joint to joint along its bone axis, with a front and a back surface whose distances follow
   // ANSUR II (US Army men, medians scaled to 180 cm), measured at the middle of the outline ring, which sits 1.2 outside
@@ -1331,17 +1334,17 @@ const FIG=(function(){
         else if(m.belt) front=ln(j.H,j.L,2,"var(--l3)")+disc(j.L,14)+dash({x:MID,y:-3},{x:MID,y:-160},ph<2?.6:.3);
         else{const B=j.L;back+='<rect x="'+f1(B.x-2)+'" y="-215" width="4" height="215" fill="var(--fill)"/>';front=PROP.backbar(B)+dash({x:B.x,y:-3},{x:B.x,y:-205},ph<2?.6:.3);}
         return {back, front};}},
-    // Leg extension, seated: the thigh level on the seat, the knee at its edge on the machine's axis, the back on a pad
-    // tilted 12°. The pad sits on the front of the shin just above the ankle and turns about the knee with it, from 85°
+    // Leg extension, seated: the thigh level on the seat (63 cm up, so the feet hang clear of the floor, at right angles
+    // to the shin), the knee at its edge on the machine's axis, the back on a pad tilted 12°. The pad sits on the front of the shin just above the ankle and turns about the knee with it, from 85°
     // of bend to straight. Single-leg: the free leg hangs. The seat carries the body. The mistake swings the hips up off
     // the seat and leans back to kick the weight.
     legext:{vb:"-55 -180 175 186", tempo:[1,.6,1.8,.6], glow:t=>1-t, stretch:["Quads"], caps:[0,1,2,-1],
       cues:["Knees on the machine's axis, back on the pad.","Straighten fully and squeeze.","Lower slowly into a deep bend."], badText:"Don’t swing the hips up to kick the weight.",
-      pose(t,ph,bad,o){o=o||{};const lift=bad?5*Math.sin(Math.PI*t):0,H={x:0,y:-57*BK.s-lift},K0=seg({x:0,y:-57*BK.s},SEG.thigh,95),K=K0,tb=-12-(bad?16*Math.sin(Math.PI*t):0),S=seg(H,SEG.torso,tb);
+      pose(t,ph,bad,o){o=o||{};const lift=bad?5*Math.sin(Math.PI*t):0,H={x:0,y:-63*BK.s-lift},K0=seg({x:0,y:-63*BK.s},SEG.thigh,95),K=K0,tb=-12-(bad?16*Math.sin(Math.PI*t):0),S=seg(H,SEG.torso,tb);
         const psi=lerp(190,98,t),A=seg(K,SEG.shin,psi),E=seg(S,SEG.ua,170),Wr=seg(E,ARM,175);
-        const j={Ak:A,toe:seg(A,15,psi-80),K,H,S,tb,E,Wr,tc:lift>1?BAD:0};if(o.one){const A2=seg(K,SEG.shin,186);Object.assign(j,{K2:K,A2,toe2:seg(A2,15,106)});}return j;},
+        const j={Ak:A,toe:seg(A,15,psi-90),K,H,S,tb,E,Wr,tc:lift>1?BAD:0};if(o.one){const A2=seg(K,SEG.shin,186);Object.assign(j,{K2:K,A2,toe2:seg(A2,15,106)});}return j;},
       scene(j,t,ph,bad,o){const K=j.K,pad=this.pad(j),pts=[];for(let i=0;i<=8;i++) pts.push(this.pad(this.pose(i/8,0,false,o)));
-        const H0={x:0,y:-57*BK.s},u={x:Math.sin(-12*R),y:-Math.cos(-12*R)},bk={x:u.y,y:-u.x},q=(a,b)=>f1(H0.x+bk.x*a+u.x*b)+','+f1(H0.y+bk.y*a+u.y*b);
+        const H0={x:0,y:-63*BK.s},u={x:Math.sin(-12*R),y:-Math.cos(-12*R)},bk={x:u.y,y:-u.x},q=(a,b)=>f1(H0.x+bk.x*a+u.x*b)+','+f1(H0.y+bk.y*a+u.y*b);
         return {back:ground(-50,120)+'<rect x="-20" y="'+f1(H0.y+12*BK.s)+'" width="'+f1(K.x+20)+'" height="6" rx="3" fill="var(--fill)"/><rect x="0" y="'+f1(H0.y+18*BK.s)+'" width="4" height="'+f1(-H0.y-18*BK.s)+'" fill="var(--fill)"/>'
           +'<polygon points="'+q(12.2,-4)+' '+q(12.2,58)+' '+q(18.2,58)+' '+q(18.2,-4)+'" fill="var(--fill)"/>'+ln(K,pad,4,"var(--l3)")+'<circle cx="'+f1(K.x)+'" cy="'+f1(K.y)+'" r="4" fill="var(--l3)"/>',
           front:'<circle cx="'+f1(pad.x)+'" cy="'+f1(pad.y)+'" r="'+f1(4.6*BK.s)+'" fill="url(#figGear)"/>'+(bad?"":trace(pts,ph<2?.6:.3))};},
@@ -1778,7 +1781,7 @@ const FIG=(function(){
           back+='<polygon points="'+[a,b,{x:b.x,y:b.y+6},{x:a.x,y:a.y+6}].map(p=>f1(p.x)+','+f1(p.y)).join(' ')+'" fill="var(--fill)"/><rect x="'+f1(b.x-2)+'" y="'+f1(b.y)+'" width="4" height="'+f1(-b.y)+'" fill="var(--fill)"/><rect x="'+f1(a.x)+'" y="'+f1(a.y)+'" width="4" height="'+f1(-a.y)+'" fill="var(--fill)"/>'
             +'<circle cx="'+f1(j.Ak.x+6)+'" cy="'+f1(j.Ak.y-2)+'" r="4.5" fill="var(--fill)"/>';if(m.plate) front=disc(j.Wr,12);}
         else if(m.ball) back+='<circle cx="'+f1(j.ball.x)+'" cy="'+f1(j.ball.y)+'" r="'+f1(32.5*BK.s)+'" fill="var(--fill)" stroke="var(--l3)" stroke-width="1.5"/>';
-        else if(m.cable){const P={x:34*BK.s,y:-205},W0=this.pose(0,0,false,o).Wr;back+=stack(P.x+8,P,j.Wr,W0)+'<circle cx="'+f1(P.x)+'" cy="'+f1(P.y)+'" r="5" fill="var(--fill)"/>'+ln(j.Wr,P,2,"var(--l3)");front=ln(j.Wr,{x:j.Wr.x+2,y:j.Wr.y+6},3.4,"var(--l3)");}
+        else if(m.cable){const P={x:70*BK.s,y:-205},W0=this.pose(0,0,false,o).Wr;back+=stack(P.x+8,P,j.Wr,W0)+'<circle cx="'+f1(P.x)+'" cy="'+f1(P.y)+'" r="5" fill="var(--fill)"/>'+ln(j.Wr,P,2,"var(--l3)");front=ln(j.Wr,{x:j.Wr.x+2,y:j.Wr.y+6},3.4,"var(--l3)");}
         else if(m.machine){const H=j.H;back+='<rect x="-20" y="'+f1(H.y+12*BK.s)+'" width="40" height="6" rx="3" fill="var(--fill)"/><rect x="-2" y="'+f1(H.y+18*BK.s)+'" width="4" height="'+f1(-H.y-18*BK.s)+'" fill="var(--fill)"/><rect x="-24" y="-150" width="5" height="150" fill="var(--fill)"/><circle cx="-21" cy="'+f1(H.y-24*BK.s)+'" r="4" fill="var(--l3)"/>'+ln({x:-21,y:H.y-24*BK.s},j.Wr,4,"var(--l3)");front=PROP.handle(j.Wr);}
         return {back, front};}},
     // Leg raises. Lying: the low back stays down as the straight legs rise from just off the floor to vertical. Flutter
@@ -2915,12 +2918,17 @@ const FIG=(function(){
       [["L",1],["R",0]].forEach(([sd,i])=>{const S=(j.sa||j.sh)[i],E=j.el&&j.el[i]?j.el[i]:{x:S.x,y:S.y-SEG.ua,z:S.z},W=j.wr&&j.wr[i]?j.wr[i]:{x:S.x,y:S.y-SEG.ua-ARM,z:S.z+2},wr={x:E.x+(W.x-E.x)*SEG.fa/ARM,y:E.y+(W.y-E.y)*SEG.fa/ARM,z:E.z+(W.z-E.z)*SEG.fa/ARM};
         const A=j.an[i],a3=c(A);J[sd]={el:c(E),wr:c(wr),leg:{an:a3,toe:a3.map((v,k)=>v+lf[k]*15),kn:j.kn&&j.kn[i]?c(j.kn[i]):null}};
         hands.push({q:PJ(W),at:c(W),sd,fa:vn(vsub(c(W),c(E)))});});
+      // the hip machine's knee pads (drawn in the accent colour): a pad against the outside of each knee (abduction) or
+      // the inside (adduction), on a post down to the pivot by the seat, moving with the knees
+      if(o.f==="hipmach") [0,1].forEach(i=>{const K=c(j.kn[i]),sg=i?1:-1,o2=(FW.th.f(0)+1.2)*BK.thigh*BK.s+4,x=K[0]+sg*(j.add?-o2:o2);
+        props.push({k:"obox",c:[x,K[1],K[2]-7],u:[1,0,0],v:[0,1,0],w:[0,0,1],h:[2.5,8,7],col:"plate"},{k:"cyl",a:[x,K[1]-8,K[2]-7],b:[x,2,K[2]-7],r:1.5,col:"bar"});});
       // the halo's kettlebell (drawn as a plain circle): held upside down by the horns, the bell above the hands
       if(o.f==="halo"&&hands.length===2){const m=hands[0].at.map((v,k)=>(v+hands[1].at[k])/2),ax=vn(vsub(hands[0].at,hands[1].at));
         props.push({k:"cyl",a:m.map((v,k)=>v-ax[k]*6.5),b:m.map((v,k)=>v+ax[k]*6.5),r:1.3,col:"bar",grp:"hB",grip:1,mode:"neutral",side:"B"},{k:"sph",c:[m[0],m[1]+12,m[2]],r:10,col:"plate",grp:"hB"});}}
     else{const P=(q,x)=>[x,-q.y,q.x],St=j.St||j.S,dx=St.x-j.H.x,dy=St.y-j.H.y,l=Math.hypot(dx,dy)||1;P3=(q,x)=>P(q,x||0);
-      // a barbell on the upper back (a good morning, a back squat) is held wide, whatever the family's usual grip
-      if(rec.some(r=>(r.t==="backbar"||r.t==="bar"||(r.t==="disc"&&r.r>=14))&&dist2(r.w||r.c,St)<16&&(r.w||r.c).x<St.x-2&&o.f!=="ohp")){ g=Math.max(g,o.f==="squat"?2:2.3);backBar=true; }   // bent over (a good morning) the hands need a little more room   // behind the shoulders only (a front rack is not on the back)
+      // a barbell on the upper back (a good morning, a back squat) is held wide, whatever the family's usual grip (a good
+      // morning in every frame: bent over, its drawn bar can sit too far from the shoulders to be read as on the back)
+      if(o.gm||rec.some(r=>(r.t==="backbar"||r.t==="bar"||(r.t==="disc"&&r.r>=14))&&dist2(r.w||r.c,St)<16&&(r.w||r.c).x<St.x-2&&o.f!=="ohp")){ g=Math.max(g,o.f==="squat"?2:2.3);backBar=true; }   // bent over (a good morning) the hands need a little more room   // behind the shoulders only (a front rack is not on the back)
       J.hip=P(j.H,0);J.sh=P(St,0);J.f=[0,-dx/l,-dy/l];   // the trunk's front: square to it, toward the face
       // a curling trunk: the curve's control point (ctrl, or curve: how far it bows toward the back), as the flat body draws it
       const u2={x:Math.sin(j.tb*R),y:-Math.cos(j.tb*R)},ct=j.ctrl||(j.curve?{x:(j.H.x+St.x)/2+u2.y*j.curve,y:(j.H.y+St.y)/2-u2.x*j.curve}:null);if(ct) J.ctrl=P(ct,0);
@@ -2966,6 +2974,8 @@ const FIG=(function(){
         // a hand on the middle of a rope (not at a cable's end) grips it (the rope exercises only: elsewhere a hand near a
         // line is a cable passing by)
         const L2=dist2(r.a,r.b)||1,mid=(o.f!=="rope"&&o.f!=="ropes")?[]:hands.filter(h=>{const t=((h.q.x-r.a.x)*(r.b.x-r.a.x)+(h.q.y-r.a.y)*(r.b.y-r.a.y))/L2;if(t*L2<5||t*L2>L2-5) return false;const px=r.a.x+(r.b.x-r.a.x)*t,py=r.a.y+(r.b.y-r.a.y)*t;return Math.hypot(h.q.x-px,h.q.y-py)<4;});
+        if(lat&&r.c==="var(--fill)"&&Math.abs(r.a.x-r.b.x)<2&&Math.abs(r.a.y-r.b.y)>40&&hands.length&&hands.every(h=>Math.abs(h.q.x-r.a.x)<12)){
+          hands.forEach(h=>{const X=h.at[0]+Math.sign(h.at[0]||1)*6;props.push({k:"cyl",a:P3(r.a,X),b:P3(r.b,X),r:Math.max(1,r.w/2),col:"pad"});});return;}   // a guide in line with the hands: one beside each hand
         if(r.c==="var(--l3)") props.push(mid.length?{k:"cyl",a:e1,b:e2,r:Math.max(1.6,r.w*.6),col:"bar",grip:1,fixed:HANG3.has(o.f)}:{k:"cyl",a:e1,b:e2,r:Math.max(.6,r.w*.3),col:"bar"});else props.push({k:"cyl",a:e1,b:e2,r:Math.max(1,r.w/2),col:r.c==="var(--fill)"?"pad":"plate"});}});
     // the flat figure's shapes: given depth (a side view's across the body, a front view's front to back)
     shapes2(sc.back+sc.front).forEach(sh=>{
@@ -2973,6 +2983,7 @@ const FIG=(function(){
         const hs=hands.filter(h=>h.q.x>sh.x-5&&h.q.x<sh.x+sh.w+5&&h.q.y>sh.y-6&&h.q.y<sh.y+sh.h+6),fx=HANG3.has(o.f);if(!hs.length&&!lat) return;
         if(lat){const c=hs.length?P3(hs[0].q,0):P3({x:sh.x+sh.w/2,y:sh.y+sh.h/2},0);props.push(...bar3(c[1],c[2],sw*g+16,0,fx));if(!hs.length) props[props.length-1].grip=0;return;}
         const y=-(sh.y+sh.h/2),z=hs[0].at[2];props.push({k:"cyl",a:[sh.x,y,z],b:[sh.x+sh.w,y,z],r:1.6,col:"bar",grip:1,fixed:fx,grp:"bb"});return;}
+      if(sh.t==="rect"&&lat&&/smith/i.test(name)&&sh.w<=5&&sh.h>100){[-1,1].forEach(e=>props.push({k:"obox",c:P3({x:sh.x+sh.w/2,y:sh.y+sh.h/2},e*62),u:[1,0,0],v:[0,1,0],w:[0,0,1],h:[2,sh.h/2,sh.w/2],col:"pad"}));return;}   // a Smith machine's rail: one at each end of the bar
       if(sh.t==="rect"){let pts=[[sh.x,sh.y],[sh.x+sh.w,sh.y],[sh.x+sh.w,sh.y+sh.h],[sh.x,sh.y+sh.h]];if(sh.rot){const [a,cx,cy]=sh.rot,cs=Math.cos(a*R),sn=Math.sin(a*R);pts=pts.map(([x,y])=>[cx+(x-cx)*cs-(y-cy)*sn,cy+(x-cx)*sn+(y-cy)*cs]);}
         if(top&&sh.h>60&&sh.w>30&&topOff(o)<=12) return;   // a floor mat seen from above
         props.push({k:"prism",pts:pts.map(([x,y])=>({x,y})),d:depth(sh.w,sh.h),col:"pad"});}
@@ -2987,11 +2998,31 @@ const FIG=(function(){
           const top=strapTop!=null?strapTop:c[1]+90;props.push({k:"cyl",a:[c[0],c[1]+R0,c[2]],b:[c[0],top,c[2]],r:.8,col:"bar"});});}
       else if(sh.t==="circ"&&sh.r>=15){props.push({k:"sph",c:P3({x:sh.x,y:sh.y},0),r:sh.r,col:"pad"});}   // a big circle is a ball (a Swiss ball)
       else if(sh.t==="circ"){const c=P3({x:sh.x,y:sh.y},0);props.push(lat||top?{k:"cyl",a:[c[0]-(sh.r>6?14:3),c[1],c[2]],b:[c[0]+(sh.r>6?14:3),c[1],c[2]],r:sh.r,col:"pad"}:{k:"cyl",a:[c[0],c[1],c[2]-3],b:[c[0],c[1],c[2]+3],r:sh.r,col:"pad"});}});
+    // equipment the flat figure draws in the accent colour as plain shapes (not through the recorder): a ball (a medicine
+    // ball, a slam ball), a wheel or a plate held face-on (an ab wheel, Svend press plates), a roller pad on the shins
+    // (leg extension, leg curl), a flat pad or plate (calf machine pads, a hip thrust pad, a plate on the back or the
+    // forehead, a leg press's footplate, an ankle cuff). Dots under 5 (pivots, marks) are left out, and figures that build
+    // their gear another way are skipped. Across the body (a side view) a pad spans both legs or the shoulders
+    if(!top&&["hipmach","halo","kbswing","gripper"].indexOf(o.f)<0){const svg=(sc.back+sc.front).replace(/<!--q-->[\s\S]*?<!--\/q-->/g,""),at=(a,k)=>{const r=new RegExp('\\b'+k+'="([^"]*)"').exec(a);return r?r[1]:null;},G='fill="url(#figGear)"',disc=o.f==="plank"||o.f==="standpress",roll=o.f==="legext"||o.f==="legcurl";
+      svg.replace(/<circle([^>]*)\/>/g,(m,a)=>{if(a.indexOf(G)<0) return;const r=+at(a,"r");if(!(r>=4.5)) return;const c=P3({x:+at(a,"cx"),y:+at(a,"cy")},0);
+        if(roll) props.push({k:"cyl",a:[c[0]-16,c[1],c[2]],b:[c[0]+16,c[1],c[2]],r,col:"plate"});
+        else if(disc) props.push(lat?{k:"cyl",a:[c[0]-(o.f==="plank"?3:1.5),c[1],c[2]],b:[c[0]+(o.f==="plank"?3:1.5),c[1],c[2]],r,col:"plate"}:{k:"cyl",a:[c[0],c[1],c[2]-1.5],b:[c[0],c[1],c[2]+1.5],r,col:"plate"});
+        else if(r>=7) props.push({k:"sph",c,r,col:"plate"});});
+      const pad=(pts,w,h)=>props.push({k:"prism",pts,d:lat?Math.max(24,Math.min(44,w)):8,col:"plate",rest:o.f==="plank"?1:0});   // rest: laid on the body (a weighted plank's plate)
+      svg.replace(/<rect([^>]*)\/>/g,(m,a)=>{if(a.indexOf(G)<0) return;const x=+at(a,"x"),y=+at(a,"y"),w=+at(a,"width"),h=+at(a,"height");if(Math.max(w,h)<5) return;
+        if(+at(a,"rx")>=Math.min(w,h)/2-.1&&Math.abs(w-h)<2){const c=P3({x:x+w/2,y:y+h/2},0);props.push({k:"sph",c,r:w/2,col:"plate"});return;}   // a rounded square is a ball
+        pad([{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}],o.f==="legpress"?44:36,h);});
+      svg.replace(/<polygon([^>]*)\/>/g,(m,a)=>{if(a.indexOf(G)<0) return;const pts=at(a,"points").trim().split(/\s+/).map(q=>q.split(",").map(Number)).map(([x,y])=>({x,y}));const xs=pts.map(q=>q.x),ys=pts.map(q=>q.y);
+        if(Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))<5) return;pad(pts,o.f==="legpress"?44:o.f==="neck"?24:36);});}
     // prisms: the page outline set out to both sides (side view: across the body; front: front to back; top: up from the floor)
     props.forEach(pr=>{if(pr.k!=="prism") return;const d=pr.d/2;
       if(top){const hgt=Math.max(4,topOff(o)-12);pr.A=pr.pts.map(q=>[q.x,0,q.y]);pr.B=pr.pts.map(q=>[q.x,hgt,q.y]);}
       else if(lat){pr.A=pr.pts.map(q=>P3(q,-d));pr.B=pr.pts.map(q=>P3(q,d));}
-      else{pr.A=pr.pts.map(q=>[q.x,-q.y,-d]);pr.B=pr.pts.map(q=>[q.x,-q.y,d]);}delete pr.pts;});
+      else{const xs=pr.pts.map(q=>q.x),ys=pr.pts.map(q=>-q.y),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),hy=J.hip[1],sy=J.sh[1];
+        // over the trunk (between the hips and the shoulders, within the shoulders' width, taller than wide): behind the back
+        const backPad=x0>-sw-4&&x1<sw+4&&y1>hy+(sy-hy)*.5&&y0<hy+(sy-hy)*.5&&(y1-y0)>(x1-x0)*.8,zb=Math.min(J.sh[2],J.hip[2])-12;
+        if(backPad){pr.A=pr.pts.map(q=>[q.x,-q.y,zb-8]);pr.B=pr.pts.map(q=>[q.x,-q.y,zb]);}
+        else{pr.A=pr.pts.map(q=>[q.x,-q.y,-d]);pr.B=pr.pts.map(q=>[q.x,-q.y,d]);}}delete pr.pts;});
     // the mistake's faulty part (the flat figure turns it red) as the avatar's muscle groups
     const fault=[];if(j.tc) fault.push("Core","Lower Back");if(j.uc) fault.push("Biceps","Triceps","Front Delts","Side Delts","Rear Delts");if(j.fc) fault.push("Forearms");if(j.nc) fault.push("Neck");
     J.hinge=["hinge","deadlift","row"].indexOf(o.f)>=0&&!backBar;   // a two-handed hinge or barbell row (the bar in the hands, not on the back): the avatar keeps its chest up

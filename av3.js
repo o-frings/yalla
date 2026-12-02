@@ -694,6 +694,8 @@ const AV3=(function(){
     return out; }
   // the head's and neck's vertices (any weight on them), for clearance checks against bars
   let HEADV=null,headVKey=null;
+  let TRUNKV=null,trunkVKey=null;   // the trunk's vertices (pelvis and spine), for laying a piece on the back
+  function trunkVerts(){ if(TRUNKV&&trunkVKey===Q) return TRUNKV; const bi=data.bi,ks=new Set([bi.pelvis,bi.spine_01,bi.spine_02,bi.spine_03]),out=[]; for(let v=0;v<mdl.n;v++) if(mdl.ww[4*v]&&ks.has(mdl.wi[4*v])) out.push(v); trunkVKey=Q; return TRUNKV=out; }
   function headVerts(){ if(HEADV&&headVKey===Q) return HEADV; const bi=data.bi,ks=new Set([bi.Head,bi.neck_01]),out=[]; for(let v=0;v<mdl.n;v++) if(mdl.ww[4*v]&&ks.has(mdl.wi[4*v])) out.push(v); headVKey=Q; return HEADV=out; }   // vertices mainly of the head or neck (a collar vertex the neck only tugs at is the chest's)
   // the head and neck as volumes, for a bar that has gone right through (its surface alone only shows where a bar
   // crosses it, not that the bar is inside): the head an ellipsoid round its own vertices, the neck a capsule from its
@@ -755,12 +757,15 @@ const AV3=(function(){
     // upper trunk turns to its direction at the shoulders, shared between the two upper spine joints
     if(J.ctrl){ const C=M(J.ctrl),Hh=M(J.hip),Ss=M(J.sh),ch=sub(Ss,Hh),T0=sub(C,Hh),T1=sub(Ss,C);
       if(len(T0)>1&&len(T1)>1){ turn(S,data.par.indexOf(-1),qbetween(ch,T0),Hh); const qb=qbetween(T0,T1); [bi.spine_02,bi.spine_03].forEach(b=>turn(S,b,qlerp([0,0,0,1],qb,.5),S.X[b])); } }
-    // a straight trunk tipped forward in a two-handed hinge or barbell row (J.hinge): the chest stays up, so the upper back straightens out of its
-    // standing curve (8° at each of the two upper spine joints) instead of rounding over
-    // and the head comes up in line with the spine (standing, the neck tilts forward of the upper back; tipped over, that
-    // would hang the head toward the floor)
-    if(!J.ctrl&&J.hinge){ const ch=nrm(sub(J.sh,J.hip)); if(ch[1]<Math.cos(20*R3)){ const ax=qrot(S.R[bi.spine_02],[1,0,0]),f=Math.min(1,(Math.cos(20*R3)-ch[1])/.3);
-      [bi.spine_02,bi.spine_03].forEach(b=>turn(S,b,qaa(ax,-8*f),S.X[b])); [[bi.neck_01,-12],[bi.Head,-8]].forEach(([b,a])=>turn(S,b,qaa(ax,a*f),S.X[b])); } }
+    // a straight trunk tipped forward in a two-handed hinge or barbell row (J.hinge), as the flat figure draws it: each
+    // spine joint turns so its segment lies along the trunk's line (standing, the back's own curve tipped forward read
+    // as a hump: the low back flatter than the trunk, the upper back rising steeply to the neck), then the whole trunk
+    // turns about the hips back onto the figure's shoulders. The head comes up in line with the spine (standing, the
+    // neck tilts forward of the upper back; tipped over, that would hang the head toward the floor)
+    if(!J.ctrl&&J.hinge){ const ch=nrm(sub(J.sh,J.hip)); if(ch[1]<Math.cos(20*R3)){ const f=Math.min(1,(Math.cos(20*R3)-ch[1])/.3),td=nrm(sub(M(J.sh),M(J.hip)));
+      [[bi.spine_01,bi.spine_02],[bi.spine_02,bi.spine_03],[bi.spine_03,bi.neck_01]].forEach(([a,b])=>turn(S,a,qlerp([0,0,0,1],qbetween(sub(S.X[b],S.X[a]),td),f),S.X[a]));
+      const h1=midp(S.X[bi.thigh_l],S.X[bi.thigh_r]),s1=midp(S.X[bi.upperarm_l],S.X[bi.upperarm_r]);turn(S,data.par.indexOf(-1),qbetween(sub(s1,h1),sub(M(J.sh),M(J.hip))),h1);
+      const ax=qrot(S.R[bi.spine_02],[1,0,0]);[[bi.neck_01,-12],[bi.Head,-8]].forEach(([b,a])=>turn(S,b,qaa(ax,a*f),S.X[b])); } }
     if(J.nk){ const ax=qrot(S.R[bi.spine_03],[1,0,0]); [bi.neck_01,bi.Head].forEach(b=>turn(S,b,qaa(ax,J.nk/2),S.X[b])); }
     legs(S,["L","R"].map(sd=>{ const g=J[sd].leg,a=M(g.an),hp=S.X[bi["thigh_"+sd.toLowerCase()]]; return {p:a,r:qbetween([0,0,1],nrm(sub(M(g.toe),a))),pole:g.kn?sub(M(g.kn),midp(hp,a)):null}; }));
     // the elbow's way: toward the figure's elbow. A side view shows only the elbow's height and depth, so there the elbow
@@ -827,6 +832,11 @@ const AV3=(function(){
     const mv=(p,q)=>{ const g=p.grp||("i"+p.i); return q&&shift[g]?addv(q,shift[g]):q; };
     if(both!=null){ const p=props[both],ax=nrm(sub(p.b,p.a)); props[both]=Object.assign({},p,{a:sub(p.a,ax.map(x=>x*5/k)),b:addv(p.b,ax.map(x=>x*5/k))}); }
     figProps=props.map(p=>Object.assign({},p,{a:p.a&&M(mv(p,p.a)),b:p.b&&M(mv(p,p.b)),c:p.c&&M(mv(p,p.c)),A:p.A&&p.A.map(q=>M(mv(p,q))),B:p.B&&p.B.map(q=>M(mv(p,q))),h:p.h&&p.h.map(x=>x*k),r:p.r&&p.r*k}));
+    // a piece laid on the body (a weighted plank's plate) settles onto the skin under it: the avatar's back is not
+    // where the flat figure's outline is
+    figProps.forEach(p=>{ if(!p.rest||!p.A) return; const pts=p.A.concat(p.B),xs=pts.map(q=>q[0]),zs=pts.map(q=>q[2]),bot=Math.min(...pts.map(q=>q[1])),x0=Math.min(...xs),x1=Math.max(...xs),z0=Math.min(...zs),z1=Math.max(...zs);
+      let top=-1e9; skinPts(S,trunkVerts()).forEach(w=>{ if(w[0]>x0&&w[0]<x1&&w[2]>z0&&w[2]<z1&&w[1]<bot+30) top=Math.max(top,w[1]); });
+      if(top>-1e9){ const dy=top-bot; p.A=p.A.map(q=>[q[0],q[1]+dy,q[2]]); p.B=p.B.map(q=>[q[0],q[1]+dy,q[2]]); } });
     clearHead(S);
     GIRDLE_DOWN=1; GIRDLED=null; figJ=null;
     return S; }
