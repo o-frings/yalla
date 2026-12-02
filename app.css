@@ -1291,7 +1291,8 @@
   .exfig-cap.bad{ color:var(--red-page); }
   .exfig-bad{ position:relative; flex:0 0 auto; height:36px; padding:0 14px; border:0; border-radius:var(--r-pill); background:var(--tint), var(--surface); color:var(--ink); font:inherit; font-size:var(--t-sm); font-weight:var(--w-semi); letter-spacing:0; cursor:pointer; -webkit-tap-highlight-color:transparent; }
   .exfig-fig{ position:relative; }
-  .exfig-cv{ position:absolute; inset:0; width:100%; height:100%; border-radius:var(--r-lg); touch-action:none; }   /* the 3D avatar over the flat figure, which keeps its size */
+  .exfig-cv{ position:absolute; inset:0; width:100%; height:100%; margin:0; border-radius:var(--r-lg); touch-action:none; }   /* the 3D avatar over the flat figure, which keeps its size (margin 0: the global canvas rule's top margin pushed it past the card's bottom edge) */
+  .exfig-cv[hidden]{ display:none; }   /* the global canvas rule's display:block beats the hidden attribute */
   .exfig-3d{ position:relative; flex:0 0 auto; height:36px; min-width:48px; padding:0 12px; border:0; border-radius:var(--r-pill); background:var(--tint), var(--surface); color:var(--ink); font:inherit; font-size:var(--t-sm); font-weight:var(--w-semi); }
   .exfig-3d::before{ content:""; position:absolute; inset:-4px 0; }   /* 44px tap box */
   .exfig-3d[aria-pressed=true]{ background:var(--accent); color:#fff; }

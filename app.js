@@ -5165,7 +5165,7 @@ function bodyMapHTML(name){
       +'<div class="exfig" id="peekFig" hidden></div><div id="peekMap"></div><button class="btn tinted wide" id="peekMore" type="button">Details</button></div>';
     document.body.appendChild(el);
     el.addEventListener("click", e=>{ if(Date.now()<swallowUntil) return; if(!e.target.closest(".peek-card")) close(); });
-    el.querySelector("#peekMore").onclick=()=>{ const n=el.dataset.ex; close(); openInfo(n); };
+    el.querySelector("#peekMore").onclick=()=>{ const n=el.dataset.ex; close(true); openInfo(n); };
     document.addEventListener("keydown", e=>{ if(e.key==="Escape" && !el.hidden) close(); }); }
   function open(name){ if(!el) build(); el.dataset.ex=name;
     const groups=muscleFor(name).filter(g=>g!=="Other"), r=hScore(name);
@@ -5176,7 +5176,7 @@ function bodyMapHTML(name){
     if(has) FIG.show(name,$("peekFig")); else $("peekFig").hidden=true;
     el.hidden=false; requestAnimationFrame(()=>el.classList.add("show"));
     if(navigator.vibrate) try{ navigator.vibrate(8); }catch(e){} }
-  function close(){ if(!el || el.hidden) return; FIG.stop(); el.classList.remove("show"); el.hidden=true; }
+  function close(toInfo){ if(!el || el.hidden) return; const d3=FIG.stop(); el.classList.remove("show"); el.hidden=true; if(d3&&!toInfo&&!bvOpen) renderAvatar(); }   // the 3D figure borrowed the avatar: hand it back to the Me card (Details passes it straight on to the info sheet)
   document.addEventListener("pointerdown", e=>{ if(e.button>0) return; const t=e.target.closest(SEL); if(!t || e.target.closest(SKIP)) return;
     const row=t.closest("[data-ex]"); if(!row) return; cancel(); x0=e.clientX; y0=e.clientY; held=t; t.classList.add("peeking");
     tm=setTimeout(()=>{ tm=0; const n=row.dataset.ex; if(held){ held.classList.remove("peeking"); held=null; } swallowUntil=Date.now()+700; open(n); }, HOLD); }, {passive:true});

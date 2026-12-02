@@ -2868,7 +2868,7 @@ const FIG=(function(){
   // (REC) and built in 3D: bars, plates, dumbbells, kettlebells and handles where the flat figure has them, cables
   // between the same points, weight stacks, and the pads, posts and frames (the flat shapes) given the depth such
   // things have: a pad or a seat about 28 cm across, a post or a frame member 6. ----
-  const GRIP3={ohp:1.5,bench:2.1,squat:2,pullup:1.9,deadlift:1.25,hinge:1.25,shrug:1.25,row:1.3,pulldown:2,muscleup:1.6,kbswing:.3};
+  const GRIP3={ohp:1.25,bench:2.1,squat:2,pullup:1.9,deadlift:1.25,hinge:1.25,shrug:1.25,row:1.3,pulldown:2,muscleup:1.6,kbswing:.3};
   // one hand works, the other is free (a side view can't show which: the far arm then hangs relaxed instead of copying)
   const ONE3=/one-arm|single-arm|one arm|suitcase|snatch|kettlebell clean|high pull|concentration/i;   // hands' spread on a bar, in shoulder half-widths
   // top views (seen from above, the viewer's axis up): how high the figure's z = 0 sits above the floor. Lying on a bench
@@ -2889,7 +2889,7 @@ const FIG=(function(){
     svg.replace(/<polygon([^>]*)\/>/g,(m,a)=>{if(!/fill="var\(--fill\)"/.test(a)) return;out.push({t:"poly",pts:at(a,"points").trim().split(/\s+/).map(q=>q.split(",").map(Number))});});
     svg.replace(/<circle([^>]*)\/>/g,(m,a)=>{if(/fill="none"/.test(a)&&/stroke="var\(--l3\)"/.test(a)){out.push({t:"ring",x:+at(a,"cx"),y:+at(a,"cy"),r:+at(a,"r")});return;}const l3=/fill="var\(--l3\)"/.test(a)||(/fill="url\(#figGear\)"/.test(a)&&+at(a,"r")<4);if(!l3&&!/fill="var\(--fill\)"/.test(a)) return;out.push({t:"circ",x:+at(a,"cx"),y:+at(a,"cy"),r:+at(a,"r"),l3});});return out;}
   function pose3(name,s,bad){const o=OF[name];if(!o) return null;const F=FAM[o.f],p=still()?{t:1,ph:1}:phase(o.tempo||F.tempo,s),j=F.pose(p.t,p.ph,!!bad,o),J={leg:SEG.thigh+SEG.shin+SEG.ankle,leg2:SEG.thigh+SEG.shin};
-    const sw=18.5*BK.s*(BK.sh||1),hw=8.8*BK.s*BK.hips,gt=gripType(name,o);let g=o.grip3||GRIP3[o.f]||1.15,backBar=false;
+    const sw=18.5*BK.s*(BK.sh||1),hw=8.8*BK.s*BK.hips,gt=gripType(name,o);let g=o.grip3||(o.rack==="front"?1.25:GRIP3[o.f])||1.15,backBar=false;   // a front rack: hands just outside the shoulders
     REC=[];let sc;try{sc=F.scene(j,p.t,p.ph,!!bad,o);}finally{var rec=REC;REC=null;}
     const props=[],dist2=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),hands=[];   // hands: {q (on the page), at (3D grip point), sd, fa (forearm direction)}
     const vsub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],vn=a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return [a[0]/l,a[1]/l,a[2]/l];},dt=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
@@ -2918,7 +2918,7 @@ const FIG=(function(){
       const foot=(A,toe,sd,K)=>({an:P(A,sd*hw*1.1),toe:P(toe||{x:A.x+15,y:A.y},sd*hw*1.1),kn:K?P(K,sd*hw*1.1):null});
       const near={...arm(j.E,j.Wr,j.hd,j.palm!==undefined,1,j.palm),leg:foot(j.A||j.Ak,j.A?null:j.toe,1,j.K)};
       const far=sd=>({...(j.E2?arm(j.E2,j.Wr2,j.hd2,j.palm2!==undefined,sd,j.palm2):arm(j.E,j.Wr,j.hd,j.palm!==undefined,sd,j.palm)),leg:j.K2?foot(j.A2,j.toe2,sd,j.K2):foot(j.A||j.Ak,j.A?null:j.toe,sd,j.K)});
-      J.L=near;J.R=far(-1);J.nk=j.nk||0;
+      J.L=near;J.R=far(-1);J.nk=j.nk||0;J.side=1;J.sw=sw;J.backBar=backBar;   // backBar: a bar resting on the upper back (its contact is the point)   // a side view: its widths across the body are set from the figure's shoulders (sw)
       if(!j.E2&&ONE3.test(name)){const Sf={x:St.x,y:St.y};J.R={el:P({x:Sf.x+1,y:Sf.y+SEG.ua},-sw),wr:P({x:Sf.x+4,y:Sf.y+SEG.ua+SEG.fa},-sw*1.02),flat:null,leg:J.R.leg};}
       const fa=(E,W)=>vn(vsub(P(W,0),P(E,0)));hands.push({q:j.Wr,at:P(j.Wr,sw*g),sd:"L",fa:fa(j.E,j.Wr)});if(j.E2||!ONE3.test(name)) hands.push({q:j.E2?j.Wr2:j.Wr,at:P(j.E2?j.Wr2:j.Wr,-sw*g),sd:"R",fa:j.E2?fa(j.E2,j.Wr2):fa(j.E,j.Wr)});lat=true;}
     J.L.grip=J.R.grip=gt;
@@ -2979,6 +2979,7 @@ const FIG=(function(){
     // the mistake's faulty part (the flat figure turns it red) as the avatar's muscle groups
     const fault=[];if(j.tc) fault.push("Core","Lower Back");if(j.uc) fault.push("Biceps","Triceps","Front Delts","Side Delts","Rear Delts");if(j.fc) fault.push("Forearms");if(j.nc) fault.push("Neck");
     J.hinge=["hinge","deadlift","row"].indexOf(o.f)>=0&&!backBar;   // a two-handed hinge or barbell row (the bar in the hands, not on the back): the avatar keeps its chest up
+    J.press=o.f==="bench"||o.f==="ohp";   // a free-weight press: the 3D view stacks the forearms under the bar
     return {J,props,t:p.t,ph:p.ph,fault};}
   // every point of a 3D shape (for the view's box)
   const ppts=p=>p.k==="cyl"?[p.a,p.b]:p.k==="sph"?[p.c]:p.k==="obox"?[-1,1].flatMap(a=>[-1,1].flatMap(b=>[-1,1].map(c=>p.c.map((v,k)=>v+p.u[k]*a*p.h[0]+p.v[k]*b*p.h[1]+p.w[k]*c*p.h[2])))):p.A.concat(p.B);
@@ -3013,7 +3014,7 @@ const FIG=(function(){
   // fills the host with the figure, its caption and the mistake toggle, and starts it; hides the host when the exercise
   // has no assessed figure yet
   function show(name,host){stop();if(!host) return;if(!OF[name]){host.hidden=true;host.innerHTML="";return;}
-    const F=FAM[OF[name].f],hasBad=!!badFor(name),d3ok=host.id==="infoFig"&&AV3.supported();host.hidden=false;   // 3D in the exercise sheet only, not the small previews
+    const F=FAM[OF[name].f],hasBad=!!badFor(name),d3ok=(host.id==="infoFig"||host.id==="peekFig")&&AV3.supported();host.hidden=false;   // 3D in the exercise sheet and the press-and-hold preview
     host.innerHTML='<button class="exfig-fig" type="button" aria-label="'+esc(name)+': how it moves. Tap to pause.">'
       +'<svg viewBox="'+(OF[name].vb||F.vb)+'" aria-hidden="true"><defs><linearGradient id="figGear" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--accent)"/><stop offset="1" style="stop-color:var(--accent-b)"/></linearGradient></defs><g></g></svg></button>'
       +'<div class="exfig-row"><span class="exfig-cap" aria-live="polite"></span>'+(d3ok?'<button class="exfig-3d" type="button" aria-pressed="false" aria-label="Show it on your 3D body">3D</button>':'')+(hasBad?'<button class="exfig-bad" type="button" aria-pressed="false">Common mistake</button>':'')+'</div>'

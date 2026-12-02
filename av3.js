@@ -362,9 +362,18 @@ const AV3=(function(){
   // the collarbone follows the arm a little (CLB of its turn); in a hinge or a barbell row a reach below the shoulder
   // moves it a third as much, so the shoulder blades stay set (shoulders back, not rolled forward)
   let GIRDLE_DOWN=1; const R3=Math.PI/180;
-  function girdle(S,sd,q,b,down){ const kc=data.bi["clavicle_"+sd.toLowerCase()]; turn(S,kc,qlerp([0,0,0,1],q,CLB*b*(down?GIRDLE_DOWN:1)),S.X[kc]); }
+  // in an exercise figure the arm is solved again and again (placing a grip, clearing a bar), so the collarbone turns only
+  // the first time per arm per frame: compounded, those small turns swung the shoulders up and in over the head
+  let GIRDLED=null,figJ=null;   // figJ: the figure pose being placed (its flags reach the hand placing)
+  function girdle(S,sd,q,b,down,T){ const s=sd.toLowerCase(),kc=data.bi["clavicle_"+s],ks=data.bi["upperarm_"+s],g=GIRDLED&&T&&GIRDLED[sd];
+    // in a figure, placing a hand again (after the bar or the body moved) re-aims the collarbone from where it started
+    // instead of turning it further: the last turn is undone and the new one taken from the arm's first direction
+    if(g){ turn(S,kc,qcon(g.q),S.X[kc]); q=qbetween(g.d0,sub(T,S.X[ks])); }
+    const qa=qlerp([0,0,0,1],q,CLB*b*(down?GIRDLE_DOWN:1));
+    if(GIRDLED&&T) GIRDLED[sd]={q:qa,d0:g?g.d0:sub(S.X[data.bi["lowerarm_"+s]],S.X[ks])};
+    turn(S,kc,qa,S.X[kc]); }
   function armIK(S,sd,T,pole,b){ const bi=data.bi,ks=bi["upperarm_"+sd.toLowerCase()],ke=bi["lowerarm_"+sd.toLowerCase()],kw=bi["hand_"+sd.toLowerCase()];
-    girdle(S,sd,qbetween(sub(S.X[ke],S.X[ks]),sub(T,S.X[ks])),b,T[1]<S.X[ks][1]-10); const Sh=S.X[ks];
+    girdle(S,sd,qbetween(sub(S.X[ke],S.X[ks]),sub(T,S.X[ks])),b,T[1]<S.X[ks][1]-10,T); const Sh=S.X[ks];
     const l1=len(sub(jp(J0,ke),jp(J0,ks))),l2=len(sub(jp(J0,kw),jp(J0,ke)));
     let d=len(sub(T,Sh)); const u=sub(T,Sh).map(x=>x/(d||1)); d=Math.max(Math.abs(l1-l2)+.5,Math.min(l1+l2-.3,d));
     const a=(l1*l1-l2*l2+d*d)/(2*d),r=Math.sqrt(Math.max(0,l1*l1-a*a)),pd=pole[0]*u[0]+pole[1]*u[1]+pole[2]*u[2];
@@ -638,13 +647,22 @@ const AV3=(function(){
   // forearm takes 60% of the roll (as pronation and supination do), the wrist the rest. Then the hand moves until the
   // handle sits in the palm.
   function place(S,sd,gp,mode,mid0,pole,Wt){ const bi=data.bi,s=sd.toLowerCase(),kh=bi["hand_"+s],ke=bi["lowerarm_"+s],h=handRest()[s],ax=gp.ax,B0=gp.B0;
-    const near=p=>addv(B0,ax.map(x=>x*dot(sub(p,B0),ax))),G=addv(h.Gb,h.nP.map(x=>x*(1.5+gp.r))),fwd=addv(qrot(S.R[bi.pelvis],[0,0,1]),[0,1,0]);
-    for(let it=0;it<10;it++){ armIK(S,sd,Wt,pole,1);
+    // the grip's place along the bar: fixed once (gp.t, from the figure's hand), so placing the hand again keeps it there
+    if(gp.t==null) gp.t=dot(sub(Wt,B0),ax);
+    const near=p=>addv(B0,ax.map(x=>x*dot(sub(p,B0),ax))),pin=addv(B0,ax.map(x=>x*gp.t)),G=addv(h.Gb,h.nP.map(x=>x*(1.5+gp.r))),fwd=addv(qrot(S.R[bi.pelvis],[0,0,1]),[0,1,0]);
+    // pole: a direction, or a function giving the point the elbow goes toward for the wrist where it now is (a point: a
+    // direction, taken afresh each step, flipped the elbow when the arm is folded short). A free-weight press takes it
+    // for the bar itself, and so does a fixed bar: their elbows follow the hand's place on the bar, and a wrist still on
+    // its way pulled a press bar off its line and left a hanging hand short of its bar
+    const press3=!!figJ&&figJ.press;
+    for(let it=0;it<10;it++){ const Ept=typeof pole==='function'?pole(press3||gp.p.fixed?pin:Wt):null; armIK(S,sd,Wt,Ept?sub(Ept,midp(S.X[bi["upperarm_"+s]],Wt)):pole,1);
       const Wp=S.X[kh],R=S.R[kh],kA=qrot(R,h.kA),dF=qrot(R,h.dF),ref=mode==="neutral"?fwd:mode==="under"?sub(Wp,mid0):sub(mid0,Wp),kd=dot(ax,ref)>0?ax:ax.map(x=>-x),fa0=nrm(sub(Wp,S.X[ke])),fd=nrm(sub(fa0,kd.map(x=>x*dot(fa0,kd))));
       const q=qframe(kA,dF,kd,fd),pj=q[0]*fa0[0]+q[1]*fa0[1]+q[2]*fa0[2],tw=nrm4([fa0[0]*pj,fa0[1]*pj,fa0[2]*pj,q[3]]);
       turn(S,ke,qlerp([0,0,0,1],tw,.6),S.X[ke]);
       const R2=S.R[kh]; turn(S,kh,qframe(qrot(R2,h.kA),qrot(R2,h.dF),kd,fd),S.X[kh]);
-      const Gp=addv(S.X[kh],qrot(S.R[kh],G)),e=sub(near(Gp),Gp); gripErr[sd]=len(e); gripVec[sd]=e; if(len(e)<.05) break; Wt=addv(Wt,e.map(x=>x*.7)); }   // damped: the hand's turn changes with each move
+      // the grip goes to the bar at the hand's intended place along it (the figure's grip width): only pulling it onto
+      // the bar's line let a folded arm slide the hand out along the bar
+      const Gp=addv(S.X[kh],qrot(S.R[kh],G)),e=sub(pin,Gp); gripErr[sd]=len(sub(near(Gp),Gp)); gripVec[sd]=sub(near(Gp),Gp); if(len(e)<.05) break; Wt=addv(Wt,e.map(x=>x*.7)); }   // damped: the hand's turn changes with each move
     return Wt; }
   // the fingers and the thumb wrap the handle: each joint in turn bends about a line through it parallel to the handle
   // until the next joint lies on its surface plus half a finger's thickness (0.9 cm), or as close as it can get; the
@@ -676,27 +694,49 @@ const AV3=(function(){
     return out; }
   // the head's and neck's vertices (any weight on them), for clearance checks against bars
   let HEADV=null,headVKey=null;
-  function headVerts(){ if(HEADV&&headVKey===Q) return HEADV; const bi=data.bi,ks=new Set([bi.Head,bi.neck_01]),out=[]; for(let v=0;v<mdl.n;v++) for(let i=0;i<4;i++) if(mdl.ww[4*v+i]&&ks.has(mdl.wi[4*v+i])){ out.push(v); break; } headVKey=Q; return HEADV=out; }
-  // the head's own surface for clearance: every fourth vertex of the head and neck on the shaped body at rest, each
-  // kept relative to its bone, so they ride along with the head
-  let HEADPTS=null,headKey=null;
-  function headPts(){ if(HEADPTS&&headKey===Q) return HEADPTS; const bi=data.bi,ks=new Set([bi.Head,bi.neck_01]),out=[]; let c=0;
-    for(let v=0;v<mdl.n;v++){ const k=mdl.wi[4*v]; if(!ks.has(k)) continue; if((c++)%4) continue; out.push([k,[Q[3*v]-J0[3*k],Q[3*v+1]-J0[3*k+1],Q[3*v+2]-J0[3*k+2]]]); }
-    headKey=Q; return HEADPTS=out; }
+  function headVerts(){ if(HEADV&&headVKey===Q) return HEADV; const bi=data.bi,ks=new Set([bi.Head,bi.neck_01]),out=[]; for(let v=0;v<mdl.n;v++) if(mdl.ww[4*v]&&ks.has(mdl.wi[4*v])) out.push(v); headVKey=Q; return HEADV=out; }   // vertices mainly of the head or neck (a collar vertex the neck only tugs at is the chest's)
+  // the head and neck as volumes, for a bar that has gone right through (its surface alone only shows where a bar
+  // crosses it, not that the bar is inside): the head an ellipsoid round its own vertices, the neck a capsule from its
+  // base to the head joint, both at rest and carried by their bones
+  let HEADVOL=null,headVolKey=null;
+  function headVol(){ if(HEADVOL&&headVolKey===Q) return HEADVOL; const bi=data.bi,kh=bi.Head,kn=bi.neck_01,lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9],H0=jp(J0,kh),N0=jp(J0,kn),ds=[];
+    for(let v=0;v<mdl.n;v++){ const k=mdl.wi[4*v],p=[Q[3*v],Q[3*v+1],Q[3*v+2]];
+      if(k===kh) for(let i=0;i<3;i++){ lo[i]=Math.min(lo[i],p[i]); hi[i]=Math.max(hi[i],p[i]); }
+      else if(k===kn){ const ax=sub(H0,N0),t=Math.max(0,Math.min(1,dot(sub(p,N0),ax)/dot(ax,ax))); ds.push(len(sub(p,addv(N0,ax.map(x=>x*t))))); } }
+    ds.sort((a,b)=>a-b); headVolKey=Q;
+    return HEADVOL={c:sub([0,1,2].map(i=>(lo[i]+hi[i])/2),H0),a:[0,1,2].map(i=>(hi[i]-lo[i])/2),rn:ds.length?ds[Math.floor(ds.length*.6)]:5}; }
+  // how far a bar (a point on its axis, the axis, its radius) is clear of the head and neck volumes, in cm (below 0:
+  // inside), and the way from them to the bar, square to the bar
+  function headGap(S,B0,ax,r){ const bi=data.bi,kh=bi.Head,kn=bi.neck_01,V=headVol(),R=S.R[kh],C=addv(S.X[kh],qrot(R,V.c)),Ri=qcon(R);
+    const perp=v=>{ const w=sub(v,ax.map(x=>x*dot(v,ax))); return len(w)>1e-6?nrm(w):null; },fwd=()=>perp(qrot(R,[0,0,1]))||[0,0,1];
+    const p=qrot(Ri,sub(B0,C)).map((x,i)=>x/V.a[i]),v=qrot(Ri,ax).map((x,i)=>x/V.a[i]),t=-dot(p,v)/dot(v,v),qw=addv(B0,ax.map(x=>x*t)),d=len(addv(p,v.map(x=>x*t))),e=sub(qw,C);
+    let best={gap:len(e)*(1-1/Math.max(d,1e-6))-r,dir:perp(e)||fwd()};
+    // the neck: the nearest points of the bar's line and the neck's segment
+    const N=S.X[kn],sg=sub(S.X[kh],N),w0=sub(N,B0),b2=dot(ax,sg),c2=dot(sg,sg),d2=dot(ax,w0),e2=dot(sg,w0),den=c2-b2*b2;
+    const sn=den>1e-6?Math.max(0,Math.min(1,(b2*d2-e2)/den)):0,pn=addv(N,sg.map(x=>x*sn)),tl=dot(sub(pn,B0),ax),ql=addv(B0,ax.map(x=>x*tl)),en=sub(ql,pn),gn=len(en)-V.rn-r;
+    if(gn<best.gap) best={gap:gn,dir:perp(en)||fwd()};
+    return best; }
   // a bar passing the face: the head moves clear of it (as a lifter pulls it back or tips it to pass the bar), a few
-  // millimetres at a time and at most 3 cm, until its surface is clear of every long bar by half a centimetre
+  // millimetres at a time and at most 3 cm, until its skinned surface is clear of every long bar by half a centimetre.
+  // Each step goes whichever of 26 ways (straight or diagonal: a bar in the corner under the chin needs up and back at
+  // once) clears it most; it stops when no way helps
   function clearHead(S){ const bars=figProps.filter(p=>p.k==="cyl"&&p.col==="bar"&&len(sub(p.b,p.a))>40); if(!bars.length) return;
-    const bi=data.bi,hp=headPts(),sub2=data.sub[bi.neck_01];
-    const gap=()=>{ let mn=1e9; for(const [k,o] of hp){ const w=addv(S.X[k],qrot(S.R[k],o)); for(const b of bars){ const ax=sub(b.b,b.a),L=len(ax),u=ax.map(x=>x/L),d=sub(w,b.a),t=Math.max(0,Math.min(L,dot(d,u))); mn=Math.min(mn,len(sub(d,u.map(x=>x*t)))-b.r); } } return mn; };
-    // the way out: from the nearest bar's axis toward the head's middle (back past a bar in front of the face, up over it)
-    const mid=()=>{ let c=[0,0,0]; hp.forEach(([k,o])=>{ c=addv(c,addv(S.X[k],qrot(S.R[k],o))); }); return c.map(x=>x/hp.length); };
-    for(let it=0,moved=0;it<10&&moved<3;it++){ if(gap()>=.5) return; const c=mid(); let best=null,bd=1e9;
-      bars.forEach(b=>{ const ax=sub(b.b,b.a),L=len(ax),u=ax.map(x=>x/L),d=sub(c,b.a),t=Math.max(0,Math.min(L,dot(d,u))),e=sub(d,u.map(x=>x*t)); if(len(e)<bd){ bd=len(e); best=e; } });
-      const out=nrm(best); sub2.forEach(b=>{ S.X[b]=addv(S.X[b],out.map(x=>x*.3)); }); moved+=.3; } }
-  function figPose(time){ const F=figSrc.at(time); if(!F) return poseAt(time); const J=F.J,bi=data.bi,nb=data.nb;
+    const sub2=data.sub[data.bi.neck_01],hv=headVerts(),mv=o=>sub2.forEach(b=>{ S.X[b]=addv(S.X[b],o); });
+    const gap=()=>{ let mn=1e9; for(const w of skinPts(S,hv)){ for(const b of bars){ const ax=sub(b.b,b.a),L=len(ax),u=ax.map(x=>x/L),d=sub(w,b.a),t=Math.max(0,Math.min(L,dot(d,u))); mn=Math.min(mn,len(sub(d,u.map(x=>x*t)))-b.r); } } return mn; };
+    const DIRS=[];for(let x=-1;x<=1;x++) for(let y=-1;y<=1;y++) for(let z=-1;z<=1;z++) if(x||y||z) DIRS.push(nrm([x,y,z]));
+    let g=gap(),moved=0;
+    for(let it=0;it<24&&g<.5&&moved<3;it++){ let bo=null,bg=g;
+      for(const st of [.3,.1]){ for(const d of DIRS){ const o=d.map(x=>x*st); mv(o); const gg=gap(); mv(o.map(x=>-x)); if(gg>bg){ bg=gg; bo=o; } } if(bo) break; }
+      if(!bo) return; mv(bo); g=bg; moved+=len(bo); } }
+  function figPose(time){ const F0=figSrc.at(time); if(!F0) return poseAt(time); const F=Object.assign({},F0),J=Object.assign({},F0.J),bi=data.bi,nb=data.nb;   // copies: the pose given is never changed
     const fk2=(F.fault||[]).join(","); if(fk2!==figFault){ figFault=fk2; if(gl&&part){ C=colors(); upC(); } }
     // FIG's lengths scaled by this body's thigh and shin, so a straight leg reaches exactly where the figure's does
     const k=(len(sub(jp(J0,bi.thigh_l),jp(J0,bi.calf_l)))+len(sub(jp(J0,bi.calf_l),jp(J0,bi.foot_l))))/J.leg2,M=p=>[p[0]*k,p[1]*k,p[2]*k]; figK=k;
+    // a side view sets its widths across the body (hands, elbows, equipment) from the flat figure's shoulders: they are
+    // taken to this body's own shoulder width, so a grip sits where it does on these shoulders
+    if(J.side&&J.sw){ const sx=(jp(J0,bi.upperarm_l)[0]-jp(J0,bi.upperarm_r)[0])/2/(J.sw*k),X=q=>q&&[q[0]*sx,q[1],q[2]];
+      ["L","R"].forEach(sd=>{ J[sd]=Object.assign({},J[sd],{el:X(J[sd].el),wr:X(J[sd].wr)}); });
+      F.props=(F.props||[]).map(p=>Object.assign({},p,{a:X(p.a),b:X(p.b),c:X(p.c),A:p.A&&p.A.map(X),B:p.B&&p.B.map(X)})); }
     // the handles each hand holds: the nearest gripped shape whose axis passes within 14 cm of the hand
     const props=(F.props||[]).map((p,i)=>Object.assign({},p,{i})),onBar={};
     ["L","R"].forEach(sd=>{ const W=M(J[sd].wr); let best=null,bd=14; props.forEach(p=>{ if(!p.grip||(p.side&&p.side!==sd&&p.side!=="B"&&p.side!=="M")) return; const a=M(p.a),b=M(p.b),ax=nrm(sub(b,a)),t=dot(sub(W,a),ax),L=len(sub(b,a));
@@ -707,7 +747,7 @@ const AV3=(function(){
     // the bind pose with the fingers loosely curled (the animation library's resting hand); a hand on a handle starts open
     const openS=["L","R"].filter(sd=>onBar[sd]||J[sd].flat),L=new Array(nb).fill(null).map(()=>[0,0,0,1]),cl=data.clips.idle,open=new RegExp("_("+openS.map(x=>x.toLowerCase()).join("|")+")$");
     for(let q=0;q<nb;q++) if(/^(index|middle|ring|pinky|thumb)_/.test(data.names[q])&&!(openS.length&&open.test(data.names[q]))){ const o=q*4; L[q]=[cl.L[o],cl.L[o+1],cl.L[o+2],cl.L[o+3]]; }
-    GIRDLE_DOWN=J.hinge?.33:1;
+    GIRDLE_DOWN=J.hinge?.33:1; GIRDLED={}; figJ=J;
     const S=fk(L,[0,0,0]),h0=midp(S.X[bi.thigh_l],S.X[bi.thigh_r]),s0=midp(S.X[bi.upperarm_l],S.X[bi.upperarm_r]);
     turn(S,data.par.indexOf(-1),qframe(sub(s0,h0),[0,0,1],sub(J.sh,J.hip),J.f),h0);
     const d=sub(M(J.hip),h0); S.X.forEach(x=>{ x[0]+=d[0]; x[1]+=d[1]; x[2]+=d[2]; });
@@ -723,38 +763,71 @@ const AV3=(function(){
       [bi.spine_02,bi.spine_03].forEach(b=>turn(S,b,qaa(ax,-8*f),S.X[b])); [[bi.neck_01,-12],[bi.Head,-8]].forEach(([b,a])=>turn(S,b,qaa(ax,a*f),S.X[b])); } }
     if(J.nk){ const ax=qrot(S.R[bi.spine_03],[1,0,0]); [bi.neck_01,bi.Head].forEach(b=>turn(S,b,qaa(ax,J.nk/2),S.X[b])); }
     legs(S,["L","R"].map(sd=>{ const g=J[sd].leg,a=M(g.an),hp=S.X[bi["thigh_"+sd.toLowerCase()]]; return {p:a,r:qbetween([0,0,1],nrm(sub(M(g.toe),a))),pole:g.kn?sub(M(g.kn),midp(hp,a)):null}; }));
-    const mid0=M(J.hip),poleOf=(sd,W)=>sub(M(J[sd].el),midp(S.X[bi["upperarm_"+sd.toLowerCase()]],W));
-    ["L","R"].forEach(sd=>{ const W=M(J[sd].wr); if(onBar[sd]) place(S,sd,onBar[sd],onBar[sd].mode,mid0,poleOf(sd,W),W); else armIK(S,sd,W,poleOf(sd,W),1);
+    // the elbow's way: toward the figure's elbow. A side view shows only the elbow's height and depth, so there the elbow
+    // goes to the point of its circle (every place it can be with the shoulder and the hand where they are) whose
+    // height and depth are the figure's, on the outer side, and not crossed in past about half the shoulder's width
+    // (a front rack keeps its elbows apart). Upright with the hand above the elbow (a press), it goes as a
+    // lifter stacks it instead: a forearm's length below the hand, never inside the shoulder (tucked against the chest),
+    // near under the hand seen from the front, and leaning toward the shoulder blade's plane (about 35° forward of
+    // straight out), so the elbows are neither flared to the sides nor pinned to the body. Lying or inclined (a bench press), the
+    // forearm stands upright under the hand instead, as a lifter keeps it
+    const mid0=M(J.hip),poleOf=(sd,W)=>sub(elbowAt(sd,W),midp(S.X[bi["upperarm_"+sd.toLowerCase()]],W)),elbowAt=(sd,W)=>{ const s=sd.toLowerCase(),Sh=S.X[bi["upperarm_"+s]],E=M(J[sd].el),m=midp(Sh,W);
+      const up=nrm(sub(J.sh,J.hip))[1]>.8,free=J.press&&W[1]>E[1]+5&&!(onBar[sd]&&onBar[sd].p.fixed),press=free&&up,lie=free&&!up;
+      if(!J.side&&!lie) return E;
+      const l1=len(sub(jp(J0,bi["lowerarm_"+s]),jp(J0,bi["upperarm_"+s]))),l2=len(sub(jp(J0,bi["hand_"+s]),jp(J0,bi["lowerarm_"+s]))),D=sub(W,Sh),d=Math.max(1,Math.min(l1+l2-.3,len(D))),u=nrm(D);
+      const a=(l1*l1-l2*l2+d*d)/(2*d),r=Math.sqrt(Math.max(0,l1*l1-a*a)),c=addv(Sh,u.map(x=>x*a)),p1=nrm(cross(u,Math.abs(u[0])<.9?[1,0,0]:[0,0,1])),p2=cross(u,p1),out=sd==="L"?1:-1;
+      const out0=sd==="L"?1:-1,Wd=sub(W,[-out0*4,l2,0]),sc0=[out*Math.cos(35*R3),0,Math.sin(35*R3)],scp=sub(sc0,u.map(x=>x*dot(sc0,u))),ws=len(scp),sc=nrm(scp);   // the plane's pull, as far as the circle can follow it
+      let best=null,bc=1e9; for(let i=0;i<36;i++){ const th=i*Math.PI/18,dv=addv(p1.map(x=>x*Math.cos(th)),p2.map(x=>x*Math.sin(th))),P=addv(c,dv.map(x=>x*r)),inn=Math.max(0,out*(m[0]-P[0]));
+        const cost=lie?len(sub(P,Wd))**2/(r*r):press?.3*((P[0]-W[0])/r)**2+8*(Math.max(0,out*(Sh[0]-P[0])+3)/r)**2+ws*(1-dot(dv,sc))+2*(Math.max(0,P[1]-W[1]+.7*l2)/r)**2:(P[1]-E[1])**2+(P[2]-E[2])**2+.5*inn*inn+8*Math.max(0,out*(Sh[0]*.55-P[0]))**2; if(cost<bc){ bc=cost; best=P; } }
+      return r>1?best:E; };
+    ["L","R"].forEach(sd=>{ const W=M(J[sd].wr); if(onBar[sd]) place(S,sd,onBar[sd],onBar[sd].mode,mid0,W2=>elbowAt(sd,W2),W); else armIK(S,sd,W,poleOf(sd,W),1);
       // a hand flat on the floor or a bench: the fingers along the figure's hand, turned out a little, the palm down on it
       const fl=J[sd].flat; if(fl&&!onBar[sd]){ const kh=bi["hand_"+sd.toLowerCase()],h=handRest()[sd.toLowerCase()],R=S.R[kh],out=sd==="L"?1:-1,F2=nrm(addv(fl.F,[out*.25,0,0]));
         turn(S,kh,qframe(qrot(R,h.dF),qrot(R,h.nP),F2,fl.N),S.X[kh]); } });
     // where a hand could not reach its handle (this body's arms a little shorter than the figure's), the gap closes: a
     // free weight moves to its hand (a barbell to both hands' average, with its plates); at a fixed bar the body moves to
     // the bar and the hands are placed again. Then the hands close round the handles where they now are.
-    const sides=Object.keys(onBar),avg=ss=>[0,1,2].map(i=>ss.reduce((a,sd)=>a+(gripVec[sd]||[0,0,0])[i],0)/ss.length),shift={};
+    const sides=Object.keys(onBar),B00=Object.fromEntries(sides.map(sd=>[sd,onBar[sd].B0])),avg=ss=>[0,1,2].map(i=>ss.reduce((a,sd)=>a+(gripVec[sd]||[0,0,0])[i],0)/ss.length),shift={};
     const fx=sides.filter(sd=>onBar[sd].p.fixed);
-    if(fx.length){ const e=avg(fx); if(len(e)>.1){ S.X.forEach(x=>{ x[0]+=e[0]; x[1]+=e[1]; x[2]+=e[2]; }); fx.forEach(sd=>{ const W=addv(M(J[sd].wr),e); place(S,sd,onBar[sd],onBar[sd].mode,addv(mid0,e),poleOf(sd,W),W); }); } }
+    if(fx.length){ const e=avg(fx); if(len(e)>.1){ S.X.forEach(x=>{ x[0]+=e[0]; x[1]+=e[1]; x[2]+=e[2]; }); fx.forEach(sd=>{ const W=addv(M(J[sd].wr),e); place(S,sd,onBar[sd],onBar[sd].mode,addv(mid0,e),W2=>elbowAt(sd,W2),W); }); } }
     const grps={}; sides.filter(sd=>!onBar[sd].p.fixed).forEach(sd=>{ const g=onBar[sd].p.grp||("i"+onBar[sd].p.i); (grps[g]=grps[g]||[]).push(sd); });
     Object.keys(grps).forEach(g=>{ const e=avg(grps[g]); if(len(e)<=.1) return; shift[g]=e.map(x=>-x/k); grps[g].forEach(sd=>{ onBar[sd]=Object.assign({},onBar[sd],{B0:sub(onBar[sd].B0,e)}); }); });
     // a bar that would pass through the head or the neck is cleared before the hands close. The skin of the head and neck
     // is measured where it really is (skinned); while any of it is within 0.6 cm of the bar's surface, the body steps away
-    // from a fixed bar, or a free bar steps away from the body, along the line from the bar to the middle of the skin near
-    // it (so a bar that has gone into the neck comes back out the near side), and the hands are placed on it again
+    // from a fixed bar, or a free bar steps away from the body, in whichever of 16 directions round the bar clears the
+    // skin most (a bar wedged under the chin against the neck gets out of the corner instead of into its other side),
+    // and the hands are placed on it again
     // (any long bar but a curl bar: held underhand, it rides up the chest to the chin, where the figure has it)
     const gs=sides.filter(sd=>len(sub(onBar[sd].p.b,onBar[sd].p.a))*k>40&&(onBar[sd].p.fixed||onBar[sd].mode!=="under"));
-    if(gs.length){ const p0=onBar[gs[0]].p,g=p0.grp||("i"+p0.i),hv=headVerts();
-      for(let it=0;it<12;it++){ const ob=onBar[gs[0]],ax=ob.ax,ps=skinPts(S,hv); let mn=1e9; const near=[];
-        ps.forEach(w=>{ const d=sub(w,ob.B0),e=sub(d,ax.map(x=>x*dot(d,ax))),gg=len(e)-ob.r; if(gg<mn) mn=gg; if(gg<8) near.push(w); });
+    if(gs.length&&!J.backBar){ const p0=onBar[gs[0]].p,g=p0.grp||("i"+p0.i),hv=headVerts();
+      for(let it=0,tip=0;it<20;it++){ const ob=onBar[gs[0]],ax=ob.ax,ps=skinPts(S,hv); let mn=1e9; const near=[];
+        const gapAt=(w,o)=>{ const d=addv(sub(w,ob.B0),o); return len(sub(d,ax.map(x=>x*dot(d,ax))))-ob.r; };
+        ps.forEach(w=>{ const gg=gapAt(w,[0,0,0]); if(gg<mn) mn=gg; if(gg<8) near.push(w); });
+        // a bar inside the head or neck goes out the way it is nearest (a press bar in front of the face, a fixed bar
+        // with the body back from it), in one step; a bar touching the skin then edges off it. A free bar first has the
+        // head tip back out of its way (up to 14°, as a lifter pulls the chin back to let a press pass), then moves the rest
+        const hg=headGap(S,ob.B0,ax,ob.r);
+        if(hg.gap<.6&&!p0.fixed&&tip<14){ const nk=bi.neck_01,pv=S.X[nk].slice(),a=Math.min(14-tip,Math.max(2,(.8-hg.gap)/12*57.3));
+          let bs=0,bg=hg.gap; for(const sg of [1,-1]){ const q=qaa(ax,sg*a); turn(S,nk,q,pv); const gg=headGap(S,ob.B0,ax,ob.r).gap; turn(S,nk,qcon(q),pv); if(gg>bg+.05){ bg=gg; bs=sg; } }
+          if(bs){ turn(S,nk,qaa(ax,bs*a),pv); tip+=a; continue; } tip=14; }
+        // out on the side the figure has the bar, in front of the shoulders or behind them (in front for a press), never
+        // through to the other side
+        if(hg.gap<.6){ const fw=nrm(J.f),rf=dot(sub(B00[gs[0]],M(J.sh)),fw),side=Math.abs(rf)>2&&dot(hg.dir,fw)*rf<0?-1:1,st=hg.dir.map(x=>-side*x*(.8-hg.gap)),handAt=sd=>S.X[bi["hand_"+sd.toLowerCase()]];
+          if(p0.fixed){ S.X.forEach(x=>{ x[0]+=st[0]; x[1]+=st[1]; x[2]+=st[2]; }); gs.forEach(sd=>{ const W=sub(handAt(sd),st); place(S,sd,onBar[sd],onBar[sd].mode,mid0,W2=>elbowAt(sd,W2),W); }); }
+          else{ shift[g]=addv(shift[g]||[0,0,0],st.map(x=>-x/k)); gs.forEach(sd=>{ onBar[sd]=Object.assign({},onBar[sd],{B0:sub(onBar[sd].B0,st)}); const W=sub(handAt(sd),st); place(S,sd,onBar[sd],onBar[sd].mode,mid0,W2=>elbowAt(sd,W2),W); }); }
+          continue; }
         if(mn>=.6||!near.length) break;
-        const c=near.reduce((a,w)=>addv(a,w),[0,0,0]).map(x=>x/near.length),d=sub(c,ob.B0),u=nrm(sub(d,ax.map(x=>x*dot(d,ax)))),st=u.map(x=>x*Math.min(1.2,.8-mn)),handAt=sd=>S.X[bi["hand_"+sd.toLowerCase()]];
-        if(p0.fixed){ S.X.forEach(x=>{ x[0]+=st[0]; x[1]+=st[1]; x[2]+=st[2]; }); gs.forEach(sd=>{ const W=sub(handAt(sd),st); place(S,sd,onBar[sd],onBar[sd].mode,mid0,poleOf(sd,W),W); }); }
-        else{ shift[g]=addv(shift[g]||[0,0,0],st.map(x=>-x/k)); gs.forEach(sd=>{ onBar[sd]=Object.assign({},onBar[sd],{B0:sub(onBar[sd].B0,st)}); const W=sub(handAt(sd),st); place(S,sd,onBar[sd],onBar[sd].mode,mid0,poleOf(sd,W),W); }); } } }
+        const sz=Math.min(1.2,.8-mn),p1=nrm(cross(ax,Math.abs(ax[1])<.9?[0,1,0]:[1,0,0])),p2=cross(ax,p1); let st=null,bm=mn;
+        for(let i=0;i<16;i++){ const a=i*Math.PI/8,o=addv(p1.map(x=>x*Math.cos(a)*sz),p2.map(x=>x*Math.sin(a)*sz)); let m=1e9; for(const w of near){ const gg=gapAt(w,o); if(gg<m){ m=gg; if(m<=bm) break; } } if(m>bm){ bm=m; st=o; } }
+        if(!st) break; const handAt=sd=>S.X[bi["hand_"+sd.toLowerCase()]];
+        if(p0.fixed){ S.X.forEach(x=>{ x[0]+=st[0]; x[1]+=st[1]; x[2]+=st[2]; }); gs.forEach(sd=>{ const W=sub(handAt(sd),st); place(S,sd,onBar[sd],onBar[sd].mode,mid0,W2=>elbowAt(sd,W2),W); }); }
+        else{ shift[g]=addv(shift[g]||[0,0,0],st.map(x=>-x/k)); gs.forEach(sd=>{ onBar[sd]=Object.assign({},onBar[sd],{B0:sub(onBar[sd].B0,st)}); const W=sub(handAt(sd),st); place(S,sd,onBar[sd],onBar[sd].mode,mid0,W2=>elbowAt(sd,W2),W); }); } } }
     sides.forEach(sd=>close(S,sd,onBar[sd]));
     const mv=(p,q)=>{ const g=p.grp||("i"+p.i); return q&&shift[g]?addv(q,shift[g]):q; };
     if(both!=null){ const p=props[both],ax=nrm(sub(p.b,p.a)); props[both]=Object.assign({},p,{a:sub(p.a,ax.map(x=>x*5/k)),b:addv(p.b,ax.map(x=>x*5/k))}); }
     figProps=props.map(p=>Object.assign({},p,{a:p.a&&M(mv(p,p.a)),b:p.b&&M(mv(p,p.b)),c:p.c&&M(mv(p,p.c)),A:p.A&&p.A.map(q=>M(mv(p,q))),B:p.B&&p.B.map(q=>M(mv(p,q))),h:p.h&&p.h.map(x=>x*k),r:p.r&&p.r*k}));
     clearHead(S);
-    GIRDLE_DOWN=1;
+    GIRDLE_DOWN=1; GIRDLED=null; figJ=null;
     return S; }
   // the equipment as triangles, one group per shape: a cylinder from a to b of radius r, a sphere about c, a box about c
   // along axes u, v, w with half-sizes h, and a prism between two matching outlines A and B (the flat figure's pads)
