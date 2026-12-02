@@ -70,8 +70,10 @@ ok('Adjust opens the sliders; Build heavier widens the waist and is saved', w0.t
 await pg.screenshot({path:'av3-adjust-'+theme+'.png'});
 await pg.locator('#bvReset').click(); await pg.waitForTimeout(400);
 ok('Reset returns to automatic', await pg.evaluate(()=>!Object.keys(settings.bodyAdj||{}).length));
-await pg.evaluate(()=>closeBodyView()); await pg.waitForTimeout(400);
-ok('closing the view puts the body back on the card', await pg.evaluate(()=>!bvOpen && !$("sheetBody").classList.contains('show') && $("meBody").querySelectorAll('canvas').length===1));
+// wait for the close itself (its animation runs about 320 ms; a slower machine takes longer), up to 5 s
+const closedOk=()=>!bvOpen && !$("sheetBody").classList.contains('show') && $("meBody").querySelectorAll('canvas').length===1;
+await pg.evaluate(()=>closeBodyView()); await pg.waitForFunction(closedOk,null,{timeout:5000}).catch(()=>{});
+ok('closing the view puts the body back on the card', await pg.evaluate(closedOk));
 
 // the body follows the person: height, weight, tape
 const fitR=await pg.evaluate(async()=>{ settings.sex="female"; settings.heightCm=170; settings.bodyfatPct=""; await sset("settings",settings); bw.push({d:Date.now(),kg:72});
