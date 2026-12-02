@@ -2211,15 +2211,26 @@ const FIG=(function(){
     // its centre of mass lies straight below or above the hands (the only support). The mistake kips with a big swing.
     muscleup:{vb:"-110 -350 220 356", tempo:[1.8,.6,1.4,.6], glow:t=>1-t, stretch:["Lats"], caps:[0,1,2,-1],
       cues:["Dead hang, then pull hard to the lower chest.","Roll the shoulders over the bar.","Press out to straight arms above it."], badText:"Don’t swing the legs to kip through.",
-      pose(t,ph,bad,o){const G={x:0,y:-232},L=(SEG.ua+ARM)*.97,pts=[[-2,L*.97],[3,30],[7,8],[6,-6],[3,-24],[1,-L]],tbs=[-4,-20,-12,30,18,4],n=pts.length-1,x=t*n,i=Math.min(n-1,Math.floor(x)),u=smooth01(x-i);
+      // the turn about the bar over the rep, worked out once (for this body and the mistake or not) from the dead hang
+      // up, each step searching near the last: solved afresh each frame, the transition's two solutions (just behind
+      // the bar, just over it) traded places from one frame to the next and the body jumped 45 cm across the bar
+      turn(t,bad,o){const key=[BK.s,SEG.ua,SEG.fa,SEG.torso,SEG.thigh,bad?1:0].join("|"),N=120;
+        if(this._tk!==key){this._tk=key;this._tt=[];let prev=null;for(let i=0;i<=N;i++){const fx=this.pose(i/N,0,!!bad,o,true);
+            let g=0,gv=fx(0);for(let a=-.6;a<=.60001;a+=.01){const v=fx(a);if(v<gv-.05||(Math.abs(v-gv)<=.05&&Math.abs(a)<Math.abs(g))){gv=Math.min(gv,v);g=a;}}   // the best turn on its own
+            let best;if(prev==null) best=g;
+            else{best=prev;let bv=fx(prev);for(let a=prev-.06;a<=prev+.06;a+=.005){const v=fx(a);if(v<bv){bv=v;best=a;}}
+              if(bv-gv>2) best=prev+Math.max(-.05,Math.min(.05,g-prev));}   // a clearly better turn elsewhere: go toward it, a little each step
+            let lo=best-.005,hi=best+.005;for(let k=0;k<16;k++){const m1=lo+(hi-lo)/3,m2=hi-(hi-lo)/3;if(fx(m1)<fx(m2)) hi=m2;else lo=m1;}
+            prev=Math.max(-.61,Math.min(.61,(lo+hi)/2));this._tt.push(prev);}}
+        const x=Math.max(0,Math.min(1,t))*N,i=Math.min(N-1,Math.floor(x));return lerp(this._tt[i],this._tt[i+1],x-i);},
+      pose(t,ph,bad,o,probe){const G={x:0,y:-232},L=(SEG.ua+ARM)*.97,pts=[[-2,L*.97],[3,30],[7,8],[6,-6],[3,-24],[1,-L]],tbs=[-4,-20,-12,30,18,4],n=pts.length-1,x=t*n,i=Math.min(n-1,Math.floor(x)),u=smooth01(x-i);
         const S0={x:G.x+lerp(pts[i][0],pts[i+1][0],u)*BK.s,y:G.y+lerp(pts[i][1],pts[i+1][1],u)*(pts[i][1]>30||pts[i+1][1]>30?1:BK.s)},tb=lerp(tbs[i],tbs[i+1],u)+(bad?18*Math.sin(Math.PI*t):0);
         const build=a=>{const rot=p=>{const dx=p.x-G.x,dy=p.y-G.y;return {x:G.x+dx*Math.cos(a)-dy*Math.sin(a),y:G.y+dx*Math.sin(a)+dy*Math.cos(a)};},S=rot(S0),tb2=tb+a/R,u2={x:Math.sin(tb2*R),y:-Math.cos(tb2*R)},H={x:S.x-u2.x*SEG.torso,y:S.y-u2.y*SEG.torso};
           const K=seg(H,SEG.thigh,tb2+180-(bad?-25*Math.sin(Math.PI*t):6)),Ak=seg(K,SEG.shin,tb2+180+18),toe=seg(Ak,15,tb2+180+18-70);return {S,H,K,Ak,toe,tb:tb2,E:elbowNat(S,G,SEG.ua,ARM),Wr:G};};
         // turn the body about the bar until its centre of mass is straight below (or above) the hands; where it passes
         // the bar's height (the transition, carried by momentum) the smallest turn that brings it nearest, within ±35°
-        const fx=a=>Math.abs(com(build(a),0).x-G.x);let best=0,bv=fx(0);for(let a=-.6;a<=.60001;a+=.01){const v=fx(a);if(v<bv-.05||(Math.abs(v-bv)<=.05&&Math.abs(a)<Math.abs(best))){bv=Math.min(bv,v);best=a;}}
-        let lo=best-.01,hi=best+.01;for(let k=0;k<20;k++){const m1=lo+(hi-lo)/3,m2=hi-(hi-lo)/3;if(fx(m1)<fx(m2)) hi=m2;else lo=m1;}
-        const j=build((lo+hi)/2);
+        if(probe) return a=>Math.abs(com(build(a),0).x-G.x);   // (for turn: how far the centre of mass is off the hands)
+        const j=build(this.turn(t,bad,o));
         if(bad&&t>.2) j.tc=BAD;return j;},
       scene(j,t,ph,bad,o){const G=j.Wr;return {back:ground(-95,95)+'<rect x="-80" y="-300" width="6" height="300" fill="var(--fill)"/><rect x="-74" y="'+f1(G.y-2)+'" width="'+f1(G.x+76)+'" height="4" fill="var(--fill)"/>', front:'<circle cx="'+f1(G.x)+'" cy="'+f1(G.y)+'" r="2.6" fill="var(--l3)"/>'};}},
     // Rope climb, from the side: the rope hangs straight; the feet clamp it (one foot on the rope, the other pressing it
@@ -3039,7 +3050,8 @@ const FIG=(function(){
     J.hinge=(["hinge","deadlift","row"].indexOf(o.f)>=0||(o.f==="revfly"&&o.mode==="bent")||(o.f==="rowsup"&&(o.mode==="incline"||o.mode==="helms"||!o.mode)))&&!backBar;   // a trunk tipped forward with a flat back: hinges, rows, a bent-over fly, a chest-supported row
     J.straight=["lateral","revfly","frontraise"].indexOf(o.f)>=0;   // straight-arm raises: the arm stays long in 3D (the weight moves out along it)   // a two-handed hinge or barbell row (the bar in the hands, not on the back): the avatar keeps its chest up
     J.press=o.f==="bench"||o.f==="ohp";   // a free-weight press: the 3D view stacks the forearms under the bar
-    return {J,props,t:p.t,ph:p.ph,fault};}
+    const T3=(o.tempo||F.tempo).reduce((a,b)=>a+b,0);   // cyc: where in the rep this is (seconds into its cycle of T)
+    return {J,props,t:p.t,ph:p.ph,fault,cyc:((s%T3)+T3)%T3,T:T3,bad:!!bad};}
   // every point of a 3D shape (for the view's box)
   const ppts=p=>p.k==="cyl"?[p.a,p.b]:p.k==="sph"?[p.c]:p.k==="obox"?[-1,1].flatMap(a=>[-1,1].flatMap(b=>[-1,1].map(c=>p.c.map((v,k)=>v+p.u[k]*a*p.h[0]+p.v[k]*b*p.h[1]+p.w[k]*c*p.h[2])))):p.A.concat(p.B);
   // the view for the 3D figure: the box the movement fills over the rep (every joint, the head, the equipment) and a turn
@@ -3093,7 +3105,7 @@ const FIG=(function(){
     if(!on){cv.hidden=true;svg.style.visibility="";host.classList.remove("is3d");return;}
     cv.hidden=false;const name=me.name,v=view3(name);
     AV3.show(cv,avatarBody(),tints3(name),()=>{},()=>{if(cur===me&&me.d3) set3d(true);},{onTap:()=>host.querySelector(".exfig-fig").click(),
-      fig:{vb:v,yaw:v.yaw,at:()=>cur===me?pose3(name,(me.run?performance.now()-me.t0:me.held)/1000,me.bad):null}})
+      fig:{vb:v,yaw:v.yaw,at:()=>cur===me?pose3(name,(me.run?performance.now()-me.t0:me.held)/1000,me.bad):null,sample:c=>pose3(name,c,me.bad)}})
       .then(()=>{if(cur===me&&me.d3){svg.style.visibility="hidden";host.classList.add("is3d");}}).catch(()=>{if(cur===me) set3d(false);});}
   // a person's body: lengths from height, sitting height, knee height and arm span, depths from girths, each against the
   // ANSUR II medians (US Army, 2012; 4,082 men and 1,986 women). Without measurements a woman gets the women's medians

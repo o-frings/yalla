@@ -730,8 +730,20 @@ const AV3=(function(){
     for(let it=0;it<24&&g<.5&&moved<3;it++){ let bo=null,bg=g;
       for(const st of [.3,.1]){ for(const d of DIRS){ const o=d.map(x=>x*st); mv(o); const gg=gap(); mv(o.map(x=>-x)); if(gg>bg){ bg=gg; bo=o; } } if(bo) break; }
       if(!bo) return; mv(bo); g=bg; moved+=len(bo); } }
-  function figPose(time){ const F0=figSrc.at(time); if(!F0) return poseAt(time); const F=Object.assign({},F0),J=Object.assign({},F0.J),bi=data.bi,nb=data.nb;   // copies: the pose given is never changed
-    const fk2=(F.fault||[]).join(","); if(fk2!==figFault){ figFault=fk2; if(gl&&part){ C=colors(); upC(); } }
+  // a hanging body's way past its bar, over the whole rep: posed one frame at a time, the body moved back to clear the
+  // head only while the bar was in it and snapped back the moment it was out (a muscle-up's head swung 40 cm in a
+  // frame). So the rep is posed once at 60 points first (raw), how far the body had to move at each is kept, spread to
+  // its neighbours and smoothed round the cycle, and each frame then starts from that; it still clears what is left
+  let HANGT=null,hangShift=[0,0,0];
+  function figPose(time){ const F0=figSrc.at(time); if(!F0) return poseAt(time);
+    if(figSrc.sample&&F0.T&&(F0.props||[]).some(p=>p.fixed&&p.grip)&&(!HANGT||HANGT.src!==figSrc||HANGT.bad!==F0.bad)){
+      const N=60,raw=[];HANGT=null;for(let i=0;i<N;i++){ const Fi=figSrc.sample(F0.T*i/N); figPoseF(Fi,true); raw.push(hangShift.slice()); }
+      const at=i=>raw[((i%N)+N)%N],dil=raw.map((_,i)=>{ let b=at(i); for(let j=-3;j<=3;j++) if(len(at(i+j))>len(b)) b=at(i+j); return b; }),dl=i=>dil[((i%N)+N)%N];
+      HANGT={src:figSrc,bad:F0.bad,T:F0.T,N,v:dil.map((_,i)=>{ let a=[0,0,0],w=0; for(let j=-3;j<=3;j++){ const q=4-Math.abs(j); a=addv(a,dl(i+j).map(x=>x*q)); w+=q; } return a.map(x=>x/w); })}; }
+    return figPoseF(F0,false); }
+  function figPoseF(F0,raw){ const F=Object.assign({},F0),J=Object.assign({},F0.J),bi=data.bi,nb=data.nb;   // copies: the pose given is never changed
+    hangShift=[0,0,0];
+    const fk2=(F.fault||[]).join(","); if(!raw&&fk2!==figFault){ figFault=fk2; if(gl&&part){ C=colors(); upC(); } }
     // FIG's lengths scaled by this body's thigh and shin, so a straight leg reaches exactly where the figure's does
     const k=(len(sub(jp(J0,bi.thigh_l),jp(J0,bi.calf_l)))+len(sub(jp(J0,bi.calf_l),jp(J0,bi.foot_l))))/J.leg2,M=p=>[p[0]*k,p[1]*k,p[2]*k]; figK=k;
     // a side view sets its widths across the body (hands, elbows, equipment) from the flat figure's shoulders: they are
@@ -817,6 +829,11 @@ const AV3=(function(){
     // (any long bar but a curl bar: held underhand, it rides up the chest to the chin, where the figure has it)
     const gs=sides.filter(sd=>len(sub(onBar[sd].p.b,onBar[sd].p.a))*k>40&&(onBar[sd].p.fixed||onBar[sd].mode!=="under"));
     if(gs.length&&!J.backBar){ const p0=onBar[gs[0]].p,g=p0.grp||("i"+p0.i),hv=headVerts();
+      // a hanging body starts from the rep's smoothed way past the bar (see HANGT), the hands placed on it again
+      let preH=null;   // the smoothed way past the bar, level: what is left to clear goes the same way
+      if(p0.fixed&&!raw&&HANGT&&HANGT.src===figSrc&&F0.cyc!=null){ const u=F0.cyc/HANGT.T*HANGT.N,i0=Math.floor(u),fr=u-i0,a=HANGT.v[((i0%HANGT.N)+HANGT.N)%HANGT.N],b=HANGT.v[(((i0+1)%HANGT.N)+HANGT.N)%HANGT.N],pre=a.map((x,q)=>x+(b[q]-x)*fr);
+        if(len([pre[0],0,pre[2]])>1) preH=nrm([pre[0],0,pre[2]]);
+        if(len(pre)>.05){ S.X.forEach(x=>{ x[0]+=pre[0]; x[1]+=pre[1]; x[2]+=pre[2]; }); gs.forEach(sd=>{ const W=sub(S.X[bi["hand_"+sd.toLowerCase()]],pre); place(S,sd,onBar[sd],onBar[sd].mode,mid0,W2=>elbowAt(sd,W2),W); }); } }
       for(let it=0,tip=0;it<30;it++){ const ob=onBar[gs[0]],ax=ob.ax,ps=skinPts(S,hv); let mn=1e9; const near=[];
         const gapAt=(w,o)=>{ const d=addv(sub(w,ob.B0),o); return len(sub(d,ax.map(x=>x*dot(d,ax))))-ob.r; };
         ps.forEach(w=>{ const gg=gapAt(w,[0,0,0]); if(gg<mn) mn=gg; if(gg<8) near.push(w); });
@@ -833,15 +850,15 @@ const AV3=(function(){
         if(hg.gap<.6){ const fw=nrm(J.f),rf=dot(sub(B00[gs[0]],M(J.sh)),fw),side=(Math.abs(rf)>2?rf:1)*dot(hg.dir,fw)<0?-1:1,st=hg.dir.map(x=>-side*x*(.8-hg.gap)),handAt=sd=>S.X[bi["hand_"+sd.toLowerCase()]];
           // a hanging body draws back level from its bar, a few centimetres a step until the head is clear (as a lifter
           // takes the head back past the bar): pushed straight out of it, the way out swung from one frame to the next
-          if(p0.fixed){ let h=[st[0],0,st[2]]; if(len(h)<.3*len(st)) h=[-fw[0],0,-fw[2]]; const sh2=nrm(h).map(x=>x*Math.min(3,.8-hg.gap));
-            S.X.forEach(x=>{ x[0]+=sh2[0]; x[2]+=sh2[2]; }); gs.forEach(sd=>{ const W=sub(handAt(sd),sh2); place(S,sd,onBar[sd],onBar[sd].mode,mid0,W2=>elbowAt(sd,W2),W); }); }
+          if(p0.fixed){ let h=[st[0],0,st[2]]; if(len(h)<.3*len(st)) h=[-fw[0],0,-fw[2]]; if(preH&&dot(h,preH)<0) h=preH; const sh2=nrm(h).map(x=>x*Math.min(3,.8-hg.gap));
+            S.X.forEach(x=>{ x[0]+=sh2[0]; x[2]+=sh2[2]; }); hangShift=addv(hangShift,sh2); gs.forEach(sd=>{ const W=sub(handAt(sd),sh2); place(S,sd,onBar[sd],onBar[sd].mode,mid0,W2=>elbowAt(sd,W2),W); }); }
           else{ shift[g]=addv(shift[g]||[0,0,0],st.map(x=>-x/k)); gs.forEach(sd=>{ onBar[sd]=Object.assign({},onBar[sd],{B0:sub(onBar[sd].B0,st)}); const W=sub(handAt(sd),st); place(S,sd,onBar[sd],onBar[sd].mode,mid0,W2=>elbowAt(sd,W2),W); }); }
           continue; }
         if(mn>=.6||!near.length) break;
         const sz=Math.min(1.2,.8-mn),p1=nrm(cross(ax,Math.abs(ax[1])<.9?[0,1,0]:[1,0,0])),p2=cross(ax,p1); let st=null,bm=mn;
         for(let i=0;i<16;i++){ const a=i*Math.PI/8,o=addv(p1.map(x=>x*Math.cos(a)*sz),p2.map(x=>x*Math.sin(a)*sz)); let m=1e9; for(const w of near){ const gg=gapAt(w,o); if(gg<m){ m=gg; if(m<=bm) break; } } if(m>bm){ bm=m; st=o; } }
         if(!st) break; const handAt=sd=>S.X[bi["hand_"+sd.toLowerCase()]];
-        if(p0.fixed){ S.X.forEach(x=>{ x[0]+=st[0]; x[1]+=st[1]; x[2]+=st[2]; }); gs.forEach(sd=>{ const W=sub(handAt(sd),st); place(S,sd,onBar[sd],onBar[sd].mode,mid0,W2=>elbowAt(sd,W2),W); }); }
+        if(p0.fixed){ S.X.forEach(x=>{ x[0]+=st[0]; x[1]+=st[1]; x[2]+=st[2]; }); hangShift=addv(hangShift,st); gs.forEach(sd=>{ const W=sub(handAt(sd),st); place(S,sd,onBar[sd],onBar[sd].mode,mid0,W2=>elbowAt(sd,W2),W); }); }
         else{ shift[g]=addv(shift[g]||[0,0,0],st.map(x=>-x/k)); gs.forEach(sd=>{ onBar[sd]=Object.assign({},onBar[sd],{B0:sub(onBar[sd].B0,st)}); const W=sub(handAt(sd),st); place(S,sd,onBar[sd],onBar[sd].mode,mid0,W2=>elbowAt(sd,W2),W); }); } } }
     sides.forEach(sd=>close(S,sd,onBar[sd]));
     const mv=(p,q)=>{ const g=p.grp||("i"+p.i); return q&&shift[g]?addv(q,shift[g]):q; };

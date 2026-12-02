@@ -28,7 +28,9 @@ for(const n of ["Farmer's Carry","Overhead Carry"]){const v=R[n];ok(n+': a plant
 function SGa(){return 1;}
 for(const n of ["Suitcase Carry","Kettlebell Suitcase Carry"]){const v=R[n];ok(n+': the trunk stays upright against the one-sided load; the centre of mass, the weight’s included, stays between the feet and sways toward the foot that stands', v.upright<.02&&v.between&&v.toward, v);}
 ok('Dead hang: still, hanging true under the bar', R["Dead Hang"].still<.05&&R["Dead Hang"].under<.5, R["Dead Hang"]);
-{const v=R["Muscle-Up"];ok('Muscle-up: hands fixed on the bar; from a hang below to support above with locked arms; the centre of mass over or under the hands (within 6 cm where it passes the bar)', v.grips<.05&&v.off<6&&v.start>50&&v.end>55&&v.arms>.95&&v.reach, v);}
+// within 10 cm where it passes the bar: the body rolls over it continuously (carried by momentum), where the turn solved
+// afresh each frame jumped 45 cm across the bar to stay within 6
+{const v=R["Muscle-Up"];ok('Muscle-up: hands fixed on the bar; from a hang below to support above with locked arms; the centre of mass over or under the hands (within 10 cm where it passes the bar)', v.grips<.05&&v.off<10&&v.start>50&&v.end>55&&v.arms>.95&&v.reach, v);}
 {const v=R["Rope Climb"];ok('Rope climb: hands and the foot clamp fixed on the rope while the body rises; legs their lengths; arms never longer', v.hands<.05&&v.clamp<.05&&v.rise>25&&v.legs<.05&&v.reach, v);}
 {const v=R["Bear Crawl"];ok('Bear crawl: knees off the floor, hips low; opposite hand and foot move together; planted hands and feet move back at the floor’s speed', v.knees<-2&&v.hips>-75&&v.pairs&&v.slipH<.15&&v.slipF<.15&&v.legs<.05, v);}
 {const v=R["Medicine Ball Slam"];ok('Medicine-ball slam: lifter and ball balanced over mid-foot; arms never longer than they are; the ball reaches the floor in front of the feet', Math.abs(v.com[0]-mid)<.5&&Math.abs(v.com[1]-mid)<.5&&v.arm<=.05&&v.floor>-20&&v.feet<.05, v);}
