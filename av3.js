@@ -765,7 +765,7 @@ const AV3=(function(){
     legs(S,["L","R"].map(sd=>{ const g=J[sd].leg,a=M(g.an),hp=S.X[bi["thigh_"+sd.toLowerCase()]]; return {p:a,r:qbetween([0,0,1],nrm(sub(M(g.toe),a))),pole:g.kn?sub(M(g.kn),midp(hp,a)):null}; }));
     // the elbow's way: toward the figure's elbow. A side view shows only the elbow's height and depth, so there the elbow
     // goes to the point of its circle (every place it can be with the shoulder and the hand where they are) whose
-    // height and depth are the figure's, on the outer side, and not crossed in past about half the shoulder's width
+    // height and depth are the figure's, near its width (the figure's elbows are at shoulder width), on the outer side, and not crossed in past about half the shoulder's width
     // (a front rack keeps its elbows apart). Upright with the hand above the elbow (a press), it goes as a
     // lifter stacks it instead: a forearm's length below the hand, never inside the shoulder (tucked against the chest),
     // near under the hand seen from the front, and leaning toward the shoulder blade's plane (about 35° forward of
@@ -778,8 +778,9 @@ const AV3=(function(){
       const a=(l1*l1-l2*l2+d*d)/(2*d),r=Math.sqrt(Math.max(0,l1*l1-a*a)),c=addv(Sh,u.map(x=>x*a)),p1=nrm(cross(u,Math.abs(u[0])<.9?[1,0,0]:[0,0,1])),p2=cross(u,p1),out=sd==="L"?1:-1;
       const out0=sd==="L"?1:-1,Wd=sub(W,[-out0*4,l2,0]),sc0=[out*Math.cos(35*R3),0,Math.sin(35*R3)],scp=sub(sc0,u.map(x=>x*dot(sc0,u))),ws=len(scp),sc=nrm(scp);   // the plane's pull, as far as the circle can follow it
       let best=null,bc=1e9; for(let i=0;i<36;i++){ const th=i*Math.PI/18,dv=addv(p1.map(x=>x*Math.cos(th)),p2.map(x=>x*Math.sin(th))),P=addv(c,dv.map(x=>x*r)),inn=Math.max(0,out*(m[0]-P[0]));
-        const cost=lie?len(sub(P,Wd))**2/(r*r):press?.3*((P[0]-W[0])/r)**2+8*(Math.max(0,out*(Sh[0]-P[0])+3)/r)**2+ws*(1-dot(dv,sc))+2*(Math.max(0,P[1]-W[1]+.7*l2)/r)**2:(P[1]-E[1])**2+(P[2]-E[2])**2+.5*inn*inn+8*Math.max(0,out*(Sh[0]*.55-P[0]))**2; if(cost<bc){ bc=cost; best=P; } }
+        const cost=lie?len(sub(P,Wd))**2/(r*r):press?.3*((P[0]-W[0])/r)**2+8*(Math.max(0,out*(Sh[0]-P[0])+3)/r)**2+ws*(1-dot(dv,sc))+2*(Math.max(0,P[1]-W[1]+.7*l2)/r)**2:(P[1]-E[1])**2+(P[2]-E[2])**2+.3*(P[0]-E[0])**2+.5*inn*inn+8*Math.max(0,out*(Sh[0]*.55-P[0]))**2; if(cost<bc){ bc=cost; best=P; } }
       return r>1?best:E; };
+    const preShift={};
     ["L","R"].forEach(sd=>{ const W=M(J[sd].wr); if(onBar[sd]) place(S,sd,onBar[sd],onBar[sd].mode,mid0,W2=>elbowAt(sd,W2),W); else armIK(S,sd,W,poleOf(sd,W),1);
       // a hand flat on the floor or a bench: the fingers along the figure's hand, turned out a little, the palm down on it
       const fl=J[sd].flat; if(fl&&!onBar[sd]){ const kh=bi["hand_"+sd.toLowerCase()],h=handRest()[sd.toLowerCase()],R=S.R[kh],out=sd==="L"?1:-1,F2=nrm(addv(fl.F,[out*.25,0,0]));
@@ -787,9 +788,9 @@ const AV3=(function(){
     // where a hand could not reach its handle (this body's arms a little shorter than the figure's), the gap closes: a
     // free weight moves to its hand (a barbell to both hands' average, with its plates); at a fixed bar the body moves to
     // the bar and the hands are placed again. Then the hands close round the handles where they now are.
-    const sides=Object.keys(onBar),B00=Object.fromEntries(sides.map(sd=>[sd,onBar[sd].B0])),avg=ss=>[0,1,2].map(i=>ss.reduce((a,sd)=>a+(gripVec[sd]||[0,0,0])[i],0)/ss.length),shift={};
+    const sides=Object.keys(onBar),B00=Object.fromEntries(sides.map(sd=>[sd,onBar[sd].B0])),avg=ss=>[0,1,2].map(i=>ss.reduce((a,sd)=>a+(gripVec[sd]||[0,0,0])[i],0)/ss.length),shift=preShift;
     const fx=sides.filter(sd=>onBar[sd].p.fixed);
-    if(fx.length){ const e=avg(fx); if(len(e)>.1){ S.X.forEach(x=>{ x[0]+=e[0]; x[1]+=e[1]; x[2]+=e[2]; }); fx.forEach(sd=>{ const W=addv(M(J[sd].wr),e); place(S,sd,onBar[sd],onBar[sd].mode,addv(mid0,e),W2=>elbowAt(sd,W2),W); }); } }
+    if(fx.length){ let tot=[0,0,0]; for(let pass=0;pass<4;pass++){ const e=avg(fx); if(len(e)<=.1) break; tot=addv(tot,e); S.X.forEach(x=>{ x[0]+=e[0]; x[1]+=e[1]; x[2]+=e[2]; }); fx.forEach(sd=>{ const W=addv(M(J[sd].wr),tot); place(S,sd,onBar[sd],onBar[sd].mode,addv(mid0,tot),W2=>elbowAt(sd,W2),W); }); } }   // a few passes: a hanging body moves until its hands are on the bar
     const grps={}; sides.filter(sd=>!onBar[sd].p.fixed).forEach(sd=>{ const g=onBar[sd].p.grp||("i"+onBar[sd].p.i); (grps[g]=grps[g]||[]).push(sd); });
     Object.keys(grps).forEach(g=>{ const e=avg(grps[g]); if(len(e)<=.1) return; shift[g]=e.map(x=>-x/k); grps[g].forEach(sd=>{ onBar[sd]=Object.assign({},onBar[sd],{B0:sub(onBar[sd].B0,e)}); }); });
     // a bar that would pass through the head or the neck is cleared before the hands close. The skin of the head and neck
@@ -857,7 +858,11 @@ const AV3=(function(){
     m.G.forEach(([c,st,n])=>{ gl.uniform3fv(PU.col,new Float32Array(cols[c]||cols.pad)); gl.drawArrays(gl.TRIANGLES,st,n); });
     ["p","n"].forEach(a=>gl.disableVertexAttribArray(PA[a])); }
   const bound=new WeakSet();
-  return {supported, show, load, NAMES, clear:()=>{ if(pick&&gl) setPick(0); },
+  // the avatar's arm and trunk against its leg (thigh and shin), for the figure to pose its 3D view with this body's own
+  // proportions (trunk: the hip joints' middle to the shoulder joints' middle)
+  function armRatio(){ if(!J0||!data) return null; const b=data.bi,p=n=>jp(J0,b[n]),d=(a,c)=>len(sub(p(a),p(c))),lg=d("thigh_l","calf_l")+d("calf_l","foot_l");
+    return {ua:d("upperarm_l","lowerarm_l")/lg,fa:d("lowerarm_l","hand_l")/lg,torso:len(sub(midp(p("upperarm_l"),p("upperarm_r")),midp(p("thigh_l"),p("thigh_r"))))/lg}; }
+  return {supported, show, load, NAMES, armRatio, clear:()=>{ if(pick&&gl) setPick(0); },
     // select: highlights a group quietly (no callback); turnTo: eases the body round to a yaw
     focusFace:on=>{ const z=on?.2:1; if(zmTo!==z){ zmTo=z; if(on){ yawTo=0; } kick(); } },
     select:name=>{ const r=NAMES.indexOf(name); if(gl&&part){ pick=r>0?r:0; C=colors(); upC(); kick(); } }, turnTo:y=>{ yawTo=y; t0=0; vyaw=0; kick(); }, redraw:()=>{ if(gl&&part){ C=colors(); upC(); kick(); } },

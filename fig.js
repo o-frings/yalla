@@ -2523,7 +2523,7 @@ const FIG=(function(){
     "Kettlebell Bulgarian Split Squat":{f:"split",bench:1,prop:"kb",load:.3,caps:[1,-1,2,0],bad:0},
     "Front Squat":{f:"squat",rack:"front",caps:[2,-1,1,0],bad:2},
     "Goblet Squat":{f:"squat",rack:"goblet",bad:-1},
-    "Kettlebell Front Squat":{f:"squat",rack:"goblet",bad:-1},
+    "Kettlebell Front Squat":{f:"squat",rack:"goblet",prop:"kb",bad:-1},
     "Zercher Squat":{f:"squat",rack:"zercher",bad:-1},
     "Landmine Squat":{f:"squat",rack:"landmine",bad:-1},
     "Bodyweight Squat":{f:"squat",rack:"none",bad:-1},
@@ -2888,9 +2888,19 @@ const FIG=(function(){
       out.push({t:"rect",x:+at(a,"x"),y:+at(a,"y"),w:+at(a,"width"),h:+at(a,"height"),rot:rt?[+rt[1],+rt[2],+rt[3]]:null,l3});});
     svg.replace(/<polygon([^>]*)\/>/g,(m,a)=>{if(!/fill="var\(--fill\)"/.test(a)) return;out.push({t:"poly",pts:at(a,"points").trim().split(/\s+/).map(q=>q.split(",").map(Number))});});
     svg.replace(/<circle([^>]*)\/>/g,(m,a)=>{if(/fill="none"/.test(a)&&/stroke="var\(--l3\)"/.test(a)){out.push({t:"ring",x:+at(a,"cx"),y:+at(a,"cy"),r:+at(a,"r")});return;}const l3=/fill="var\(--l3\)"/.test(a)||(/fill="url\(#figGear\)"/.test(a)&&+at(a,"r")<4);if(!l3&&!/fill="var\(--fill\)"/.test(a)) return;out.push({t:"circ",x:+at(a,"cx"),y:+at(a,"cy"),r:+at(a,"r"),l3});});return out;}
-  function pose3(name,s,bad){const o=OF[name];if(!o) return null;const F=FAM[o.f],p=still()?{t:1,ph:1}:phase(o.tempo||F.tempo,s),j=F.pose(p.t,p.ph,!!bad,o),J={leg:SEG.thigh+SEG.shin+SEG.ankle,leg2:SEG.thigh+SEG.shin};
-    const sw=18.5*BK.s*(BK.sh||1),hw=8.8*BK.s*BK.hips,gt=gripType(name,o);let g=o.grip3||(o.rack==="front"?1.25:GRIP3[o.f])||1.15,backBar=false;   // a front rack: hands just outside the shoulders
+  // the 3D view's pose is the flat figure's solved for the avatar's own arms and trunk (the drawing keeps its standard
+  // body): the avatar's arms are shorter for its legs than the figure's, and with the figure's a deadlift's bar hung off
+  // the floor and a curl's elbow swung out to reach the hand. The legs match already (the 3D scales by them)
+  function pose3(name,s,bad){const ar=typeof AV3!=="undefined"&&AV3.armRatio&&AV3.armRatio();if(!ar) return pose3_(name,s,bad);
+    const keep={ua:SEG.ua,fa:SEG.fa,torso:SEG.torso,ARM},lg=SEG.thigh+SEG.shin;SEG.ua=ar.ua*lg;SEG.fa=ar.fa*lg;SEG.torso=ar.torso*lg;ARM=SEG.fa+SEG.grip;
+    try{return pose3_(name,s,bad);}finally{SEG.ua=keep.ua;SEG.fa=keep.fa;SEG.torso=keep.torso;ARM=keep.ARM;}}
+  function pose3_(name,s,bad){const o=OF[name];if(!o) return null;const F=FAM[o.f],p=still()?{t:1,ph:1}:phase(o.tempo||F.tempo,s),j=F.pose(p.t,p.ph,!!bad,o),J={leg:SEG.thigh+SEG.shin+SEG.ankle,leg2:SEG.thigh+SEG.shin};
+    const sw=18.5*BK.s*(BK.sh||1),hw=8.8*BK.s*BK.hips,gt=gripType(name,o);const two1=o.rack==="goblet"||(o.f==="pullover"&&o.mode==="db")||(o.f==="ohext"&&!o.mode);   // one weight held in both hands, the hands together
+    let g=o.grip3||(two1?.2:o.rack==="front"?1.25:GRIP3[o.f])||1.15,backBar=false;   // a front rack: hands just outside the shoulders
     REC=[];let sc;try{sc=F.scene(j,p.t,p.ph,!!bad,o);}finally{var rec=REC;REC=null;}
+    // a figure drawn from a tipped viewpoint (the fire hydrant, seen from behind and above) has its world upright: the
+    // 3D body takes that, with the floor level (the drawing's equipment, if any, is still read from the drawn scene)
+    if(F.world){const w=F.world(p.t,!!bad);Object.keys(w).forEach(k=>{j[k]=w[k];});}
     const props=[],dist2=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),hands=[];   // hands: {q (on the page), at (3D grip point), sd, fa (forearm direction)}
     const vsub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],vn=a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return [a[0]/l,a[1]/l,a[2]/l];},dt=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
     // the handle's line across the palm: across the forearm, along the body's left-right (over, under) or forward (neutral)
@@ -2904,7 +2914,10 @@ const FIG=(function(){
       const fw=j.legf||j.f,lf=vn(top?dir(j.legf||{x:0,y:-1,z:0}):[fw.x,0,fw.z]);
       [["L",1],["R",0]].forEach(([sd,i])=>{const S=(j.sa||j.sh)[i],E=j.el&&j.el[i]?j.el[i]:{x:S.x,y:S.y-SEG.ua,z:S.z},W=j.wr&&j.wr[i]?j.wr[i]:{x:S.x,y:S.y-SEG.ua-ARM,z:S.z+2},wr={x:E.x+(W.x-E.x)*SEG.fa/ARM,y:E.y+(W.y-E.y)*SEG.fa/ARM,z:E.z+(W.z-E.z)*SEG.fa/ARM};
         const A=j.an[i],a3=c(A);J[sd]={el:c(E),wr:c(wr),leg:{an:a3,toe:a3.map((v,k)=>v+lf[k]*15),kn:j.kn&&j.kn[i]?c(j.kn[i]):null}};
-        hands.push({q:PJ(W),at:c(W),sd,fa:vn(vsub(c(W),c(E)))});});}
+        hands.push({q:PJ(W),at:c(W),sd,fa:vn(vsub(c(W),c(E)))});});
+      // the halo's kettlebell (drawn as a plain circle): held upside down by the horns, the bell above the hands
+      if(o.f==="halo"&&hands.length===2){const m=hands[0].at.map((v,k)=>(v+hands[1].at[k])/2),ax=vn(vsub(hands[0].at,hands[1].at));
+        props.push({k:"cyl",a:m.map((v,k)=>v-ax[k]*6.5),b:m.map((v,k)=>v+ax[k]*6.5),r:1.3,col:"bar",grp:"hB",grip:1,mode:"neutral",side:"B"},{k:"sph",c:[m[0],m[1]+12,m[2]],r:10,col:"plate",grp:"hB"});}}
     else{const P=(q,x)=>[x,-q.y,q.x],St=j.St||j.S,dx=St.x-j.H.x,dy=St.y-j.H.y,l=Math.hypot(dx,dy)||1;P3=(q,x)=>P(q,x||0);
       // a barbell on the upper back (a good morning, a back squat) is held wide, whatever the family's usual grip
       if(rec.some(r=>(r.t==="backbar"||r.t==="bar"||(r.t==="disc"&&r.r>=14))&&dist2(r.w||r.c,St)<16&&(r.w||r.c).x<St.x-2&&o.f!=="ohp")){ g=Math.max(g,o.f==="squat"?2:2.3);backBar=true; }   // bent over (a good morning) the hands need a little more room   // behind the shoulders only (a front rack is not on the back)
@@ -2934,6 +2947,9 @@ const FIG=(function(){
       const hs=q?atHands(q):[];
       if(r.t==="db"||r.t==="dbAx"||r.t==="handle"||r.t==="kb"){let H2=hs.length?hs:[{at:P3(q,0),fa:[0,-1,0],sd:"M"}];
         if(r.t!=="db"&&r.t!=="dbAx"&&H2.length===2&&Math.hypot(...vsub(H2[0].at,H2[1].at))<14) H2=[{at:H2[0].at.map((v,k)=>(v+H2[1].at[k])/2),fa:vn(H2[0].fa.map((v,k)=>v+H2[1].fa[k])),sd:"B"}];
+        // one dumbbell in both hands: the palms round a short grip, the dumbbell hanging below them by its upper head
+        if(two1&&(r.t==="db"||r.t==="dbAx")&&H2.length===2){const c=H2[0].at.map((v,k)=>(v+H2[1].at[k])/2),ax=handleAx(vn(H2[0].fa.map((v,k)=>v+H2[1].fa[k]))),dn=[0,-1,0],at=d=>c.map((v,k)=>v+dn[k]*d),grp="hB";
+          props.push({k:"cyl",a:c.map((v,k)=>v-ax[k]*4.5),b:c.map((v,k)=>v+ax[k]*4.5),r:1.6,col:"bar",grp,grip:1,mode:gt,side:"B"},{k:"cyl",a:at(2.5),b:at(7.5),r:7,col:"plate",grp},{k:"cyl",a:at(7.5),b:at(19),r:1.6,col:"bar",grp},{k:"cyl",a:at(19),b:at(24),r:7,col:"plate",grp});return;}
         H2.forEach(h=>{const c=h.at,grp="h"+h.sd;
           const ax=r.t==="dbAx"?vn([0,-Math.sin(r.a),Math.cos(r.a)]):handleAx(h.fa),hl=r.t==="kb"?6:r.t==="handle"?6.5:7;
           props.push({k:"cyl",a:c.map((v,k)=>v-ax[k]*hl),b:c.map((v,k)=>v+ax[k]*hl),r:r.t==="kb"?1.3:1.6,col:"bar",grp,grip:1,mode:gt,side:h.sd});
