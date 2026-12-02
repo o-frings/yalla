@@ -1,0 +1,28 @@
+import { webkit } from 'playwright';
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
+import { makeSeed } from './seed.mjs';
+const ok=(n,c,x)=>console.log((c?'PASS ':'FAIL ')+n+(c||x===undefined?'':' :: '+JSON.stringify(x)));
+const dir=process.argv[2]; let hits=0, gone=false;
+const MIME={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.png':'image/png','.gz':'application/gzip'};
+const srv=http.createServer((q,r)=>{ let p=decodeURIComponent(q.url.split('?')[0]); if(p==='/') p='/index.html'; if(p.endsWith('avatar.bin.gz')){ hits++; if(gone){ r.writeHead(404); r.end(); return; } }
+  fs.readFile(path.join(dir,p),(e,b)=>{ if(e){r.writeHead(404);r.end();return;} r.writeHead(200,{'content-type':MIME[path.extname(p)]||'application/octet-stream'}); r.end(b); }); });
+await new Promise(res=>srv.listen(0,res)); const port=srv.address().port;
+const b=await webkit.launch(); const ctx=await b.newContext({viewport:{width:390,height:844},serviceWorkers:'allow'});
+const seed=makeSeed(Date.now()); await ctx.addInitScript(([sd])=>{ for(const [k,v] of Object.entries(sd)) localStorage.setItem(k,JSON.stringify(v)); }, [seed]);
+const pg=await ctx.newPage(); const errs=[]; pg.on('pageerror',e=>errs.push(String(e)));
+await pg.goto(`http://localhost:${port}/`); await pg.evaluate(()=>navigator.serviceWorker.register('sw.js')); await pg.waitForFunction(()=>navigator.serviceWorker.controller,null,{timeout:15000}).catch(()=>{});
+console.log('controlled', await pg.evaluate(()=>!!navigator.serviceWorker.controller));
+await pg.reload(); await pg.waitForTimeout(2500);
+await pg.evaluate(()=>{ document.querySelectorAll('.splash').forEach(x=>x.remove()); showTab('me'); });
+await pg.waitForFunction(()=>document.querySelector('#meBody .avfig.ready'),null,{timeout:15000}).catch(()=>{});
+await pg.waitForTimeout(800);
+const kept=await pg.evaluate(async()=>{ const c=await caches.open('yalla-keep'); return (await c.keys()).map(k=>new URL(k.url).pathname+new URL(k.url).search); });
+ok('the mesh is kept in its own cache', kept.some(u=>/avatar\.bin\.gz\?v=8/.test(u)), kept);
+const h1=hits;
+await pg.reload(); await pg.waitForTimeout(2500); await pg.evaluate(()=>{ document.querySelectorAll('.splash').forEach(x=>x.remove()); showTab('me'); });
+await pg.waitForFunction(()=>document.querySelector('#meBody .avfig.ready'),null,{timeout:15000}).catch(()=>{});
+ok('a second launch reads the mesh from the cache', hits===h1 && await pg.evaluate(()=>!!document.querySelector('#meBody .avfig.ready')), {h1,hits});
+gone=true; await pg.reload(); await pg.waitForTimeout(2500); await pg.evaluate(()=>{ document.querySelectorAll('.splash').forEach(x=>x.remove()); showTab('me'); });
+await pg.waitForFunction(()=>document.querySelector('#meBody .avfig.ready'),null,{timeout:15000}).catch(()=>{});
+ok('with the server gone, the kept mesh still draws the body', await pg.evaluate(()=>!!document.querySelector('#meBody .avfig.ready')));
+ok('no page errors', errs.length===0, errs); await b.close(); srv.close();

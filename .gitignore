@@ -8,3 +8,7 @@ growth-model-whitepaper.fdb_latexmk
 growth-model-whitepaper.fls
 growth-model-whitepaper.log
 growth-model-whitepaper.out
+
+# Tests: dependencies and screenshots
+node_modules/
+tests/out/

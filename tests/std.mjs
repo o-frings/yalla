@@ -1,0 +1,12 @@
+import { boot } from './lib.mjs';
+const ok=(n,c,x)=>console.log((c?'PASS ':'FAIL ')+n+(c||x===undefined?'':' :: '+JSON.stringify(x)));
+const s=await boot(process.argv[2]);
+const r=await s.pg.evaluate(async()=>{ const out={};
+  settings.sex="female"; settings.heightCm=null; measures=[]; renderDash(); out.f={own:FIG.own, H:+(FIG._seg.shin+FIG._seg.thigh+FIG._seg.ankle).toFixed(1), neck:+FIG._bk.neck.toFixed(3)};
+  settings.sex="male"; renderDash(); out.m={own:FIG.own, seg:Object.assign({},FIG._seg)};
+  settings.sex=null; renderDash(); out.none={own:FIG.own, torso:FIG._seg.torso};
+  return out; });
+ok('no data, female: the standard woman, not labelled as her own', !r.f.own && r.f.neck<.95, r.f);
+ok('no data, male: the standard man at 180 cm', !r.m.own && r.m.seg.torso===52 && r.m.seg.thigh===44, r.m);
+ok('no data, no sex set: the standard man', !r.none.own && r.none.torso===52, r.none);
+ok('no page errors', s.errs.length===0, s.errs); await s.close();

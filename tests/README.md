@@ -1,0 +1,17 @@
+# Tests
+
+`npm test` runs every suite against the app in this repo, in WebKit (the iPhone's engine), and prints one line per suite run with its PASS count and any FAIL lines. It exits with an error when any check fails, a suite crashes, or a suite passes nothing.
+
+- `npm install` once (installs Playwright); `npx playwright install webkit` if the browser is missing.
+- `node tests/run.mjs batchK av7` runs only those suites; `--jobs 8` runs more at once; `--app path` tests another copy of the app.
+- `npm run test:perf` prints how long a 3D frame takes per exercise family (informational).
+- Screenshots some suites take land in `tests/out/` (ignored by git).
+
+What the suites cover:
+
+- `batchB` … `batchO`: the flat exercise figures, batch by batch: balance (the centre of mass over the base of support), loads hanging straight, cables taut, natural knee and elbow bends, segment lengths.
+- `figapp`: the figures inside the app: the info sheet, captions, the mistake toggle, previews, and that every exercise has a figure.
+- `av7`, `av8`, `av9`: the 3D exercise figures on the avatar: hands closing round every handle (never into it), planted feet where the flat figure has them, mistakes shown in red, the head clear of bars, one-arm exercises, landmines, rings, balls.
+- `coverage`: every exercise name in the app has a figure; no flat figure stretches a leg or the trunk past its bone; the sheet keeps one 3D canvas.
+- `av3app`, `av4phys`, `av5`, `av6`, `avatar`, `neck`, `std`, `own`, `meas`, `mmap`: the 3D avatar on the Me page: shape, proportions, face, hair, muscle sizes, measurements, the muscle map.
+- `swkeep`, `final`, `step4`, `newex`, `cardio2`: the service worker's caches, app flows, new exercises, cardio.

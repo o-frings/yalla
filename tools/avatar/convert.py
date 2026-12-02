@@ -7,7 +7,7 @@
 # library 1 (a Rigify rig with other bone names) are mapped onto this rig by name and carried over the same way.
 # Usage: sh fetch.sh SRC (and the base characters by hand, see fetch.sh) && python3 -m venv v && v/bin/pip install numpy &&
 # v/bin/python convert.py SRC ../../avatar.bin.gz
-# (then bump ?v= in AV3's SRC in app.js)
+# (then bump ?v= in AV3's SRC in av3.js)
 import json, struct, sys, os, re, math, gzip
 import numpy as np
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))

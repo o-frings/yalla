@@ -1,0 +1,12 @@
+{
+  "name": "yalla",
+  "private": true,
+  "description": "Yalla, a local-first gym PWA. No build step: the app is served as is; this file only pins the test tools.",
+  "scripts": {
+    "test": "node tests/run.mjs",
+    "test:perf": "node tests/perf3d.mjs ."
+  },
+  "devDependencies": {
+    "playwright": "1.61.1"
+  }
+}

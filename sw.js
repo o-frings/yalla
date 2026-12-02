@@ -1,6 +1,6 @@
 /* Yalla service worker — makes the app load instantly and work fully offline.
  *
- * The app's own files (SHELL: index.html, app.css, app.js, and evidence.json, which init() awaits) are one set, and a
+ * The app's own files (SHELL: index.html, app.css, the five scripts, and evidence.json, which init() awaits) are one set, and a
  * page always loads all of them from this worker's cache:
  *  - When the app opens, the worker first fetches the whole set fresh. If all of it arrives within WAIT, it replaces
  *    the cached set before the page loads, so an online launch gets the latest version.
@@ -13,11 +13,11 @@
  * worker; the new SW then re-fetches the shell with cache:"reload" (bypassing the HTTP cache) and deletes the old
  * cache on activate, so a friend on weak signal still gets the update once it has downloaded.
  */
-const CACHE = "yalla-v279";
+const CACHE = "yalla-v280";
 // Split so one optional asset can't take the install down. addAll is all-or-nothing, so a single 404 or
 // a flaky 750 KB icon used to leave the worker "installed" with an EMPTY cache — the trailing catch made
 // the failure invisible, and skipWaiting was chained after addAll so it was skipped too.
-const SHELL = ["./", "./index.html", "./app.css", "./app.js", "./evidence.json"];   // required: install fails without these
+const SHELL = ["./", "./index.html", "./app.css", "./data.js", "./sync.js", "./av3.js", "./fig.js", "./app.js", "./evidence.json"];   // required: install fails without these
 const EXTRAS = ["./manifest.webmanifest", "./icon-1024.png"];                       // nice to have offline
 const OWN = new Set(SHELL.map((u) => new URL(u, self.location.href).pathname));     // paths served from the cached set
 const WAIT = 2000;   // ms a launch waits for the fresh set before it opens the cached one
