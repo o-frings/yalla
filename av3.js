@@ -372,15 +372,31 @@ const AV3=(function(){
     const qa=qlerp([0,0,0,1],q,CLB*b*(down?GIRDLE_DOWN:1));
     if(GIRDLED&&T) GIRDLED[sd]={q:qa,d0:g?g.d0:sub(S.X[data.bi["lowerarm_"+s]],S.X[ks])};
     turn(S,kc,qa,S.X[kc]); }
+  // ---- the arm's natural range, defined once for every movement (the exercise figures and the idle body alike) ----
+  // The elbow is a hinge: it folds the forearm forward toward the biceps and no further than ELBOW_MIN (the forearm meets
+  // the upper arm's muscle there), and never past straight. It cannot bend sideways or backward: the upper arm turns
+  // about its own length (as the shoulder rotates it) until the elbow's hinge lies across the bend, so the fold is
+  // always the hinge's. Turning the hand (pronation, supination) happens mostly along the forearm (FOREARM_TWIST of it),
+  // the way the forearm's two bones roll, not all at the wrist.
+  const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.7;   // 30°: an elbow flexes to about 150° holding a weight up;
+  let elbowMin=ELBOW_MIN;                                         // 20° folded under a bar racked on the shoulders (a front squat, a press's rack)
+  let HINGE={key:null};
+  function hingeAxis(sd){ if(HINGE.key!==J0){ HINGE={key:J0}; ["l","r"].forEach(s=>{ const u0=nrm(sub(jp(J0,data.bi["lowerarm_"+s]),jp(J0,data.bi["upperarm_"+s]))),f=[0,0,1],f0=nrm(sub(f,u0.map(x=>x*dot(f,u0))));
+        HINGE[s]=nrm(cross(u0,f0)); }); }   // in the bind pose the arms hang and the forearm folds forward (+z)
+    return HINGE[sd.toLowerCase()]; }
   function armIK(S,sd,T,pole,b){ const bi=data.bi,ks=bi["upperarm_"+sd.toLowerCase()],ke=bi["lowerarm_"+sd.toLowerCase()],kw=bi["hand_"+sd.toLowerCase()];
     girdle(S,sd,qbetween(sub(S.X[ke],S.X[ks]),sub(T,S.X[ks])),b,T[1]<S.X[ks][1]-10,T); const Sh=S.X[ks];
     const l1=len(sub(jp(J0,ke),jp(J0,ks))),l2=len(sub(jp(J0,kw),jp(J0,ke)));
-    let d=len(sub(T,Sh)); const u=sub(T,Sh).map(x=>x/(d||1)); d=Math.max(Math.abs(l1-l2)+.5,Math.min(l1+l2-.3,d));
+    let d=len(sub(T,Sh)); const u=sub(T,Sh).map(x=>x/(d||1)); d=Math.max(Math.sqrt(l1*l1+l2*l2-2*l1*l2*Math.cos(elbowMin)),Math.min(l1+l2-.3,d));   // folded no further than ELBOW_MIN
     const a=(l1*l1-l2*l2+d*d)/(2*d),r=Math.sqrt(Math.max(0,l1*l1-a*a)),pd=pole[0]*u[0]+pole[1]*u[1]+pole[2]*u[2];
     let pp=[pole[0]-u[0]*pd,pole[1]-u[1]*pd,pole[2]-u[2]*pd]; const pl=len(pp); pp=pl>1e-4?pp.map(x=>x/pl):[0,-1,0];
-    const E2=[Sh[0]+u[0]*a+pp[0]*r,Sh[1]+u[1]*a+pp[1]*r,Sh[2]+u[2]*a+pp[2]*r];
+    const E2=[Sh[0]+u[0]*a+pp[0]*r,Sh[1]+u[1]*a+pp[1]*r,Sh[2]+u[2]*a+pp[2]*r],Tc=addv(Sh,u.map(x=>x*d));   // Tc: the target within the arm's range
     turn(S,ks,qlerp([0,0,0,1],qbetween(sub(S.X[ke],Sh),sub(E2,Sh)),b),Sh);
-    const W2=addv(E2,sub(T,E2).map(x=>x/(len(sub(T,E2))||1)*l2)),cur=sub(S.X[kw],S.X[ke]),want=sub(b>=1?W2:addv(S.X[ke],sub(W2,E2)),S.X[ke]);
+    // the upper arm turns about its length so the elbow's hinge lies across the bend (the fold forward, as the hinge folds)
+    { const a2=nrm(sub(S.X[ke],Sh)),nd=cross(a2,nrm(sub(Tc,E2)));
+      if(len(nd)>.08){ const h=qrot(S.R[ks],hingeAxis(sd)),hp=nrm(sub(h,a2.map(x=>x*dot(h,a2)))),np=nrm(sub(nd,a2.map(x=>x*dot(nd,a2))));
+        const ang=Math.atan2(dot(cross(hp,np),a2),dot(hp,np))/R3; turn(S,ks,qaa(a2,ang*b),Sh); } }
+    const W2=addv(E2,sub(Tc,E2).map(x=>x/(len(sub(Tc,E2))||1)*l2)),cur=sub(S.X[kw],S.X[ke]),want=sub(b>=1?W2:addv(S.X[ke],sub(W2,E2)),S.X[ke]);
     turn(S,ke,qlerp([0,0,0,1],qbetween(cur,want),b),S.X[ke]); return E2; }
   let lastTargets={};
   function poseArms(S,P,b){ const bi=data.bi,Rc=S.R[bi.spine_03],s=H/170,tg={};
@@ -647,6 +663,9 @@ const AV3=(function(){
   // forearm takes 60% of the roll (as pronation and supination do), the wrist the rest. Then the hand moves until the
   // handle sits in the palm.
   function place(S,sd,gp,mode,mid0,pole,Wt){ const bi=data.bi,s=sd.toLowerCase(),kh=bi["hand_"+s],ke=bi["lowerarm_"+s],h=handRest()[s],ax=gp.ax,B0=gp.B0;
+    // a long bar near the shoulders rests on them (a rack): the elbow may fold further, as it does under a racked bar
+    const sh0=S.X[bi["upperarm_"+s]],near0=addv(B0,ax.map(x=>x*dot(sub(sh0,B0),ax))),rack=len(sub(gp.p.b,gp.p.a))*figK>40&&len(sub(near0,sh0))<22;
+    elbowMin=rack?ELBOW_RACK:ELBOW_MIN; try{
     // the grip's place along the bar: fixed once (gp.t, from the figure's hand), so placing the hand again keeps it there
     if(gp.t==null) gp.t=dot(sub(Wt,B0),ax);
     const near=p=>addv(B0,ax.map(x=>x*dot(sub(p,B0),ax))),pin=addv(B0,ax.map(x=>x*gp.t)),G=addv(h.Gb,h.nP.map(x=>x*(1.5+gp.r))),fwd=addv(qrot(S.R[bi.pelvis],[0,0,1]),[0,1,0]);
@@ -663,6 +682,7 @@ const AV3=(function(){
       // the grip goes to the bar at the hand's intended place along it (the figure's grip width): only pulling it onto
       // the bar's line let a folded arm slide the hand out along the bar
       const Gp=addv(S.X[kh],qrot(S.R[kh],G)),e=sub(pin,Gp); gripErr[sd]=len(sub(near(Gp),Gp)); gripVec[sd]=sub(near(Gp),Gp); if(len(e)<.05) break; Wt=addv(Wt,e.map(x=>x*.7)); }   // damped: the hand's turn changes with each move
+    }finally{ elbowMin=ELBOW_MIN; }
     return Wt; }
   // the fingers and the thumb wrap the handle: each joint in turn bends about a line through it parallel to the handle
   // until the next joint lies on its surface plus half a finger's thickness (0.9 cm), or as close as it can get; the
@@ -860,6 +880,10 @@ const AV3=(function(){
         if(!st) break; const handAt=sd=>S.X[bi["hand_"+sd.toLowerCase()]];
         if(p0.fixed){ S.X.forEach(x=>{ x[0]+=st[0]; x[1]+=st[1]; x[2]+=st[2]; }); hangShift=addv(hangShift,st); gs.forEach(sd=>{ const W=sub(handAt(sd),st); place(S,sd,onBar[sd],onBar[sd].mode,mid0,W2=>elbowAt(sd,W2),W); }); }
         else{ shift[g]=addv(shift[g]||[0,0,0],st.map(x=>-x/k)); gs.forEach(sd=>{ onBar[sd]=Object.assign({},onBar[sd],{B0:sub(onBar[sd].B0,st)}); const W=sub(handAt(sd),st); place(S,sd,onBar[sd],onBar[sd].mode,mid0,W2=>elbowAt(sd,W2),W); }); } } }
+    // the hand's turn on the forearm goes mostly into the forearm (FOREARM_TWIST), the hand staying where it is
+    ["L","R"].forEach(sd=>{ const s=sd.toLowerCase(),ke=bi["lowerarm_"+s],kw=bi["hand_"+s],fa0=nrm(sub(jp(J0,kw),jp(J0,ke))),rel=qmul(qcon(S.R[ke]),S.R[kw]),p=dot([rel[0],rel[1],rel[2]],fa0);
+      const tau=2*Math.atan2(p,rel[3]);   // the hand's twist about the forearm, as the bind pose has it
+      if(Math.abs(tau)>.05){ const faW=nrm(sub(S.X[kw],S.X[ke])),q=qaa(faW,tau*FOREARM_TWIST/R3); turn(S,ke,q,S.X[ke]); turn(S,kw,qcon(q),S.X[kw]); } });
     sides.forEach(sd=>close(S,sd,onBar[sd]));
     const mv=(p,q)=>{ const g=p.grp||("i"+p.i); return q&&shift[g]?addv(q,shift[g]):q; };
     if(both!=null){ const p=props[both],ax=nrm(sub(p.b,p.a)); props[both]=Object.assign({},p,{a:sub(p.a,ax.map(x=>x*5/k)),b:addv(p.b,ax.map(x=>x*5/k))}); }

@@ -749,6 +749,24 @@ function sponAlts(name, inj, exp, taken){
   exerciseLibrary().forEach(add);
   return out;
 }
+// exercises to add to a free workout: a few (3), each for a different muscle group, by what is behind in the training
+// history (sponPriorities: slipping or stalled muscles, long since trained, weak spots, focus) less what this session
+// has already worked, so they complement it. Each comes with its versions for the equipment at hand (sponAlts, the
+// suggested session's swaps); a lift the person knows is preferred, then the best rated
+function suggestFreeEx(n){
+  const pr=sponPriorities(), inj=activeInjuries(), exp=settings.exp||"intermediate", gs=growthStatus(), stat={}; gs.per.forEach(p=>stat[p.g]=p);
+  const groups=[...document.querySelectorAll("#exlist .group[data-ex]")], inSess=groups.map(g=>g.dataset.ex), done={};
+  groups.forEach(g=>{ const k=buildKey(muscleFor(g.dataset.ex)[0]||""); done[k]=(done[k]||0)+Math.max(1,g.querySelectorAll(".setrow.done").length); });
+  const taken={ names:new Set(inSess), fams:new Set(inSess.map(familyKey)) }, known=x=>hist[x]&&hist[x].length?1:0, out=[];
+  Object.keys(BUILD_POOL).filter(k=>pr[k]!=null).map(k=>({k, s:pr[k]-(done[k]||0)*.6})).sort((a,b)=>b.s-a.s).forEach(({k})=>{ if(out.length>=n) return;
+    const c=(BUILD_POOL[k]||[]).filter(x=>!taken.names.has(x) && !taken.fams.has(familyKey(x)) && !injuryBlocks(x,inj) && allowsAt(x,equipLevel) && suitsExp(x,exp))
+      .sort((a,b)=>known(b)-known(a) || suggestRank(b)-suggestRank(a));
+    if(!c.length) return; const name=c[0], alts=sponAlts(name, inj, exp, taken);
+    taken.names.add(name); taken.fams.add(familyKey(name));
+    const g=MGROUPS.find(m=>buildKey(m)===k&&stat[m])||MGROUPS.find(m=>buildKey(m)===k)||k, st=stat[g], short=((MSHORT&&MSHORT[g])||g).toLowerCase();
+    const why=short.charAt(0).toUpperCase()+short.slice(1)+(st&&st.state==="shrink"?" slipping":st&&st.state==="hold"?" stalled":" ready to grow")+(done[k]?"":" · none yet today");
+    out.push({ list:[name].concat(alts.filter(x=>x!==name)), at:0, why }); });
+  return out; }
 function buildSponDay(day, pr, shuffle){
   const n=sponCount(day.id), inj=activeInjuries(), exp=settings.exp||"intermediate", obj=settings.objective||"muscle";
   const vals=day.g.map(k=>pr[k]!=null?pr[k]:0.5), mn=Math.min(...vals), mx=Math.max(...vals), rg=Math.max(1e-6,mx-mn);
@@ -2293,13 +2311,27 @@ function renderWorkout(){
   renderSessionRose();
   updateClearBtn();
 }
-// the live muscle-balance rose under the workout — same shape friends see when they watch you live
+// the live muscle-balance rose under the workout — same shape friends see when they watch you live. It can show the
+// session on the person's body instead (Chart / Body, kept in settings): each muscle tinted by its sets this session,
+// full at 4 (a solid session's dose for one muscle)
+const SESS_FULL=4;
+function sessTints(mt){ const det=expandLegacyMtot(mt||{}), tint={};
+  MGROUPS.forEach(g=>{ const v=det[g]||0; if(v>0) tint[g]=Math.min(1,v/SESS_FULL); });
+  GAUGE_GROUPS.forEach(g=>{ const v=gaugeVal(det,g); if(v>0&&tint[g]==null) tint[g]=Math.min(1,v/SESS_FULL); });
+  return tint; }
 function renderSessionRose(){
   const card=$("sessRose"), cv=$("sessRoseCv"); if(!card||!cv) return;
   const st=buildLiveState(), mt=st.mtot||{}, agg=roseTotals(mt), G=roseGroups();
   const has=G.some(g=>(agg[g]||0)>0);
   card.style.display = has ? "" : "none";
   if(!has) return;
+  const body=settings.sessView==="body", box=$("sessBody");
+  $("sessView").querySelectorAll(".s").forEach(o=>o.classList.toggle("active", o.dataset.v===(body?"body":"rose")));
+  cv.hidden=body; if(box) box.hidden=!body;
+  if(body&&box){ const tint=sessTints(mt), on=$("pageWorkout").classList.contains("active"), use3d=!av3Failed && AV3.supported();
+    if(use3d){ let bc=box.querySelector("canvas"); if(!bc){ box.innerHTML='<canvas aria-label="This session on your body in 3D: drag to turn it"></canvas>'; bc=box.querySelector("canvas"); }
+      if(on) AV3.show(bc, avatarBody(), tint, ()=>{}, renderSessionRose, {}).catch(()=>{ av3Failed=true; box.innerHTML=""; renderSessionRose(); }); }   // only on screen: the one 3D view is the Me card's otherwise
+    else box.innerHTML=FIG.avatar(tint); }
   // labelled rose so you can see which muscles you trained (only the trained wedges get a label)
   const gx=cv.getContext("2d"), W=cv.width, H=cv.height, R=Math.min(W,H)/2-62;   // leave room for edge labels
   gx.clearRect(0,0,W,H);
@@ -2308,6 +2340,10 @@ function renderSessionRose(){
   const top=G.slice().sort((a,b)=>(agg[b]||0)-(agg[a]||0)).filter(g=>(agg[g]||0)>0).slice(0,3).map(g=>MSHORT[g]||g);
   const sub=$("sessRoseSub"); if(sub) sub.textContent=(st.doneSets||0)+" set"+(st.doneSets===1?"":"s")+" logged · mostly "+top.join(" · ");
 }
+$("sessView").addEventListener("click", e=>{ const o=e.target.closest(".s"); if(!o||o.classList.contains("active")) return;
+  settings.sessView=o.dataset.v; sset("settings", settings); renderSessionRose(); });
+// the 3D view after an exercise figure gave it up: back to the session card while the Workout page shows it, else the Me card
+function heroBody(){ if($("pageWorkout").classList.contains("active") && settings.sessView==="body") renderSessionRose(); else renderAvatar(); }
 // fill ONE exercise from its own last session (tap the "↻ Last …" chip on that exercise)
 function fillExerciseLast(name){
   const g=[...document.querySelectorAll("#exlist .group")].find(x=>x.dataset.ex===name);
@@ -2842,7 +2878,7 @@ function animateFig(id){
 function openSheet(s){ $("scrim"+s).classList.add("show"); const sh=$("sheet"+s); if(sh) sh.classList.add("show");
   if(sh && sh.classList.contains("detailsheet")) setTimeout(()=>{ sh.querySelectorAll(".sheetbody canvas").forEach(cv=>{ if(cv.id) animateFig(cv.id); }); }, 170);
 }
-function closeSheet(s){ $("scrim"+s).classList.remove("show"); $("sheet"+s).classList.remove("show"); if(s==="Share"){ clearTimeout(_burstArm); _burstArm=0; } if(s==="Info"&&FIG.stop()&&!bvOpen) renderAvatar(); }   // the 3D figure borrowed the avatar: hand it back to the Me card
+function closeSheet(s){ $("scrim"+s).classList.remove("show"); $("sheet"+s).classList.remove("show"); if(s==="Share"){ clearTimeout(_burstArm); _burstArm=0; } if(s==="Info"&&FIG.stop()&&!bvOpen) heroBody(); }   // the 3D figure borrowed the avatar: hand it back (the session card on Workout, else the Me card)
 $("closePlans").onclick=()=>closeSheet("Plans");
 $("scrimPlans").onclick=()=>closeSheet("Plans");
 // move the "set-once" groups (body details, appearance, account, data) off Me into the Settings sheet
@@ -2923,6 +2959,7 @@ function showTab(name){
     renderDash(); renderAccount(); animateProgBars();
     const t=Date.now(); setTimeout(()=>maybeStarIntro(t), 450);   // once, after the first count of your history
   } else if(name==="workout"){
+    if(settings.sessView==="body") renderSessionRose();   // the session card's body takes the one 3D view back from the Me card
     if(settings.surprise && !sessionUnderway() && !(draft["free"]&&draft["free"].spon)) loadSurprise();
     coach("workout","Tap a set to log your weight × reps. The coach tracks each exercise across all your plans, so progress carries over.");
   } else if(name==="overview"){
@@ -4351,6 +4388,8 @@ function renderFree(){
   list.appendChild(hint);
   const addBtn=document.createElement("button"); addBtn.className="btn tinted wide"; addBtn.id="addExBtn";
   addBtn.innerHTML=ICON.plus+"Add exercise"; addBtn.onclick=()=>openAdd("free"); list.appendChild(addBtn);
+  const sugBtn=document.createElement("button"); sugBtn.className="btn plain wide"; sugBtn.id="suggExBtn"; sugBtn.type="button";
+  sugBtn.innerHTML=ICON.starF+"Suggest exercises"; sugBtn.onclick=()=>openAdd("free"); list.appendChild(sugBtn);   // the Add sheet, led by its suggestions
   const fd=draft["free"];
   if(fd && fd.s && (Date.now()-(fd.t||0) <= 20*3600*1000)){
     const cdl=sessCardio();   // warm-ups lead, finishers close; freeSection slots the muscle sections between them
@@ -4422,8 +4461,16 @@ function toggleExSort(){ exSort = exSort==="score"?"az":"score"; syncSortBtns();
   if($("sheetSwap").classList.contains("show")) renderSwapList(); }
 document.querySelectorAll(".sortbtn").forEach(b=> b.onclick=toggleExSort);
 syncSortBtns();
-document.querySelectorAll("#addLevelSeg .s").forEach(s=> s.onclick=()=>{ equipLevel=s.dataset.lv; addFilter=null; syncLevelSeg(); renderAddList($("addSearch").value); });
-function openAdd(target, filter, cdReplace){ addTarget=target||"free"; addFilter=filter||null; _cdReplace=cdReplace!=null ? cdReplace : null; $("addSearch").value=""; syncLevelSeg(); renderAddList(""); openSheet("Add"); }
+document.querySelectorAll("#addLevelSeg .s").forEach(s=> s.onclick=()=>{ equipLevel=s.dataset.lv; addFilter=null; syncLevelSeg(); if(_sugg) _sugg=suggestFreeEx(3); renderAddList($("addSearch").value); });   // other equipment: other suggestions
+let _sugg=null;   // the free workout's suggested exercises while the Add sheet is open: [{list (versions), at, why}]
+function openAdd(target, filter, cdReplace){ addTarget=target||"free"; addFilter=filter||null; _cdReplace=cdReplace!=null ? cdReplace : null; $("addSearch").value=""; syncLevelSeg();
+  _sugg = addTarget==="free" ? suggestFreeEx(3) : null; renderAddList(""); openSheet("Add"); }
+// a suggested exercise's row: tap to add it, ↻ for its next version (the equipment at hand)
+function suggRow(sg){ const name=sg.list[sg.at], row=buildExRow(name,{meta:sg.why+(sg.list.length>1?" · "+(sg.at+1)+" of "+sg.list.length:"")});
+  row.querySelector(".info").onclick=()=>chooseAdd(name);
+  if(sg.list.length>1){ const b=document.createElement("button"); b.type="button"; b.className="spswap"; b.setAttribute("aria-label","Another version of this exercise"); b.textContent="↻";
+    b.onclick=ev=>{ ev.stopPropagation(); sg.at=(sg.at+1)%sg.list.length; row.replaceWith(suggRow(sg)); }; row.insertBefore(b,row.querySelector(".scoretag")); }
+  return row; }
 function chooseAdd(name){ if(addTarget==="plan") addPlanExercise(name); else addFreeExercise(name); }
 function renderAddChips(order){
   const wrap=$("addChips"); wrap.innerHTML="";
@@ -4442,6 +4489,9 @@ function renderAddList(filter){
     if(!cds.length) wrap.innerHTML='<p class="freehint">No cardio matches “'+esc(raw)+'”.</p>';
     else { const lab=document.createElement("p"); lab.className="freehint"; lab.textContent="A warm-up or finisher: logged with this workout, it counts toward your cardio goal."; wrap.appendChild(lab); }
     cds.forEach(n=>wrap.appendChild(cardioAddRow(n))); return; }
+  if(_sugg && _sugg.length && !raw && !addFilter){   // a free workout: what to add next leads the list
+    const lab=document.createElement("div"); lab.className="addhdr"; lab.id="addSuggHd"; lab.innerHTML=ICON.starF+'Suggested next'; wrap.appendChild(lab);
+    _sugg.forEach(sg=>wrap.appendChild(suggRow(sg))); }
   if(raw && !lib.some(n=>n.toLowerCase()===f) && !cds.some(n=>n.toLowerCase()===f)){
     const row=document.createElement("div"); row.className="planrow";
     row.innerHTML='<div class="check" style="color:var(--accent)">＋</div><div class="info"><div class="nm">Add “'+esc(raw)+'”</div><div class="meta">custom exercise</div></div>';
@@ -4692,7 +4742,7 @@ $("exlist").addEventListener("click", e=>{ const v=e.target.closest(".vol"); if(
     const pw=r.dataset.pw||"", pr=r.dataset.pr||""; if(!pw&&!pr) return;
     if(wEl) wEl.value=pw; if(rEl) rEl.value=pr;
     if(!timer.running && timer.elapsed===0) tmrStart();
-    updateSetVol(r, name); captureDraft();
+    updateSetVol(r, name); refreshAutoEffort(g); refreshSetFocus(g); captureDraft();   // the set's done disc and the exercise's tally, as typing it would
   } else {                                                     // filled row → copy this set to the next one
     if(!v.classList.contains("live")) return;
     let next=r.nextElementSibling;
@@ -4706,7 +4756,7 @@ $("exlist").addEventListener("click", e=>{ const v=e.target.closest(".vol"); if(
     if(nw) nw.value=wv; if(nr) nr.value=rv;
     if(!timer.running && timer.elapsed===0) tmrStart();
     restStart();   // copying a completed set means that set is done — start the rest clock
-    updateSetVol(next, name); captureDraft();
+    updateSetVol(next, name); refreshAutoEffort(g); refreshSetFocus(g); captureDraft();   // the copied set shows done and the exercise its tally (all sets: finished)
     if(prSetDone(next)) return;   // its burst carries the buzz
   }
   if(navigator.vibrate) try{ navigator.vibrate(15); }catch(e){} });
@@ -5176,7 +5226,7 @@ function bodyMapHTML(name){
     if(has) FIG.show(name,$("peekFig")); else $("peekFig").hidden=true;
     el.hidden=false; requestAnimationFrame(()=>el.classList.add("show"));
     if(navigator.vibrate) try{ navigator.vibrate(8); }catch(e){} }
-  function close(toInfo){ if(!el || el.hidden) return; const d3=FIG.stop(); el.classList.remove("show"); el.hidden=true; if(d3&&!toInfo&&!bvOpen) renderAvatar(); }   // the 3D figure borrowed the avatar: hand it back to the Me card (Details passes it straight on to the info sheet)
+  function close(toInfo){ if(!el || el.hidden) return; const d3=FIG.stop(); el.classList.remove("show"); el.hidden=true; if(d3&&!toInfo&&!bvOpen) heroBody(); }   // the 3D figure borrowed the avatar: hand it back (the session card on Workout, else the Me card) (Details passes it straight on to the info sheet)
   document.addEventListener("pointerdown", e=>{ if(e.button>0) return; const t=e.target.closest(SEL); if(!t || e.target.closest(SKIP)) return;
     const row=t.closest("[data-ex]"); if(!row) return; cancel(); x0=e.clientX; y0=e.clientY; held=t; t.classList.add("peeking");
     tm=setTimeout(()=>{ tm=0; const n=row.dataset.ex; if(held){ held.classList.remove("peeking"); held=null; } swallowUntil=Date.now()+700; open(n); }, HOLD); }, {passive:true});
@@ -8879,12 +8929,16 @@ Object.defineProperties(window, {
   measures: { get: () => measures, set: v => { measures = v; }, configurable: true },
   navyBodyFat: { get: () => navyBodyFat, configurable: true },
   openAdd: { get: () => openAdd, configurable: true },
+  setStartMode: { get: () => setStartMode, configurable: true },
+  muscleFor: { get: () => muscleFor, configurable: true },
+  levelAllows: { get: () => levelAllows, configurable: true },
   openBodyView: { get: () => openBodyView, configurable: true },
   openCardioDetail: { get: () => openCardioDetail, configurable: true },
   openInfo: { get: () => openInfo, configurable: true },
   openMuscles: { get: () => openMuscles, configurable: true },
   plans: { get: () => plans, configurable: true },
   renderAvatar: { get: () => renderAvatar, configurable: true },
+  renderSessionRose: { get: () => renderSessionRose, configurable: true },
   renderBodyMus: { get: () => renderBodyMus, configurable: true },
   renderCardioChips: { get: () => renderCardioChips, configurable: true },
   renderDash: { get: () => renderDash, configurable: true },

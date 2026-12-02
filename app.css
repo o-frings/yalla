@@ -1262,6 +1262,15 @@
   .sessrose-pad{ text-align:center; }
   .sessrose-pad .ed-label{ text-align:left; }
   .sessrose-pad canvas{ width:180px; height:180px; display:inline-block; }
+  #suggExBtn svg{ width:16px; height:16px; margin-right:6px; flex:0 0 auto; }   /* the free workout's Suggest exercises */
+  #addSuggHd svg{ width:13px; height:13px; margin-right:6px; vertical-align:-1px; color:var(--accent); }
+  .sessview{ margin:6px 0 10px; }
+  #sessRoseCv[hidden]{ display:none; }   /* the global canvas rule's display:block beats the hidden attribute */
+  /* the session on the person's 3D body (or the flat figure without WebGL), in place of the chart */
+  .sessbody{ position:relative; height:300px; }
+  .sessbody[hidden]{ display:none; }
+  .sessbody canvas{ width:100%; height:100%; margin:0; display:block; touch-action:pan-y; }
+  .sessbody svg{ display:block; height:100%; width:auto; margin:0 auto; }
   /* color-dot legend mapping rose wedges → muscles (feed cards + workout-detail sheet) */
   .roselegend{ display:flex; flex-wrap:wrap; gap:6px 12px; justify-content:center; }
   .roselegend .rl-item{ display:inline-flex; align-items:center; gap:5px; white-space:nowrap; }

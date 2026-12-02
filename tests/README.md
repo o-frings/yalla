@@ -14,4 +14,4 @@ What the suites cover:
 - `av7`, `av8`, `av9`: the 3D exercise figures on the avatar: hands closing round every handle (never into it), planted feet where the flat figure has them, mistakes shown in red, the head clear of bars, one-arm exercises, landmines, rings, balls.
 - `coverage`: every exercise name in the app has a figure; no flat figure stretches a leg or the trunk past its bone; the sheet keeps one 3D canvas.
 - `av3app`, `av4phys`, `av5`, `av6`, `avatar`, `neck`, `std`, `own`, `meas`, `mmap`: the 3D avatar on the Me page: shape, proportions, face, hair, muscle sizes, measurements, the muscle map.
-- `swkeep`, `final`, `step4`, `newex`, `cardio2`: the service worker's caches, app flows, new exercises, cardio.
+- `swkeep`, `final`, `step4`, `newex`, `cardio2`, `copyset`, `sessbody`, `suggest`: the service worker's caches, app flows, new exercises, cardio, copying a set, the session card's Chart / Body switch, a free workout's suggested exercises.
