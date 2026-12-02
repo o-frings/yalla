@@ -2954,7 +2954,11 @@ const FIG=(function(){
       const foot=(A,toe,sd,K)=>({an:P(A,sd*hw*1.1),toe:P(toe||{x:A.x+15,y:A.y},sd*hw*1.1),kn:K?P(K,sd*hw*1.1):null});
       const near={...arm(j.E,j.Wr,j.hd,j.palm!==undefined,1,j.palm),leg:foot(j.A||j.Ak,j.A?null:j.toe,1,j.K)};
       const far=sd=>({...(j.E2?arm(j.E2,j.Wr2,j.hd2,j.palm2!==undefined,sd,j.palm2):arm(j.E,j.Wr,j.hd,j.palm!==undefined,sd,j.palm)),leg:j.K2?foot(j.A2,j.toe2,sd,j.K2):foot(j.A||j.Ak,j.A?null:j.toe,sd,j.K)});
-      J.L=near;J.R=far(-1);J.nk=j.nk||0;J.side=1;J.sw=sw;J.backBar=backBar;   // backBar: a bar resting on the upper back (its contact is the point)   // a side view: its widths across the body are set from the figure's shoulders (sw)
+      J.L=near;J.R=far(-1);J.nk=j.nk||0;J.side=1;
+      // the oblique crunch's knees dropped to one side (the side view shows them folded flat): in 3D the legs are bent as
+      // they really are, the thighs 50° up from the floor and the knees at 90°, rolled 60° to the person's left
+      if(o.f==="bicycle"&&o.mode==="oblique"){const hy=J.hip[1],hz=J.hip[2],c=Math.cos(50*R),sn=Math.sin(50*R),roll=q=>{const x=q[0],y=q[1]-hy,a=60*R;return [x*Math.cos(a)+y*Math.sin(a),hy-x*Math.sin(a)+y*Math.cos(a),q[2]];};
+        [J.L,J.R].forEach((Lg,i)=>{const hx=(i?-1:1)*hw,K=[hx,hy+SEG.thigh*sn,hz+SEG.thigh*c],A=[hx,K[1]-SEG.shin*c,K[2]+SEG.shin*sn];Lg.leg=Object.assign({},Lg.leg,{kn:roll(K),an:roll(A),toe:roll([A[0],A[1]-2,A[2]+14])});});}J.sw=sw;J.backBar=backBar;   // backBar: a bar resting on the upper back (its contact is the point)   // a side view: its widths across the body are set from the figure's shoulders (sw)
       if(!j.E2&&ONE3.test(name)){const Sf={x:St.x,y:St.y};J.R={el:P({x:Sf.x+1,y:Sf.y+SEG.ua},-sw),wr:P({x:Sf.x+4,y:Sf.y+SEG.ua+SEG.fa},-sw*1.02),flat:null,leg:J.R.leg};}
       const fa=(E,W)=>vn(vsub(P(W,0),P(E,0)));hands.push({q:j.Wr,at:P(j.Wr,sw*g),sd:"L",fa:fa(j.E,j.Wr)});if(j.E2||!ONE3.test(name)) hands.push({q:j.E2?j.Wr2:j.Wr,at:P(j.E2?j.Wr2:j.Wr,-sw*g),sd:"R",fa:j.E2?fa(j.E2,j.Wr2):fa(j.E,j.Wr)});lat=true;}
     J.L.grip=J.R.grip=gt;

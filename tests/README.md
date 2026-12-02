@@ -15,3 +15,4 @@ What the suites cover:
 - `coverage`: every exercise name in the app has a figure; no flat figure stretches a leg or the trunk past its bone; the sheet keeps one 3D canvas.
 - `av3app`, `av4phys`, `av5`, `av6`, `avatar`, `neck`, `std`, `own`, `meas`, `mmap`: the 3D avatar on the Me page: shape, proportions, face, hair, muscle sizes, measurements, the muscle map.
 - `swkeep`, `final`, `step4`, `newex`, `cardio2`, `copyset`, `sessbody`, `suggest`: the service worker's caches, app flows, new exercises, cardio, copying a set, the session card's Chart / Body switch, a free workout's suggested exercises.
+- `joints`, `spine`, `mussize`: every exercise's 3D joints within their ranges (av3.js JOINT_RANGE), the low back neither rounded nor hyper-arched in any exercise, each muscle sized on its own.
