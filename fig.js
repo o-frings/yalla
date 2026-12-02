@@ -734,7 +734,7 @@ const FIG=(function(){
     row:{vb:"-95 -205 200 215", tempo:[1,.5,1.6,.6], glow:t=>1-t, stretch:["Lats","Upper Back"], caps:[0,1,2,-1],
       cues:["Pull to the lower ribs, elbows back.","Squeeze the shoulder blades together.","Lower to straight arms, back flat."], badText:"Don’t heave the torso up to move the weight.",
       M:{bar:{tb:45,kf:25,s:.6,load:.6},pendlay:{tb:80,s:.66,load:.6,floor:1},yates:{tb:30,kf:20,s:.4,load:.7},smith:{tb:45,kf:25,s:.6,load:.6},
-         bag:{tb:45,kf:25,s:.6,load:.15},tbar:{tb:45,kf:28,s:.58,load:.5,tbar:1},rear:{tb:70,kf:22,load:.2,rear:1}},
+         bag:{tb:45,kf:25,s:.6,load:.15},tbar:{tb:45,kf:28,s:.58,load:.5,tbar:1},rear:{tb:70,kf:35,load:.2,rear:1}},
       legs(sh,kf,tb){const A={x:0,y:-SEG.ankle},K=seg(A,SEG.shin,sh),H=seg(K,SEG.thigh,sh-kf),S=seg(H,SEG.torso,tb);return {A,K,H,S,tb};},
       front(j,s,extra){const u={x:(j.S.x-j.H.x)/SEG.torso,y:(j.S.y-j.H.y)/SEG.torso},fw={x:-u.y,y:u.x},d=SURF.torso.f(s)+GAP+RIM+(extra||0);return {x:j.H.x+(j.S.x-j.H.x)*s+fw.x*d,y:j.H.y+(j.S.y-j.H.y)*s+fw.y*d};},
       path(j,m){const r=(SEG.ua+ARM)*.995;
@@ -2918,6 +2918,10 @@ const FIG=(function(){
       [["L",1],["R",0]].forEach(([sd,i])=>{const S=(j.sa||j.sh)[i],E=j.el&&j.el[i]?j.el[i]:{x:S.x,y:S.y-SEG.ua,z:S.z},W=j.wr&&j.wr[i]?j.wr[i]:{x:S.x,y:S.y-SEG.ua-ARM,z:S.z+2},wr={x:E.x+(W.x-E.x)*SEG.fa/ARM,y:E.y+(W.y-E.y)*SEG.fa/ARM,z:E.z+(W.z-E.z)*SEG.fa/ARM};
         const A=j.an[i],a3=c(A);J[sd]={el:c(E),wr:c(wr),leg:{an:a3,toe:a3.map((v,k)=>v+lf[k]*15),kn:j.kn&&j.kn[i]?c(j.kn[i]):null}};
         hands.push({q:PJ(W),at:c(W),sd,fa:vn(vsub(c(W),c(E)))});});
+      // a standing figure facing the other way (the bent-over rear-delt fly, seen from above with the head up the page):
+      // its left side is then toward −x, so the sides swap (the figure's left leg and arm were set toward +x, mirrored
+      // against the body, and the knees came in across)
+      {const fw=[lf[0],0,lf[2]],lft=[fw[2],0,-fw[0]],a=J.L.leg.an,h=J.hip;if(Math.hypot(fw[0],fw[2])>.7&&(a[0]-h[0])*lft[0]+(a[2]-h[2])*lft[2]<-1){const t=J.L;J.L=J.R;J.R=t;hands.forEach(h=>{h.sd=h.sd==="L"?"R":"L";});}}
       // the hip machine's knee pads (drawn in the accent colour): a pad against the outside of each knee (abduction) or
       // the inside (adduction), on a post down to the pivot by the seat, moving with the knees
       if(o.f==="hipmach") [0,1].forEach(i=>{const K=c(j.kn[i]),sg=i?1:-1,o2=(FW.th.f(0)+1.2)*BK.thigh*BK.s+4,x=K[0]+sg*(j.add?-o2:o2);
@@ -2976,6 +2980,10 @@ const FIG=(function(){
         const L2=dist2(r.a,r.b)||1,mid=(o.f!=="rope"&&o.f!=="ropes")?[]:hands.filter(h=>{const t=((h.q.x-r.a.x)*(r.b.x-r.a.x)+(h.q.y-r.a.y)*(r.b.y-r.a.y))/L2;if(t*L2<5||t*L2>L2-5) return false;const px=r.a.x+(r.b.x-r.a.x)*t,py=r.a.y+(r.b.y-r.a.y)*t;return Math.hypot(h.q.x-px,h.q.y-py)<4;});
         if(lat&&r.c==="var(--fill)"&&Math.abs(r.a.x-r.b.x)<2&&Math.abs(r.a.y-r.b.y)>40&&hands.length&&hands.every(h=>Math.abs(h.q.x-r.a.x)<12)){
           hands.forEach(h=>{const X=h.at[0]+Math.sign(h.at[0]||1)*6;props.push({k:"cyl",a:P3(r.a,X),b:P3(r.b,X),r:Math.max(1,r.w/2),col:"pad"});});return;}   // a guide in line with the hands: one beside each hand
+        // a machine's lever or cable to both hands (the far arm mirrors the near one): one per hand, in line with that
+        // hand from its pivot (a single line to the body's middle went through the chest or the face)
+        if(lat&&!mid.length&&(ha.length===2||hb.length===2)&&!(ha.length&&hb.length)){const hs=ha.length===2?ha:hb,far=ha.length===2?r.b:r.a;
+          hs.forEach(h=>props.push(r.c==="var(--l3)"?{k:"cyl",a:P3(far,h.at[0]),b:h.at,r:Math.max(.6,r.w*.3),col:"bar"}:{k:"cyl",a:P3(far,h.at[0]),b:h.at,r:Math.max(1,r.w/2),col:r.c==="var(--fill)"?"pad":"plate"}));return;}
         if(r.c==="var(--l3)") props.push(mid.length?{k:"cyl",a:e1,b:e2,r:Math.max(1.6,r.w*.6),col:"bar",grip:1,fixed:HANG3.has(o.f)}:{k:"cyl",a:e1,b:e2,r:Math.max(.6,r.w*.3),col:"bar"});else props.push({k:"cyl",a:e1,b:e2,r:Math.max(1,r.w/2),col:r.c==="var(--fill)"?"pad":"plate"});}});
     // the flat figure's shapes: given depth (a side view's across the body, a front view's front to back)
     shapes2(sc.back+sc.front).forEach(sh=>{
@@ -2983,6 +2991,9 @@ const FIG=(function(){
         const hs=hands.filter(h=>h.q.x>sh.x-5&&h.q.x<sh.x+sh.w+5&&h.q.y>sh.y-6&&h.q.y<sh.y+sh.h+6),fx=HANG3.has(o.f);if(!hs.length&&!lat) return;
         if(lat){const c=hs.length?P3(hs[0].q,0):P3({x:sh.x+sh.w/2,y:sh.y+sh.h/2},0);props.push(...bar3(c[1],c[2],sw*g+16,0,fx));if(!hs.length) props[props.length-1].grip=0;return;}
         const y=-(sh.y+sh.h/2),z=hs[0].at[2];props.push({k:"cyl",a:[sh.x,y,z],b:[sh.x+sh.w,y,z],r:1.6,col:"bar",grip:1,fixed:fx,grp:"bb"});return;}
+      // a hanging bar's frame (a pull-up station): its upright and the bracket out to the bar stand at both ends of the
+      // bar, as a real station's do (drawn side-on at the body's middle, the bracket ran through the head)
+      if(sh.t==="rect"&&lat&&HANG3.has(o.f)&&!sh.l3&&(sh.w<=8||sh.h<=5)){const X=sw*g+16+(sh.w<=8?3:0);[-1,1].forEach(e=>props.push({k:"obox",c:P3({x:sh.x+sh.w/2,y:sh.y+sh.h/2},e*X),u:[1,0,0],v:[0,1,0],w:[0,0,1],h:[2,sh.h/2,sh.w/2],col:"pad"}));return;}
       if(sh.t==="rect"&&lat&&/smith/i.test(name)&&sh.w<=5&&sh.h>100){[-1,1].forEach(e=>props.push({k:"obox",c:P3({x:sh.x+sh.w/2,y:sh.y+sh.h/2},e*62),u:[1,0,0],v:[0,1,0],w:[0,0,1],h:[2,sh.h/2,sh.w/2],col:"pad"}));return;}   // a Smith machine's rail: one at each end of the bar
       if(sh.t==="rect"){let pts=[[sh.x,sh.y],[sh.x+sh.w,sh.y],[sh.x+sh.w,sh.y+sh.h],[sh.x,sh.y+sh.h]];if(sh.rot){const [a,cx,cy]=sh.rot,cs=Math.cos(a*R),sn=Math.sin(a*R);pts=pts.map(([x,y])=>[cx+(x-cx)*cs-(y-cy)*sn,cy+(x-cx)*sn+(y-cy)*cs]);}
         if(top&&sh.h>60&&sh.w>30&&topOff(o)<=12) return;   // a floor mat seen from above
@@ -3025,7 +3036,8 @@ const FIG=(function(){
         else{pr.A=pr.pts.map(q=>[q.x,-q.y,-d]);pr.B=pr.pts.map(q=>[q.x,-q.y,d]);}}delete pr.pts;});
     // the mistake's faulty part (the flat figure turns it red) as the avatar's muscle groups
     const fault=[];if(j.tc) fault.push("Core","Lower Back");if(j.uc) fault.push("Biceps","Triceps","Front Delts","Side Delts","Rear Delts");if(j.fc) fault.push("Forearms");if(j.nc) fault.push("Neck");
-    J.hinge=["hinge","deadlift","row"].indexOf(o.f)>=0&&!backBar;   // a two-handed hinge or barbell row (the bar in the hands, not on the back): the avatar keeps its chest up
+    J.hinge=(["hinge","deadlift","row"].indexOf(o.f)>=0||(o.f==="revfly"&&o.mode==="bent")||(o.f==="rowsup"&&(o.mode==="incline"||o.mode==="helms"||!o.mode)))&&!backBar;   // a trunk tipped forward with a flat back: hinges, rows, a bent-over fly, a chest-supported row
+    J.straight=["lateral","revfly","frontraise"].indexOf(o.f)>=0;   // straight-arm raises: the arm stays long in 3D (the weight moves out along it)   // a two-handed hinge or barbell row (the bar in the hands, not on the back): the avatar keeps its chest up
     J.press=o.f==="bench"||o.f==="ohp";   // a free-weight press: the 3D view stacks the forearms under the bar
     return {J,props,t:p.t,ph:p.ph,fault};}
   // every point of a 3D shape (for the view's box)
