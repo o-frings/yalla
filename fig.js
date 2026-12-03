@@ -2962,6 +2962,10 @@ const FIG=(function(){
       if(!j.E2&&ONE3.test(name)){const Sf={x:St.x,y:St.y};J.R={el:P({x:Sf.x+1,y:Sf.y+SEG.ua},-sw),wr:P({x:Sf.x+4,y:Sf.y+SEG.ua+SEG.fa},-sw*1.02),flat:null,leg:J.R.leg};}
       const fa=(E,W)=>vn(vsub(P(W,0),P(E,0)));hands.push({q:j.Wr,at:P(j.Wr,sw*g),sd:"L",fa:fa(j.E,j.Wr)});if(j.E2||!ONE3.test(name)) hands.push({q:j.E2?j.Wr2:j.Wr,at:P(j.E2?j.Wr2:j.Wr,-sw*g),sd:"R",fa:j.E2?fa(j.E2,j.Wr2):fa(j.E,j.Wr)});lat=true;}
     J.L.grip=J.R.grip=gt;
+    // battle ropes: each rope waves from its hand to the anchor post (drawn as a plain path), the two half a wave apart;
+    // in 3D each runs from its hand in to the post at the body's middle
+    if(o.f==="ropes"&&lat&&hands.length){const A=FAM.ropes.ANC,amp=10*BK.s;hands.forEach((h,i)=>{const W=h.q,phs=Math.PI*p.t+(i?Math.PI:0);let prev=h.at;
+      for(let q=1;q<=18;q++){const u=q/18,pt=P3({x:lerp(W.x,A.x,u),y:lerp(W.y,A.y,u)+amp*Math.sin(u*Math.PI*3+phs)*(1-u)},h.at[0]*(1-u));props.push({k:"cyl",a:prev,b:pt,r:1.6,col:"bar"});prev=pt;}});}
     // the hands a drawn point belongs to (within 12 cm of their grip on the page): both when the far arm mirrors the near one
     const atHands=q=>{const hs=hands.filter(h=>dist2(h.q,q)<12);return hs;};
     const depth=(w,h)=>w<=8&&h<=8?6:w>h?28:h>w&&w<=8?6:28;
@@ -3009,6 +3013,7 @@ const FIG=(function(){
       // a hanging bar's frame (a pull-up station): its upright and the bracket out to the bar stand at both ends of the
       // bar, as a real station's do (drawn side-on at the body's middle, the bracket ran through the head)
       if(sh.t==="rect"&&lat&&HANG3.has(o.f)&&!sh.l3&&(sh.w<=8||sh.h<=5)){const X=sw*g+16+(sh.w<=8?3:0);[-1,1].forEach(e=>props.push({k:"obox",c:P3({x:sh.x+sh.w/2,y:sh.y+sh.h/2},e*X),u:[1,0,0],v:[0,1,0],w:[0,0,1],h:[2,sh.h/2,sh.w/2],col:"pad"}));return;}
+      if(sh.t==="rect"&&lat&&o.f==="shrug"&&o.mode==="machine"&&sh.w<=5&&sh.h>100&&hands.length){hands.forEach(h=>{const X=h.at[0]+Math.sign(h.at[0]||1)*9;props.push({k:"obox",c:P3({x:sh.x+sh.w/2,y:sh.y+sh.h/2},X),u:[1,0,0],v:[0,1,0],w:[0,0,1],h:[2,sh.h/2,sh.w/2],col:"pad"});});return;}   // a shrug machine's upright, beside each hand
       if(sh.t==="rect"&&lat&&/smith/i.test(name)&&sh.w<=5&&sh.h>100){[-1,1].forEach(e=>props.push({k:"obox",c:P3({x:sh.x+sh.w/2,y:sh.y+sh.h/2},e*62),u:[1,0,0],v:[0,1,0],w:[0,0,1],h:[2,sh.h/2,sh.w/2],col:"pad"}));return;}   // a Smith machine's rail: one at each end of the bar
       if(sh.t==="rect"){let pts=[[sh.x,sh.y],[sh.x+sh.w,sh.y],[sh.x+sh.w,sh.y+sh.h],[sh.x,sh.y+sh.h]];if(sh.rot){const [a,cx,cy]=sh.rot,cs=Math.cos(a*R),sn=Math.sin(a*R);pts=pts.map(([x,y])=>[cx+(x-cx)*cs-(y-cy)*sn,cy+(x-cx)*sn+(y-cy)*cs]);}
         if(top&&sh.h>60&&sh.w>30&&topOff(o)<=12) return;   // a floor mat seen from above
