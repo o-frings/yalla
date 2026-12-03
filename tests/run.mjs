@@ -11,7 +11,7 @@ const SUITES = [
   ['av7',1],['av8',1],['av9',1],['coverage',0],
   ['batchB',1],['batchC',1],['batchD',1],['batchE',1],['batchF',1],['batchG',1],['batchH',1],['batchI',1],['batchJ',1],['batchK',1],['batchL',1],['batchM',1],['batchN',1],['batchO',1],
   ['figapp',1],
-  ['av6',0],['av5',0],['av3app',0],['avatar',0],['neck',0],['av4phys',0],['swkeep',0],['meas',0],['mmap',0],['own',0],['step4',0],['std',0],['final',0],['newex',0],['cardio2',0],['copyset',0],['sessbody',0],['suggest',0],['joints',0],['spine',0],['mussize',0],
+  ['av6',0],['av5',0],['av3app',0],['avatar',0],['neck',0],['av4phys',0],['swkeep',0],['meas',0],['mmap',0],['own',0],['step4',0],['std',0],['final',0],['newex',0],['cardio2',0],['copyset',0],['sessbody',0],['suggest',0],['joints',0],['spine',0],['mussize',0],['hangsmooth',0],
   // the research models and their parity with the app's compact mirrors (no browser): judged by their exit code
   ['research/growth-model.test',2],['research/ledger.test',2],
 ];

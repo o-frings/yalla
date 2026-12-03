@@ -4387,9 +4387,7 @@ function renderFree(){
     : "Grouped by muscle and saved to history like a plan workout.";
   list.appendChild(hint);
   const addBtn=document.createElement("button"); addBtn.className="btn tinted wide"; addBtn.id="addExBtn";
-  addBtn.innerHTML=ICON.plus+"Add exercise"; addBtn.onclick=()=>openAdd("free"); list.appendChild(addBtn);
-  const sugBtn=document.createElement("button"); sugBtn.className="btn plain wide"; sugBtn.id="suggExBtn"; sugBtn.type="button";
-  sugBtn.innerHTML=ICON.starF+"Suggest exercises"; sugBtn.onclick=()=>openAdd("free"); list.appendChild(sugBtn);   // the Add sheet, led by its suggestions
+  addBtn.innerHTML=ICON.plus+"Add exercise"; addBtn.onclick=()=>openAdd("free"); list.appendChild(addBtn);   // the Add sheet opens led by its suggestions
   const fd=draft["free"];
   if(fd && fd.s && (Date.now()-(fd.t||0) <= 20*3600*1000)){
     const cdl=sessCardio();   // warm-ups lead, finishers close; freeSection slots the muscle sections between them

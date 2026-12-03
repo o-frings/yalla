@@ -438,7 +438,12 @@ const AV3=(function(){
     if(Math.abs(ang)>90&&bend<25&&!hingeTwist.flip){ // a slight bend against the hinge (a limb just past straight): the middle joint to the other side of the line from P0 to Tc (a real bend keeps its side, the turn held to the range)
       const u=nrm(sub(Tc,P0)),m=addv(P0,u.map(x=>x*dot(sub(J1,P0),u))),J2=sub(m.map(x=>2*x),J1);
       turn(S,k,qbetween(sub(J1,P0),sub(J2,P0)),P0); hingeTwist.flip=1; try{ return hingeTwist(S,k,P0,hax,Tc,b,tmax); }finally{ hingeTwist.flip=0; } }
-    { const J=jointAngles(S,k),cur=J?J.twist:0; ang=Math.max(-tmax,Math.min(tmax,cur+ang))-cur; }   // held to the bone's turn
+    // held to the bone's turn: the turn it ends with, taken the short way round, then held to the range (clamped as it
+    // came, an arm at +80° wanting −110° went to +95°, the wrong end, and the elbow popped from one side to the other
+    // between frames depending on where the arm was). Wanted past the range, the hinge's pull fades, all of it at the
+    // range's end and none at a half turn, so a turn wanted near 180° does not jump from one end to the other
+    { const J=jointAngles(S,k),cur=J?J.twist:0,tg=((cur+ang+180)%360+360)%360-180,f=Math.abs(tg)>tmax?(180-Math.abs(tg))/(180-tmax):1;
+      ang=(Math.max(-tmax,Math.min(tmax,tg))-cur)*f; }
     turn(S,k,qaa(a2,ang*b),P0); }
   // a bone pointed along d with no turn of its own against its parent (the shortest turn from where its parent carries
   // it), so the turns of a placing cannot add up round the limb's length; the deliberate turn (the knee's hinge) comes
@@ -742,7 +747,7 @@ const AV3=(function(){
     // for the bar itself, and so does a fixed bar: their elbows follow the hand's place on the bar, and a wrist still on
     // its way pulled a press bar off its line and left a hanging hand short of its bar
     const press3=!!figJ&&figJ.press;
-    for(let it=0;it<10;it++){ const Ept=typeof pole==='function'?pole(press3||gp.p.fixed?pin:Wt):null; armIK(S,sd,Wt,Ept?sub(Ept,midp(S.X[bi["upperarm_"+s]],Wt)):pole,1);
+    for(let it=0;it<14;it++){ const Ept=typeof pole==='function'?pole(press3||gp.p.fixed?pin:Wt):null; armIK(S,sd,Wt,Ept?sub(Ept,midp(S.X[bi["upperarm_"+s]],Wt)):pole,1);
       const Wp=S.X[kh],R=S.R[kh],kA=qrot(R,h.kA),dF=qrot(R,h.dF),ref=mode==="neutral"?fwd:mode==="under"?sub(Wp,mid0):sub(mid0,Wp),fa0=nrm(sub(Wp,S.X[ke]));
       // the hand closes round the handle the way its grip says, unless that would turn it more than the forearm and wrist
       // can (a hand upside down on its forearm): then the other way round the handle
@@ -756,7 +761,7 @@ const AV3=(function(){
       const R2=S.R[kh]; turn(S,kh,qframe(qrot(R2,h.kA),qrot(R2,h.dF),kd,fd),S.X[kh]);
       // the grip goes to the bar at the hand's intended place along it (the figure's grip width): only pulling it onto
       // the bar's line let a folded arm slide the hand out along the bar
-      const Gp=addv(S.X[kh],qrot(S.R[kh],G)),e=sub(pin,Gp); gripErr[sd]=len(sub(near(Gp),Gp)); gripVec[sd]=sub(near(Gp),Gp); placeMiss=len(e); if(len(e)<.05) break; Wt=addv(Wt,e.map(x=>x*.7)); }   // damped: the hand's turn changes with each move
+      const Gp=addv(S.X[kh],qrot(S.R[kh],G)),e=sub(pin,Gp); gripErr[sd]=len(sub(near(Gp),Gp)); gripVec[sd]=sub(near(Gp),Gp); placeMiss=len(e); if(len(e)<.05) break; Wt=addv(Wt,e.map(x=>x*.5)); }   // damped: the hand's turn changes with each move (at .7, a pull-up's start swung between two settlings)
     }finally{ elbowMin=ELBOW_MIN; }
     return Wt; }
   // the fingers and the thumb wrap the handle: each joint in turn bends about a line through it parallel to the handle
@@ -835,9 +840,14 @@ const AV3=(function(){
   let HANGT=null,hangShift=[0,0,0];
   function figPose(time){ const F0=figSrc.at(time); if(!F0) return poseAt(time);
     if(figSrc.sample&&F0.T&&(F0.props||[]).some(p=>p.fixed&&p.grip)&&(!HANGT||HANGT.src!==figSrc||HANGT.bad!==F0.bad)){
-      const N=60,raw=[];HANGT=null;for(let i=0;i<N;i++){ const Fi=figSrc.sample(F0.T*i/N); figPoseF(Fi,true); raw.push(hangShift.slice()); }
+      // the elbows' way round the line from shoulder to hand is kept too, and smoothed the same way: each frame settles
+      // its arm on its own, and partway up a pull-up the arm settled the other way round from one frame to the next, the
+      // elbow popping from in and behind to out; from the smoothed way it swings over in a few frames
+      const N=60,raw=[],rawEl=[];HANGT=null;for(let i=0;i<N;i++){ const Fi=figSrc.sample(F0.T*i/N),Si=figPoseF(Fi,true); raw.push(hangShift.slice());
+        rawEl.push(Object.fromEntries(["l","r"].map(s=>{ const Sh=Si.X[data.bi["upperarm_"+s]],u=nrm(sub(Si.X[data.bi["hand_"+s]],Sh)),e=sub(Si.X[data.bi["lowerarm_"+s]],Sh); return [s,nrm(sub(e,u.map(x=>x*dot(e,u))))]; }))); }
       const at=i=>raw[((i%N)+N)%N],dil=raw.map((_,i)=>{ let b=at(i); for(let j=-3;j<=3;j++) if(len(at(i+j))>len(b)) b=at(i+j); return b; }),dl=i=>dil[((i%N)+N)%N];
-      HANGT={src:figSrc,bad:F0.bad,T:F0.T,N,v:dil.map((_,i)=>{ let a=[0,0,0],w=0; for(let j=-3;j<=3;j++){ const q=4-Math.abs(j); a=addv(a,dl(i+j).map(x=>x*q)); w+=q; } return a.map(x=>x/w); })}; }
+      const el=rawEl.map((_,i)=>Object.fromEntries(["l","r"].map(s=>{ let a=[0,0,0]; for(let j=-3;j<=3;j++) a=addv(a,rawEl[(((i+j)%N)+N)%N][s].map(x=>x*(4-Math.abs(j)))); return [s,len(a)>3?nrm(a):rawEl[i][s]]; })));
+      HANGT={src:figSrc,bad:F0.bad,T:F0.T,N,el,v:dil.map((_,i)=>{ let a=[0,0,0],w=0; for(let j=-3;j<=3;j++){ const q=4-Math.abs(j); a=addv(a,dl(i+j).map(x=>x*q)); w+=q; } return a.map(x=>x/w); })}; }
     return figPoseF(F0,false); }
   function figPoseF(F0,raw){ const F=Object.assign({},F0),J=Object.assign({},F0.J),bi=data.bi,nb=data.nb;   // copies: the pose given is never changed
     hangShift=[0,0,0];
@@ -889,7 +899,16 @@ const AV3=(function(){
     // near under the hand seen from the front, and leaning toward the shoulder blade's plane (about 35° forward of
     // straight out), so the elbows are neither flared to the sides nor pinned to the body. Lying or inclined (a bench press), the
     // forearm stands upright under the hand instead, as a lifter keeps it
-    const mid0=M(J.hip),poleOf=(sd,W)=>sub(elbowAt(sd,W),midp(S.X[bi["upperarm_"+sd.toLowerCase()]],W)),elbowAt=(sd,W)=>{ const s=sd.toLowerCase(),Sh=S.X[bi["upperarm_"+s]],E=M(J[sd].el),m=midp(Sh,W);
+    // a hanging body's elbows go the rep's smoothed way round (see HANGT) while the arms reach up to the bar: in full with
+    // the hand 0.6 of the arm's length above the shoulder, fading out by 0.3 (at a muscle-up's turn over the bar, the
+    // arm's own way)
+    let hangEl=null; if(!raw&&HANGT&&HANGT.el&&HANGT.src===figSrc&&F0.cyc!=null){ const u=F0.cyc/HANGT.T*HANGT.N,i0=Math.floor(u),fr=u-i0,N=HANGT.N,a=HANGT.el[((i0%N)+N)%N],b=HANGT.el[(((i0+1)%N)+N)%N];
+      hangEl=Object.fromEntries(["l","r"].map(s=>[s,nrm(a[s].map((x,q)=>x+(b[s][q]-x)*fr))])); }
+    const elbowAt=(sd,W)=>{ const P=elbowAt0(sd,W),s=sd.toLowerCase(); if(!hangEl||!onBar[sd]||!onBar[sd].p.fixed) return P;
+      const Sh=S.X[bi["upperarm_"+s]],l=len(sub(jp(J0,bi["lowerarm_"+s]),jp(J0,bi["upperarm_"+s])))+len(sub(jp(J0,bi["hand_"+s]),jp(J0,bi["lowerarm_"+s]))),w=Math.max(0,Math.min(1,((W[1]-Sh[1])/l-.3)/.3));
+      if(!w) return P; const u=nrm(sub(W,Sh)),m=midp(Sh,W),sq=v=>{ const q=sub(v,u.map(x=>x*dot(v,u))); return len(q)>.05?nrm(q):null; },e=sq(hangEl[s]),o=sq(sub(P,m));
+      if(!e) return P; const d=o?sq(addv(e.map(x=>x*w),o.map(x=>x*(1-w)))):e; return d?addv(m,d.map(x=>x*Math.max(10,len(sub(P,m))))):P; };
+    const mid0=M(J.hip),poleOf=(sd,W)=>sub(elbowAt(sd,W),midp(S.X[bi["upperarm_"+sd.toLowerCase()]],W)),elbowAt0=(sd,W)=>{ const s=sd.toLowerCase(),Sh=S.X[bi["upperarm_"+s]],E=M(J[sd].el),m=midp(Sh,W);
       const up=nrm(sub(J.sh,J.hip))[1]>.8,free=J.press&&W[1]>E[1]+5&&!(onBar[sd]&&onBar[sd].p.fixed),press=free&&up,lie=free&&!up;
       if(!J.side&&!lie) return E;
       const l1=len(sub(jp(J0,bi["lowerarm_"+s]),jp(J0,bi["upperarm_"+s]))),l2=len(sub(jp(J0,bi["hand_"+s]),jp(J0,bi["lowerarm_"+s]))),D=sub(W,Sh),d=Math.max(1,Math.min(l1+l2-.3,len(D))),u=nrm(D);
@@ -913,6 +932,14 @@ const AV3=(function(){
     // shoulder to wrist with the elbow bent 10° (an arm hanging relaxed): a small bend costs little reach, so the bend
     // is the measure, not a distance short of the arm's length
     const reach10=(a,b)=>Math.sqrt(a*a+b*b+2*a*b*Math.cos(10*R3));
+    // a body hanging from a long bar starts from the rep's smoothed way past it (see HANGT) before its hands are placed:
+    // placed first with the body where the figure has it, at a muscle-up's turn over the bar the bar sat at the
+    // shoulders, the hands could not fold onto it, and closing that gap dragged the body 20 cm down the folded arms for
+    // a frame
+    let hangPre=null;
+    { const fb=["L","R"].map(sd=>onBar[sd]).find(o=>o&&o.p.fixed&&len(sub(o.p.b,o.p.a))*k>40);
+      if(fb&&!J.backBar&&!raw&&HANGT&&HANGT.src===figSrc&&F0.cyc!=null){ const u=F0.cyc/HANGT.T*HANGT.N,i0=Math.floor(u),fr=u-i0,N=HANGT.N,a=HANGT.v[((i0%N)+N)%N],b=HANGT.v[(((i0+1)%N)+N)%N],pre=a.map((x,q)=>x+(b[q]-x)*fr);
+        if(len(pre)>.05){ S.X.forEach(x=>{ x[0]+=pre[0]; x[1]+=pre[1]; x[2]+=pre[2]; }); hangPre=pre; } } }
     if(J.straight) ["L","R"].forEach(sd=>{ const gp=onBar[sd]; if(!gp||gp.p.fixed) return; const s=sd.toLowerCase(),ks=bi["upperarm_"+s],kw=bi["hand_"+s],W=M(J[sd].wr),Sh=S.X[ks];
       const l=len(sub(jp(J0,bi["lowerarm_"+s]),jp(J0,ks)))+len(sub(jp(J0,kw),jp(J0,bi["lowerarm_"+s])))-2,d=len(sub(W,Sh));if(d>=l) return;
       const e=nrm(sub(W,Sh)).map(x=>x*(l-d)),g=gp.p.grp||("i"+gp.p.i);preShift[g]=e.map(x=>x/k);onBar[sd]=Object.assign({},gp,{B0:addv(gp.B0,e)}); });
@@ -963,11 +990,8 @@ const AV3=(function(){
     // (any long bar but a curl bar: held underhand, it rides up the chest to the chin, where the figure has it)
     const gs=sides.filter(sd=>len(sub(onBar[sd].p.b,onBar[sd].p.a))*k>40&&(onBar[sd].p.fixed||onBar[sd].mode!=="under"));
     if(gs.length&&!J.backBar){ const p0=onBar[gs[0]].p,g=p0.grp||("i"+p0.i),hv=headVerts();
-      // a hanging body starts from the rep's smoothed way past the bar (see HANGT), the hands placed on it again
-      let preH=null;   // the smoothed way past the bar, level: what is left to clear goes the same way
-      if(p0.fixed&&!raw&&HANGT&&HANGT.src===figSrc&&F0.cyc!=null){ const u=F0.cyc/HANGT.T*HANGT.N,i0=Math.floor(u),fr=u-i0,a=HANGT.v[((i0%HANGT.N)+HANGT.N)%HANGT.N],b=HANGT.v[(((i0+1)%HANGT.N)+HANGT.N)%HANGT.N],pre=a.map((x,q)=>x+(b[q]-x)*fr);
-        if(len([pre[0],0,pre[2]])>1) preH=nrm([pre[0],0,pre[2]]);
-        if(len(pre)>.05){ S.X.forEach(x=>{ x[0]+=pre[0]; x[1]+=pre[1]; x[2]+=pre[2]; }); gs.forEach(sd=>{ const W=sub(S.X[bi["hand_"+sd.toLowerCase()]],pre); place(S,sd,onBar[sd],onBar[sd].mode,mid0,W2=>elbowAt(sd,W2),W); }); } }
+      // the smoothed way past the bar (hangPre, already applied), level: what is left to clear goes the same way
+      const preH=p0.fixed&&hangPre&&len([hangPre[0],0,hangPre[2]])>1?nrm([hangPre[0],0,hangPre[2]]):null;
       for(let it=0,tip=0;it<30;it++){ const ob=onBar[gs[0]],ax=ob.ax,ps=skinPts(S,hv); let mn=1e9; const near=[];
         const gapAt=(w,o)=>{ const d=addv(sub(w,ob.B0),o); return len(sub(d,ax.map(x=>x*dot(d,ax))))-ob.r; };
         ps.forEach(w=>{ const gg=gapAt(w,[0,0,0]); if(gg<mn) mn=gg; if(gg<8) near.push(w); });
