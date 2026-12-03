@@ -4,7 +4,9 @@ const s=await boot(process.argv[2],{theme:process.argv[3]||'light'});
 const NAMES=["Back Squat","Barbell Bench Press","Pull-Up"];
 for(const n of NAMES){
   const r=await s.pg.evaluate(async n=>{ try{closeSheet('Info');}catch(_){} openInfo(n); await new Promise(r=>setTimeout(r,300));
-    const b=document.querySelector('#infoFig .exfig-3d'); if(b.getAttribute('aria-pressed')!=='true') b.click(); await new Promise(r=>setTimeout(r,2500));
+    const b=document.querySelector('#infoFig .exfig-3d'); if(b.getAttribute('aria-pressed')!=='true') b.click();
+    // the avatar loads its model first: up to 20 s on a slow machine (CI), at least 2.5 s
+    await new Promise(r=>setTimeout(r,2500)); for(let w=0;w<70&&!document.getElementById('infoFig').classList.contains('is3d');w++) await new Promise(r=>setTimeout(r,250));
     const host=document.getElementById('infoFig'),out={is3d:host.classList.contains('is3d'),svgHidden:host.querySelector('svg').style.visibility==='hidden',grip:[],feet:[],hand:[]};
     const tm=FIG._of[n].tempo||FIG._fam[FIG._of[n].f].tempo,T=tm.reduce((a,b)=>a+b,0);
     for(let i=0;i<10;i++){const sec=T*i/10,P=FIG.pose3(n,sec,false);

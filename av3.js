@@ -706,13 +706,15 @@ const AV3=(function(){
   // knuckles' line (little finger to index), the palm's side (where the resting fingers curl), and where a handle sits in
   // a closed hand: in the palm at the fingers' base, 85% of the way to the knuckles and, palmward of the bones, half the
   // hand's 3 cm thickness there plus the handle's radius
-  let HREST=null;
+  let HREST=null,SQ_GRIP=.5;
   function handRest(){ if(HREST) return HREST; const bi=data.bi,nb=data.nb,cl=data.clips.idle,L=new Array(nb).fill(null).map(()=>[0,0,0,1]);
     for(let k=0;k<nb;k++) if(/^(index|middle|ring|pinky|thumb)_/.test(data.names[k])){ const o=k*4; L[k]=[cl.L[o],cl.L[o+1],cl.L[o+2],cl.L[o+3]]; }
     const Si=fk(L,[0,0,0]); HREST={};
-    ["l","r"].forEach(sd=>{ const g=n=>jp(J0,bi[n+"_"+sd]),W=g("hand"),K=g("middle_01"),dF=nrm(sub(K,W)),kA=nrm(sub(g("index_01"),g("pinky_01")));
+    // the handle's line across the palm is square to the hand's own line (wrist to middle knuckle): the knuckles' line
+    // slants 22° off square in this hand, and laid along a bar it bent every gripping wrist 22° to the side
+    ["l","r"].forEach(sd=>{ const g=n=>jp(J0,bi[n+"_"+sd]),W=g("hand"),K=g("middle_01"),dF=nrm(sub(K,W)),k0=nrm(sub(g("index_01"),g("pinky_01"))),kA=nrm(sub(k0,dF.map(x=>x*dot(k0,dF)*SQ_GRIP)));
       let nP=nrm(cross(dF,kA)); if(dot(sub(Si.X[bi["middle_04_leaf_"+sd]],g("middle_04_leaf")),nP)<0) nP=nP.map(x=>-x);
-      HREST[sd]={dF,kA,nP,Gb:sub(K,W).map(x=>x*.85)}; });
+      HREST[sd]={dF,kA,kA0:k0,nP,Gb:sub(K,W).map(x=>x*.85)}; });
     return HREST; }
   const FINGERS=["index","middle","ring","pinky"], gripErr={}, gripVec={};
   const nrm4=q=>{ const l=Math.hypot(q[0],q[1],q[2],q[3])||1; return [q[0]/l,q[1]/l,q[2]/l,q[3]/l]; };
@@ -721,7 +723,14 @@ const AV3=(function(){
   // the fingers carry on from the forearm (the wrist straight), so the palm faces where the hand's own make puts it. The
   // forearm takes 60% of the roll (as pronation and supination do), the wrist the rest. Then the hand moves until the
   // handle sits in the palm.
-  function place(S,sd,gp,mode,mid0,pole,Wt){ const bi=data.bi,s=sd.toLowerCase(),kh=bi["hand_"+s],ke=bi["lowerarm_"+s],h=handRest()[s],ax=gp.ax,B0=gp.B0;
+  // the handle's line is first taken half square to the hand (see handRest); where the hand then does not settle on the
+  // handle (in a few tight holds, a rack or a lockout, the forearm's turn swung back and forth from one step to the next),
+  // it is placed again from where it started with the handle along the knuckles' line, which settles everywhere
+  let placeMiss=0;
+  function place(S,sd,gp,mode,mid0,pole,Wt){ const X0=S.X.map(x=>x.slice()),R0=S.R.map(r=>r.slice()),r=place1(S,sd,gp,mode,mid0,pole,Wt,false); if(placeMiss<=1) return r;
+    X0.forEach((x,i)=>{ S.X[i][0]=x[0]; S.X[i][1]=x[1]; S.X[i][2]=x[2]; }); R0.forEach((q,i)=>{ for(let j=0;j<4;j++) S.R[i][j]=q[j]; });
+    return place1(S,sd,gp,mode,mid0,pole,Wt,true); }
+  function place1(S,sd,gp,mode,mid0,pole,Wt,raw){ const bi=data.bi,s=sd.toLowerCase(),kh=bi["hand_"+s],ke=bi["lowerarm_"+s],h0=handRest()[s],h=raw?Object.assign({},h0,{kA:h0.kA0}):h0,ax=gp.ax,B0=gp.B0;
     // a long bar near the shoulders rests on them (a rack): the elbow may fold further, as it does under a racked bar
     const sh0=S.X[bi["upperarm_"+s]],near0=addv(B0,ax.map(x=>x*dot(sub(sh0,B0),ax))),rack=len(sub(gp.p.b,gp.p.a))*figK>40&&len(sub(near0,sh0))<22;
     elbowMin=rack?ELBOW_RACK:ELBOW_MIN; try{
@@ -747,7 +756,7 @@ const AV3=(function(){
       const R2=S.R[kh]; turn(S,kh,qframe(qrot(R2,h.kA),qrot(R2,h.dF),kd,fd),S.X[kh]);
       // the grip goes to the bar at the hand's intended place along it (the figure's grip width): only pulling it onto
       // the bar's line let a folded arm slide the hand out along the bar
-      const Gp=addv(S.X[kh],qrot(S.R[kh],G)),e=sub(pin,Gp); gripErr[sd]=len(sub(near(Gp),Gp)); gripVec[sd]=sub(near(Gp),Gp); if(len(e)<.05) break; Wt=addv(Wt,e.map(x=>x*.7)); }   // damped: the hand's turn changes with each move
+      const Gp=addv(S.X[kh],qrot(S.R[kh],G)),e=sub(pin,Gp); gripErr[sd]=len(sub(near(Gp),Gp)); gripVec[sd]=sub(near(Gp),Gp); placeMiss=len(e); if(len(e)<.05) break; Wt=addv(Wt,e.map(x=>x*.7)); }   // damped: the hand's turn changes with each move
     }finally{ elbowMin=ELBOW_MIN; }
     return Wt; }
   // the fingers and the thumb wrap the handle: each joint in turn bends about a line through it parallel to the handle
@@ -768,7 +777,10 @@ const AV3=(function(){
     // keeping a slight slant along it, then wraps the other way round from the fingers
     const t1=bi["thumb_01_"+s],tl=bi["thumb_04_leaf_"+s],td=nrm(sub(S.X[tl],S.X[t1])),tw2=nrm(sub(td,ax.map(x=>x*dot(td,ax)*.8)));
     turn(S,t1,qbetween(td,tw2),S.X[t1]);
-    wrap(["thumb_01","thumb_02","thumb_03","thumb_04_leaf"],-fsg); }
+    wrap(["thumb_01","thumb_02","thumb_03","thumb_04_leaf"],-fsg);
+    // last, no fingertip or thumb tip inside the handle: a tip short of the surface opens at its last joint until it lies on it
+    FINGERS.map(f=>[f+"_03",f+"_04_leaf"]).concat([["thumb_03","thumb_04_leaf"]]).forEach(([jn,ln])=>{ const k=bi[jn+"_"+s],c=bi[ln+"_"+s],out=gp.r+.5; if(dAx(S.X[c])>=out) return;
+      const J=S.X[k],C=S.X[c],at=th=>dAx(addv(J,qrot(qaa(ax,th),sub(C,J)))),sg=at(4)>at(-4)?1:-1; let th=0; while(th<90&&at(sg*th)<out) th+=2; if(th) turn(S,k,qaa(ax,sg*th),J); }); }
   function skinPts(S,vs){ const nb=data.nb,DQ=new Float32Array(nb*8),out=[];
     for(let k=0;k<nb;k++){ const q=S.R[k],j=jp(J0,k),r=qrot(q,j),t=[S.X[k][0]-r[0],S.X[k][1]-r[1],S.X[k][2]-r[2]],d=qmul([t[0],t[1],t[2],0],q); DQ.set([q[0],q[1],q[2],q[3],d[0]/2,d[1]/2,d[2]/2,d[3]/2],k*8); }
     const wi=mdl.wi,ww=mdl.ww;
@@ -898,9 +910,27 @@ const AV3=(function(){
     // along the line from this body's shoulder to the figure's hand, to the end of this body's arm (just short of locked):
     // the avatar's shoulders sit a little apart from the figure's, and a hand target short of the arm bent the elbow
     const preShift={};
+    // shoulder to wrist with the elbow bent 10° (an arm hanging relaxed): a small bend costs little reach, so the bend
+    // is the measure, not a distance short of the arm's length
+    const reach10=(a,b)=>Math.sqrt(a*a+b*b+2*a*b*Math.cos(10*R3));
     if(J.straight) ["L","R"].forEach(sd=>{ const gp=onBar[sd]; if(!gp||gp.p.fixed) return; const s=sd.toLowerCase(),ks=bi["upperarm_"+s],kw=bi["hand_"+s],W=M(J[sd].wr),Sh=S.X[ks];
       const l=len(sub(jp(J0,bi["lowerarm_"+s]),jp(J0,ks)))+len(sub(jp(J0,kw),jp(J0,bi["lowerarm_"+s])))-2,d=len(sub(W,Sh));if(d>=l) return;
       const e=nrm(sub(W,Sh)).map(x=>x*(l-d)),g=gp.p.grp||("i"+gp.p.i);preShift[g]=e.map(x=>x/k);onBar[sd]=Object.assign({},gp,{B0:addv(gp.B0,e)}); });
+    // a free weight the figure holds on a straight arm hanging down (a curl's start, a carry, a deadlift's lockout): a trial
+    // placing on a copy of the body measures how far the arm is bent short (the hand grips beyond its wrist and this body's
+    // shoulder drops a little under the weight), and the weight goes down the arm by that, to 10° short of locked, before
+    // the hands are placed: a hanging arm hangs long, so its forearm turns the palm and the wrist is not left wrung. The
+    // move fades in as the figure's arm straightens (none at 25° bent, all of it from 11°), so a curl leaves the bottom
+    // without a jump. A cable's handle goes where its cable is, so it is left out
+    if(!J.straight){ const dl={}; ["L","R"].forEach(sd=>{ const gp=onBar[sd]; if(!gp||gp.p.fixed||gp.p.kind==="handle") return;
+        const s=sd.toLowerCase(),ks=bi["upperarm_"+s],kw=bi["hand_"+s],W=M(J[sd].wr),Sh=S.X[ks],E=M(J[sd].el),Sf=[E[0],M(J.sh)[1],M(J.sh)[2]];
+        const ua=len(sub(jp(J0,bi["lowerarm_"+s]),jp(J0,ks))),fa=len(sub(jp(J0,kw),jp(J0,bi["lowerarm_"+s]))),l=ua+fa,dT=reach10(ua,fa);
+        const w=Math.max(0,Math.min(1,(dot(nrm(sub(E,Sf)),nrm(sub(W,E)))-.9)/.08)); if(!w||W[1]>=Sh[1]-.6*l) return;   // straight enough, and hanging down
+        const Sc={X:S.X.map(x=>x.slice()),R:S.R.map(r=>r.slice())},G0=GIRDLED,e0=Object.assign({},gripErr),v0=Object.assign({},gripVec); GIRDLED={};
+        try{ place(Sc,sd,Object.assign({},gp),gp.mode,mid0,W2=>elbowAt(sd,W2),W); }finally{ GIRDLED=G0; Object.assign(gripErr,e0); Object.assign(gripVec,v0); }
+        const d=len(sub(Sc.X[kw],Sc.X[ks])),g=gp.p.grp||("i"+gp.p.i); if(d<dT-.2) (dl[g]=dl[g]||[]).push(nrm(sub(Sc.X[kw],Sc.X[ks])).map(x=>x*w*(dT-d))); });
+      Object.keys(dl).forEach(g=>{ const e=[0,1,2].map(i=>dl[g].reduce((a,v)=>a+v[i],0)/dl[g].length); preShift[g]=addv(preShift[g]||[0,0,0],e.map(x=>x/k));
+        ["L","R"].forEach(sd=>{ const gp=onBar[sd]; if(gp&&(gp.p.grp||("i"+gp.p.i))===g) onBar[sd]=Object.assign({},gp,{B0:addv(gp.B0,e)}); }); }); }
     ["L","R"].forEach(sd=>{ const W=M(J[sd].wr); if(onBar[sd]) place(S,sd,onBar[sd],onBar[sd].mode,mid0,W2=>elbowAt(sd,W2),W); else armIK(S,sd,W,poleOf(sd,W),1);
       // a hand flat on the floor or a bench: the fingers along the figure's hand, turned out a little, the palm down on it
       const fl=J[sd].flat; if(fl&&!onBar[sd]){ const kh=bi["hand_"+sd.toLowerCase()],h=handRest()[sd.toLowerCase()],R=S.R[kh],out=sd==="L"?1:-1,F2=nrm(addv(fl.F,[out*.25,0,0]));
@@ -913,8 +943,18 @@ const AV3=(function(){
     // a hanging body moves to its bar along the arms only: the hand's miss across them flips with how it settles on the
     // bar, and moved the body back and forth from one frame to the next
     if(fx.length){ let tot=[0,0,0]; for(let pass=0;pass<4;pass++){ const e0=avg(fx),ad=nrm(fx.reduce((a,sd)=>addv(a,sub(S.X[bi["hand_"+sd.toLowerCase()]],S.X[bi["upperarm_"+sd.toLowerCase()]])),[0,0,0])),e=ad.map(x=>x*dot(e0,ad)); if(len(e)<=.1) break; tot=addv(tot,e); S.X.forEach(x=>{ x[0]+=e[0]; x[1]+=e[1]; x[2]+=e[2]; }); fx.forEach(sd=>{ const W=addv(M(J[sd].wr),tot); place(S,sd,onBar[sd],onBar[sd].mode,addv(mid0,tot),W2=>elbowAt(sd,W2),W); }); } }   // a few passes: a hanging body moves until its hands are on the bar
+    // a body hanging from its bar on arms the figure has straight (the feet off the floor) hangs long: placed, the arm came
+    // out bent (the hand grips above its wrist), the elbow turned out and the wrist bent back in to the bar. The body goes
+    // down along the arms until the elbows are 10° short of locked, and the hands are placed again; the move fades in
+    // as the figure's arm straightens, as for a weight above, so a pull-up leaves the bottom without a jump
+    if(fx.length&&J.L.leg.an[1]>9&&J.R.leg.an[1]>9) for(let pass=0;pass<2;pass++){ let mv=[0,0,0];
+      fx.forEach(sd=>{ const s=sd.toLowerCase(),ks=bi["upperarm_"+s],ke=bi["lowerarm_"+s],kw=bi["hand_"+s],Sh=S.X[ks],E=M(J[sd].el),W=M(J[sd].wr);
+        const ua=len(sub(jp(J0,ke),jp(J0,ks))),fa=len(sub(jp(J0,kw),jp(J0,ke))),l=ua+fa,dT=reach10(ua,fa),d=len(sub(S.X[kw],Sh)),w=Math.max(0,Math.min(1,(dot(nrm(sub(E,Sh)),nrm(sub(W,E)))-.9)/.08));
+        if(!w||W[1]<Sh[1]+.6*l||d>=dT-.2) return; mv=addv(mv,nrm(sub(Sh,S.X[kw])).map(x=>x*w*(dT-d)/fx.length)); });
+      if(len(mv)<=.1) break; S.X.forEach(x=>{ x[0]+=mv[0]; x[1]+=mv[1]; x[2]+=mv[2]; });
+      fx.forEach(sd=>{ const W=sub(S.X[bi["hand_"+sd.toLowerCase()]],mv); place(S,sd,onBar[sd],onBar[sd].mode,addv(mid0,mv),W2=>elbowAt(sd,W2),W); }); }
     const grps={}; sides.filter(sd=>!onBar[sd].p.fixed).forEach(sd=>{ const g=onBar[sd].p.grp||("i"+onBar[sd].p.i); (grps[g]=grps[g]||[]).push(sd); });
-    Object.keys(grps).forEach(g=>{ const e=avg(grps[g]); if(len(e)<=.1) return; shift[g]=e.map(x=>-x/k); grps[g].forEach(sd=>{ onBar[sd]=Object.assign({},onBar[sd],{B0:sub(onBar[sd].B0,e)}); }); });
+    Object.keys(grps).forEach(g=>{ const e=avg(grps[g]); if(len(e)<=.1) return; shift[g]=addv(shift[g]||[0,0,0],e.map(x=>-x/k)); grps[g].forEach(sd=>{ onBar[sd]=Object.assign({},onBar[sd],{B0:sub(onBar[sd].B0,e)}); }); });
     // a bar that would pass through the head or the neck is cleared before the hands close. The skin of the head and neck
     // is measured where it really is (skinned); while any of it is within 0.6 cm of the bar's surface, the body steps away
     // from a fixed bar, or a free bar steps away from the body, in whichever of 16 directions round the bar clears the
@@ -959,6 +999,19 @@ const AV3=(function(){
       const tau=2*Math.atan2(p,rel[3]);   // the hand's twist about the forearm, as the bind pose has it
       if(Math.abs(tau)>.05){ const J=jointAngles(S,ke),cur=J?J.twist:0,mx=JOINT_RANGE[data.names[ke]][1],want=Math.max(-mx,Math.min(mx,cur+tau*FOREARM_TWIST/R3))-cur;   // within the forearm's own turn
         const faW=nrm(sub(S.X[kw],S.X[ke])),q=qaa(faW,want); turn(S,ke,q,S.X[ke]); turn(S,kw,qcon(q),S.X[kw]); } });
+    // a nearly straight arm (bent under 40°) whose hand is still turned past the wrist's range on it, the forearm at its
+    // own limit (overhand on a pull-up bar), turns the rest at the shoulder: the arm swings about its shoulder-to-wrist
+    // line, the hand kept where and as it is, so the elbow points a little differently and the wrist is back within its
+    // range (5° inside it). Whichever way does it with the upper arm within its own turn; neither, and the arm stays. It
+    // fades out as the elbow bends from 25° to 40°, where the elbow's hinge sets the upper arm's turn, so a pull-up
+    // leaving the bottom turns its elbows smoothly
+    sides.forEach(sd=>{ const s=sd.toLowerCase(),ks=bi["upperarm_"+s],ke=bi["lowerarm_"+s],kw=bi["hand_"+s],Jh=jointAngles(S,kw),Je=jointAngles(S,ke),mx=JOINT_RANGE[data.names[kw]][1]-5;
+      if(!Jh||!Je||Je.swing>=40||Math.abs(Jh.twist)<=mx) return;
+      const Sh=S.X[ks].slice(),u=nrm(sub(S.X[kw],Sh)),need=(Math.abs(Jh.twist)-mx)*Math.min(1,(40-Je.swing)/15),Xs=S.X.map(x=>x.slice()),Rs=S.R.map(r=>r.slice());
+      const restore=()=>{ Xs.forEach((x,i)=>{ S.X[i][0]=x[0]; S.X[i][1]=x[1]; S.X[i][2]=x[2]; }); Rs.forEach((q,i)=>{ for(let j=0;j<4;j++) S.R[i][j]=q[j]; }); };
+      const swing=a=>{ const q=qaa(u,a); turn(S,ks,q,Sh); turn(S,kw,qcon(q),S.X[kw]); const h=jointAngles(S,kw),g=jointAngles(S,ks); return {t:Math.abs(h.twist),ok:Math.abs(g.twist)<=JOINT_RANGE[data.names[ks]][1]}; };
+      let best=null; for(const sg of [1,-1]){ const r=swing(sg*need); restore(); if(r.ok&&r.t<Math.abs(Jh.twist)-1&&(!best||r.t<best.t)) best={sg,t:r.t}; }
+      if(best) swing(best.sg*need); });
     sides.forEach(sd=>close(S,sd,onBar[sd]));
     const mv=(p,q)=>{ const g=p.grp||("i"+p.i); return q&&shift[g]?addv(q,shift[g]):q; };
     if(both!=null){ const p=props[both],ax=nrm(sub(p.b,p.a)); props[both]=Object.assign({},p,{a:sub(p.a,ax.map(x=>x*5/k)),b:addv(p.b,ax.map(x=>x*5/k))}); }

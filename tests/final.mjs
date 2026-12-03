@@ -21,7 +21,9 @@ await pg.goto('http://localhost:'+port+'/'); await pg.waitForTimeout(1800);
 await pg.evaluate(()=>{ document.querySelectorAll('.splash').forEach(x=>x.remove()); showTab('workout'); }); await pg.waitForTimeout(600);
 // rest pill
 const row2=()=>pg.evaluate(()=>{ const r=document.querySelectorAll('#exlist .group')[0].querySelectorAll('.setrow')[1]; const rb=document.getElementById('restBar'); return {y:Math.round(r.getBoundingClientRect().top), rest:rb.classList.contains('show'), inTitle:!!rb.closest('#largeTitle .ltmain'), restTop:Math.round(rb.getBoundingClientRect().top)}; });
-await pg.locator('#exlist .group .setrow').first().locator('.w').tap(); await pg.waitForTimeout(150);
+// (a slow machine, as CI's, may still be laying out the workout page: wait for the first set field before tapping it)
+await pg.locator('#exlist .group .setrow').first().locator('.w').waitFor({state:'visible',timeout:60000});
+await pg.locator('#exlist .group .setrow').first().locator('.w').tap({timeout:60000}); await pg.waitForTimeout(150);
 const a=await row2();
 await pg.locator('#exlist .group').first().locator('.setrow').nth(1).locator('.w').tap(); await pg.waitForTimeout(400);
 const c=await row2();

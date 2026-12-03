@@ -16,5 +16,5 @@ const r=await s.pg.evaluate(async()=>{ openInfo('Back Squat'); await new Promise
   return {bad, wrung, over:over.size}; });
 ok('the spine, neck, elbows and knees stay within their ranges in every exercise', r.bad.length===0, r.bad.slice(0,8));
 ok('no joint is wrung round (turned past 150°)', r.wrung.length===0, r.wrung.slice(0,8));
-ok('exercises with any joint past its range: no more than 58', r.over<=58, r.over);
+ok('exercises with any joint past its range: no more than 38', r.over<=38, r.over);
 ok('no page errors', s.errs.length===0, s.errs); await s.close();

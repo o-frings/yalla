@@ -2983,7 +2983,7 @@ const FIG=(function(){
           props.push({k:"cyl",a:c.map((v,k)=>v-ax[k]*4.5),b:c.map((v,k)=>v+ax[k]*4.5),r:1.6,col:"bar",grp,grip:1,mode:gt,side:"B"},{k:"cyl",a:at(2.5),b:at(7.5),r:7,col:"plate",grp},{k:"cyl",a:at(7.5),b:at(19),r:1.6,col:"bar",grp},{k:"cyl",a:at(19),b:at(24),r:7,col:"plate",grp});return;}
         H2.forEach(h=>{const c=h.at,grp="h"+h.sd;
           const ax=r.t==="dbAx"?vn([0,-Math.sin(r.a),Math.cos(r.a)]):handleAx(h.fa),hl=r.t==="kb"?6:r.t==="handle"?6.5:7;
-          props.push({k:"cyl",a:c.map((v,k)=>v-ax[k]*hl),b:c.map((v,k)=>v+ax[k]*hl),r:r.t==="kb"?1.3:1.6,col:"bar",grp,grip:1,mode:gt,side:h.sd});
+          props.push({k:"cyl",a:c.map((v,k)=>v-ax[k]*hl),b:c.map((v,k)=>v+ax[k]*hl),r:r.t==="kb"?1.3:1.6,col:"bar",grp,grip:1,mode:gt,side:h.sd,kind:r.t});
           if(r.t==="db"||r.t==="dbAx") [-1,1].forEach(e=>props.push({k:"cyl",a:c.map((v,k)=>v+ax[k]*e*hl),b:c.map((v,k)=>v+ax[k]*e*(hl+5)),r:7,col:"plate",grp}));   // heads about a 10 kg dumbbell's
           if(r.t==="kb"){const dn=[0,-1,0];props.push({k:"sph",c:c.map((v,k)=>v+dn[k]*13),r:10,col:"plate",grp});props.push({k:"cyl",a:c.map((v,k)=>v-ax[k]*hl),b:c.map((v,k)=>v-ax[k]*hl+dn[k]*7),r:1.2,col:"bar",grp},{k:"cyl",a:c.map((v,k)=>v+ax[k]*hl),b:c.map((v,k)=>v+ax[k]*hl+dn[k]*7),r:1.2,col:"bar",grp});}});return;}
       if(r.t==="kb2"){const hs2=atHands(r.w),H0=hs2.length===2?{at:hs2[0].at.map((v,k)=>(v+hs2[1].at[k])/2),fa:vn(hs2[0].fa.map((v,k)=>v+hs2[1].fa[k])),sd:"B"}:hs2[0]||{at:P3(r.w,0),fa:[0,-1,0],sd:"M"};
