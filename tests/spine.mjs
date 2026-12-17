@@ -9,7 +9,7 @@ const r=await s.pg.evaluate(async()=>{ openInfo('Back Squat'); await new Promise
   // the bend at B between A→B and B→C: + when the second segment turns toward the back (an arch), − toward the front (rounding)
   const bend=(A,B,C,front)=>{const s1=nrm(sub(B,A)),s2=nrm(sub(C,B)),a=Math.atan2(Math.hypot(...cross(s1,s2)),dot(s1,s2))*180/Math.PI; return dot(sub(s2,s1),front)<0?a:-a;};
   const round=[], arch=[]; let stand=null;
-  for(const n of Object.keys(FIG._of)){ const v=FIG._view3(n); await AV3.show(cv,avatarBody(),{},()=>{},()=>{},{fig:{vb:v,yaw:1,at:()=>P}});
+  for(const n of Object.keys(FIG._of)){ const v=FIG._view3(n); await AV3.show(cv,avatarBody(),{},()=>{},()=>{},{fig:{vb:v,yaw:1,at:()=>P,sample:c=>FIG.pose3(n,c,false)}});
     const o=FIG._of[n], T=(o.tempo||FIG._fam[o.f].tempo).reduce((a,b)=>a+b,0);
     for(const f of [0,.12,.25,.37,.5]){ P=FIG.pose3(n,T*f,false); if(P.J.ctrl) continue; const A=AV3._fig(0).all;
       const lat=nrm(sub(A.thigh_l,A.thigh_r)),front=nrm(cross(lat,nrm(sub(A.neck_01,A.pelvis)))),lum=bend(A.pelvis,A.spine_01,A.spine_02,front)+bend(A.spine_01,A.spine_02,A.spine_03,front);

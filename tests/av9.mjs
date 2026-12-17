@@ -18,7 +18,7 @@ ok('a landmine plate sits on its bar, with no barbell across the body', r.mine.a
 ok('a Swiss ball is a ball', r.ball, r);
 // head and neck skin clear of the bars passing them (at most 0.5 cm of contact, a bar touching the skin)
 const hc=await s.pg.evaluate(async()=>{const out={};openInfo('Back Squat');await new Promise(r=>setTimeout(r,200));const cv=document.querySelector('#infoFig canvas');
-  for(const n of ["Pull-Up","Chin-Up","Muscle-Up","Overhead Press","Lat Pulldown","Back Squat"]){let P=null;const v=FIG._view3(n);await AV3.show(cv,avatarBody(),{},()=>{},()=>{},{fig:{vb:v,yaw:1,at:()=>P}});
+  for(const n of ["Pull-Up","Chin-Up","Muscle-Up","Overhead Press","Lat Pulldown","Back Squat"]){let P=null;const v=FIG._view3(n);await AV3.show(cv,avatarBody(),{},()=>{},()=>{},{fig:{vb:v,yaw:1,at:()=>P,sample:c=>FIG.pose3(n,c,false)}});
     const o=FIG._of[n],tm=o.tempo||FIG._fam[o.f].tempo,T=tm.reduce((a,b)=>a+b,0);let mn=1e9;
     for(let i=0;i<40;i++){P=FIG.pose3(n,T*i/40,false);const f=AV3._fig(0),bar=f.props.find(p=>p.col==="bar"&&p.grip&&Math.abs(p.a[0]-p.b[0])>40);if(!bar) continue;mn=Math.min(mn,AV3._clear(0,bar.a,bar.b)-bar.r);}
     out[n]=Math.round(mn*10)/10;}return out;});

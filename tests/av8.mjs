@@ -3,7 +3,7 @@ const ok=(n,c,x)=>console.log((c?'PASS ':'FAIL ')+n+(c||x===undefined?'':' :: '+
 const s=await boot(process.argv[2],{theme:process.argv[3]||'light'});
 const r=await s.pg.evaluate(async()=>{ openInfo('Back Squat'); await new Promise(r=>setTimeout(r,300)); const cv=document.querySelector('#infoFig .exfig-cv');
   const names=Object.keys(FIG._of),errs=[],inside=[],open=[],feet=[];let grips=0;
-  for(const n of names){ let P=null; try{ const v=FIG._view3(n); await AV3.show(cv,avatarBody(),{},()=>{},()=>{},{fig:{vb:v,yaw:v.yaw,at:()=>P}});
+  for(const n of names){ let P=null; try{ const v=FIG._view3(n); await AV3.show(cv,avatarBody(),{},()=>{},()=>{},{fig:{vb:v,yaw:v.yaw,at:()=>P,sample:c=>FIG.pose3(n,c,false)}});
       const o=FIG._of[n],tm=o.tempo||FIG._fam[o.f].tempo,T=tm.reduce((a,b)=>a+b,0);
       for(let i=0;i<6;i++){ P=FIG.pose3(n,T*i/6+.05,false); const f=AV3._fig(0),A=f.all;
         // planted feet (the figure's ankle at the floor) stay where the figure has them, within 1.5 cm (the 3D pose uses the

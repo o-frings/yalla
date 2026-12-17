@@ -20,7 +20,9 @@ const r=await s.pg.evaluate(()=>{ FIG.setBody(null); const F=FIG._fam,O=FIG._of,
   {const n="Fire Hydrant",W=t=>F.hydrant.world(t,false),j1=W(1);out[n]={knee:f(mx(T.map(t=>{const j=W(t);return Math.abs(ang(j.hip[0],j.kn[0],j.an[0])-90);}))),lift:f(ang({x:j1.hip[0].x,y:0,z:j1.hip[0].z},j1.hip[0],j1.kn[0])),
     hands:f(mx(T.map(t=>{const j=W(t);return Math.hypot(j.wr[0].x-j.sh[0].x,j.wr[0].z-j.sh[0].z);}))),com:T.every(t=>{const j=W(t),c=V.com3(j);return c.z<j.kn[1].z+2&&c.z>j.wr[0].z-2;})};}
   for(const n of ["Banded Side Steps","Monster Walk"]){const k=O[n].mode==="monster"?"an":"kn",j0=P(n,0);
-    out[n]={single:f(mx(T.filter(t=>(t>0&&t<.5)||(t>.5&&t<1)).map(t=>{const j=P(n,t),c=V.com3(j),st=t<.5?j.an[1]:j.an[0];return Math.abs(c.x-st.x);}))),band:f(mn(all(n,j=>d(j[k][0],j[k][1])-d(j0[k][0],j0[k][1])+.01)))};}
+    // (while a foot is in the air: j.air, 0 the right foot (an[0]) stepping, 1 the left; between steps the weight moves
+    // from foot to foot with both feet down)
+    out[n]={single:f(mx(T.map(t=>P(n,t)).filter(j=>j.air>=0).map(j=>{const c=V.com3(j),st=j.an[1-j.air];return Math.abs(c.x-st.x);}))),band:f(mn(all(n,j=>d(j[k][0],j[k][1])-d(j0[k][0],j0[k][1])+.01)))};}
   {const n="Copenhagen Plank",j0=P(n,0),j1=P(n,1),top=j=>j.hip[1].y>j.hip[0].y?1:0;out[n]={elbow:f(mx(all(n,j=>d(j.el[1-top(j)],j0.el[1-top(j0)])))),line:f(180-ang(j1.Sc,j1.Hc,j1.an[top(j1)])),
     com:all(n,j=>{const c=V.com3(j).x;return c>j.el[1-top(j)].x&&c<j.bench.x+20;}).every(Boolean),rise:f(j1.Hc.y-j0.Hc.y)};}
   const L=["Hip Abduction","Hip Adduction","Cable Abduction","Cable Adduction (inner)","Lateral Lunge","Cossack Squat","Curtsy Lunge","Side-Lying Leg Raise","Side-Lying Hip Adduction","Clamshell","Fire Hydrant","Banded Side Steps","Monster Walk","Copenhagen Plank"];

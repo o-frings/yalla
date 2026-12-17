@@ -36,7 +36,10 @@ const AV3=(function(){
   function qrot(q,v){ const x=q[0],y=q[1],z=q[2],w=q[3],ix=w*v[0]+y*v[2]-z*v[1],iy=w*v[1]+z*v[0]-x*v[2],iz=w*v[2]+x*v[1]-y*v[0],iw=-x*v[0]-y*v[1]-z*v[2];
     return [ix*w+iw*-x+iy*-z-iz*-y, iy*w+iw*-y+iz*-x-ix*-z, iz*w+iw*-z+ix*-y-iy*-x]; }
   function qbetween(a,b){ const la=Math.hypot(...a)||1,lb=Math.hypot(...b)||1,u=[a[0]/la,a[1]/la,a[2]/la],v=[b[0]/lb,b[1]/lb,b[2]/lb],d=u[0]*v[0]+u[1]*v[1]+u[2]*v[2];
-    if(d<-.9999) return [0,1,0,0]; return qnorm([u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0],1+d]); }
+    // opposite directions: a half turn about a line square to them (about the vertical, as it was, a body to be turned
+    // upside down only spun round where it stood)
+    if(d<-.9999){ const p=Math.abs(u[0])<.9?[1,0,0]:[0,0,1],c=[u[1]*p[2]-u[2]*p[1],u[2]*p[0]-u[0]*p[2],u[0]*p[1]-u[1]*p[0]],l=Math.hypot(...c)||1; return [c[0]/l,c[1]/l,c[2]/l,0]; }
+    return qnorm([u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0],1+d]); }
   const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]], addv=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]], len=a=>Math.hypot(a[0],a[1],a[2]);
   // ---- loading ----
   async function bytes(){ const r=await fetch(SRC); if(!r.ok) throw new Error("avatar "+r.status); const ab=await r.arrayBuffer(), u=new Uint8Array(ab,0,2);
@@ -419,7 +422,14 @@ const AV3=(function(){
   // about its own length (as the shoulder rotates it) until the elbow's hinge lies across the bend, so the fold is
   // always the hinge's. Turning the hand (pronation, supination) happens mostly along the forearm (FOREARM_TWIST of it),
   // the way the forearm's two bones roll, not all at the wrist.
-  const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85;   // 30°: an elbow flexes to about 150° holding a weight up;
+  // how far the upper arm may turn about its length to lay the elbow's hinge across the bend: as far as the hinge needs.
+// Its turn is read from the hanging arm (JOINT_RANGE's 95°), and raised overhead or out to the side the same shoulder
+// reads larger and passes a half turn: held to 95° a press's forearm folded backward or sideways, and held to anything
+// near 180° the hold let go where an overhead arm reached it and the arm settled the other way round in a frame. Turned
+// exactly as the hinge needs, the upper arm follows the plane of the bend; the elbow's place (elbowAt) is what keeps the
+// shoulder natural
+const UPPERARM_HINGE_TWIST=180;
+const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85;   // 30°: an elbow flexes to about 150° holding a weight up;
   let elbowMin=ELBOW_MIN;                                         // 20° folded under a bar racked on the shoulders (a front squat, a press's rack)
   let HINGE={key:null};
   function hingeAxis(sd){ if(HINGE.key!==J0){ HINGE={key:J0}; ["l","r"].forEach(s=>{ const u0=nrm(sub(jp(J0,data.bi["lowerarm_"+s]),jp(J0,data.bi["upperarm_"+s]))),f=[0,0,1],f0=nrm(sub(f,u0.map(x=>x*dot(f,u0))));
@@ -442,7 +452,8 @@ const AV3=(function(){
     // came, an arm at +80° wanting −110° went to +95°, the wrong end, and the elbow popped from one side to the other
     // between frames depending on where the arm was). Wanted past the range, the hinge's pull fades, all of it at the
     // range's end and none at a half turn, so a turn wanted near 180° does not jump from one end to the other
-    { const J=jointAngles(S,k),cur=J?J.twist:0,tg=((cur+ang+180)%360+360)%360-180,f=Math.abs(tg)>tmax?(180-Math.abs(tg))/(180-tmax):1;
+    // (no range given, tmax ≥ 180: the bone turns exactly as the hinge needs; see UPPERARM_HINGE_TWIST)
+    if(tmax<180){ const J=jointAngles(S,k),cur=J?J.twist:0,tg=((cur+ang+180)%360+360)%360-180,f=Math.abs(tg)>tmax?(180-Math.abs(tg))/(180-tmax):1;
       ang=(Math.max(-tmax,Math.min(tmax,tg))-cur)*f; }
     turn(S,k,qaa(a2,ang*b),P0); }
   // a bone pointed along d with no turn of its own against its parent (the shortest turn from where its parent carries
@@ -459,7 +470,7 @@ const AV3=(function(){
     turn(S,ks,qlerp([0,0,0,1],qbetween(sub(S.X[ke],Sh),sub(E2,Sh)),b),Sh);
     // the upper arm turns about its length so the elbow's hinge lies across the bend (the fold forward, as the hinge folds)
     // (within the shoulder's turn, JOINT_RANGE: a bend the hinge cannot make is taken on the other side of the line)
-    hingeTwist(S,ks,Sh,hingeAxis(sd),Tc,b,JOINT_RANGE[data.names[ks]][1]);
+    hingeTwist(S,ks,Sh,hingeAxis(sd),Tc,b,UPPERARM_HINGE_TWIST);
     const W2=addv(E2,sub(Tc,E2).map(x=>x/(len(sub(Tc,E2))||1)*l2)),cur=sub(S.X[kw],S.X[ke]),want=sub(b>=1?W2:addv(S.X[ke],sub(W2,E2)),S.X[ke]);
     turn(S,ke,qlerp([0,0,0,1],qbetween(cur,want),b),S.X[ke]); return E2; }   // (the forearm keeps its turn: a hand settling on its handle turns it on purpose)
   let lastTargets={};
@@ -705,8 +716,22 @@ const AV3=(function(){
   const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]], dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2], nrm=a=>{ const l=len(a)||1; return [a[0]/l,a[1]/l,a[2]/l]; };
   const midp=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2];
   // the turn taking direction u0 to u1 and then, about u1, f0 to f1 (each made square to its u)
-  function qframe(u0,f0,u1,f1){ u0=nrm(u0); u1=nrm(u1); const q1=qbetween(u0,u1),sq=(f,u)=>nrm(sub(f,u.map(x=>x*dot(f,u)))),a=sq(qrot(q1,f0),u1),b=sq(f1,u1);
-    const h=Math.atan2(dot(cross(a,b),u1),Math.max(-1,Math.min(1,dot(a,b))))/2,sh=Math.sin(h); return qmul([u1[0]*sh,u1[1]*sh,u1[2]*sh,Math.cos(h)],q1); }
+  // the shortest turn from u0 to u1, then about u1 until f lies on f1; where u0 and u1 are nearly opposite (a trunk
+  // going nearly upside down: a back extension's bottom, a handstand) that first turn has no settled axis, and the body
+  // was left upright or spun round where it stood for a frame: there the turn is built from the two frames instead (u,
+  // f square to it, and their cross), taking one onto the other
+  function qframe(u0,f0,u1,f1){ u0=nrm(u0); u1=nrm(u1);
+    if(dot(u0,u1)>-.98){ const q1=qbetween(u0,u1),sq=(f,u)=>nrm(sub(f,u.map(x=>x*dot(f,u)))),a=sq(qrot(q1,f0),u1),b=sq(f1,u1);
+      const h=Math.atan2(dot(cross(a,b),u1),Math.max(-1,Math.min(1,dot(a,b))))/2,sh=Math.sin(h); return qmul([u1[0]*sh,u1[1]*sh,u1[2]*sh,Math.cos(h)],q1); }
+    const sqv=(f,u)=>sub(f,u.map(x=>x*dot(f,u))),a0=sqv(f0,u0),b0=sqv(f1,u1);
+    if(len(a0)<1e-4||len(b0)<1e-4) return qbetween(u0,u1);
+    const a=nrm(a0),b=nrm(b0),A=[u0,a,cross(u0,a)],B=[u1,b,cross(u1,b)],m=[0,1,2].map(r=>[0,1,2].map(c=>B[0][r]*A[0][c]+B[1][r]*A[1][c]+B[2][r]*A[2][c]));
+    const tr=m[0][0]+m[1][1]+m[2][2]; let q;
+    if(tr>0){ const S=Math.sqrt(tr+1)*2; q=[(m[2][1]-m[1][2])/S,(m[0][2]-m[2][0])/S,(m[1][0]-m[0][1])/S,S/4]; }
+    else if(m[0][0]>m[1][1]&&m[0][0]>m[2][2]){ const S=Math.sqrt(1+m[0][0]-m[1][1]-m[2][2])*2; q=[S/4,(m[0][1]+m[1][0])/S,(m[0][2]+m[2][0])/S,(m[2][1]-m[1][2])/S]; }
+    else if(m[1][1]>m[2][2]){ const S=Math.sqrt(1+m[1][1]-m[0][0]-m[2][2])*2; q=[(m[0][1]+m[1][0])/S,S/4,(m[1][2]+m[2][1])/S,(m[0][2]-m[2][0])/S]; }
+    else{ const S=Math.sqrt(1+m[2][2]-m[0][0]-m[1][1])*2; q=[(m[0][2]+m[2][0])/S,(m[1][2]+m[2][1])/S,S/4,(m[1][0]-m[0][1])/S]; }
+    return qnorm(q); }
   // the hand at rest (the bind pose, world turns all zero): the fingers' direction (wrist to the middle knuckle), the
   // knuckles' line (little finger to index), the palm's side (where the resting fingers curl), and where a handle sits in
   // a closed hand: in the palm at the fingers' base, 85% of the way to the knuckles and, palmward of the bones, half the
@@ -733,7 +758,7 @@ const AV3=(function(){
   // it is placed again from where it started with the handle along the knuckles' line, which settles everywhere
   let placeMiss=0;
   function place(S,sd,gp,mode,mid0,pole,Wt){ const X0=S.X.map(x=>x.slice()),R0=S.R.map(r=>r.slice()),r=place1(S,sd,gp,mode,mid0,pole,Wt,false); if(placeMiss<=1) return r;
-    X0.forEach((x,i)=>{ S.X[i][0]=x[0]; S.X[i][1]=x[1]; S.X[i][2]=x[2]; }); R0.forEach((q,i)=>{ for(let j=0;j<4;j++) S.R[i][j]=q[j]; });
+    X0.forEach((x,i)=>{ S.X[i]=x.slice(); }); R0.forEach((q,i)=>{ S.R[i]=q.slice(); });
     return place1(S,sd,gp,mode,mid0,pole,Wt,true); }
   function place1(S,sd,gp,mode,mid0,pole,Wt,raw){ const bi=data.bi,s=sd.toLowerCase(),kh=bi["hand_"+s],ke=bi["lowerarm_"+s],h0=handRest()[s],h=raw?Object.assign({},h0,{kA:h0.kA0}):h0,ax=gp.ax,B0=gp.B0;
     // a long bar near the shoulders rests on them (a rack): the elbow may fold further, as it does under a racked bar
@@ -839,15 +864,20 @@ const AV3=(function(){
   // its neighbours and smoothed round the cycle, and each frame then starts from that; it still clears what is left
   let HANGT=null,hangShift=[0,0,0];
   function figPose(time){ const F0=figSrc.at(time); if(!F0) return poseAt(time);
-    if(figSrc.sample&&F0.T&&(F0.props||[]).some(p=>p.fixed&&p.grip)&&(!HANGT||HANGT.src!==figSrc||HANGT.bad!==F0.bad)){
-      // the elbows' way round the line from shoulder to hand is kept too, and smoothed the same way: each frame settles
-      // its arm on its own, and partway up a pull-up the arm settled the other way round from one frame to the next, the
-      // elbow popping from in and behind to out; from the smoothed way it swings over in a few frames
+    // (built again whenever the rep it was built for is not this one: a pose of the exercise shown before, still given
+    // for a moment after the switch, built it for the wrong rep length and it was kept)
+    if(figSrc.sample&&F0.T&&(!HANGT||HANGT.src!==figSrc||HANGT.bad!==F0.bad||HANGT.T!==F0.T)){
+      // every rep (not a hanging body's only): the elbows' way round the line from shoulder to hand is kept, and smoothed
+      // the same way: each frame settles its arm on its own, and where two settlings are near (a pull-up's start, a
+      // press's lockout, a fly's turn) the arm settled one way, then the other from one frame to the next, the elbow
+      // popping across; from the smoothed way it swings over in a few frames. The body's way past a bar is kept only
+      // for a body hanging from one
       const N=60,raw=[],rawEl=[];HANGT=null;for(let i=0;i<N;i++){ const Fi=figSrc.sample(F0.T*i/N),Si=figPoseF(Fi,true); raw.push(hangShift.slice());
         rawEl.push(Object.fromEntries(["l","r"].map(s=>{ const Sh=Si.X[data.bi["upperarm_"+s]],u=nrm(sub(Si.X[data.bi["hand_"+s]],Sh)),e=sub(Si.X[data.bi["lowerarm_"+s]],Sh); return [s,nrm(sub(e,u.map(x=>x*dot(e,u))))]; }))); }
       const at=i=>raw[((i%N)+N)%N],dil=raw.map((_,i)=>{ let b=at(i); for(let j=-3;j<=3;j++) if(len(at(i+j))>len(b)) b=at(i+j); return b; }),dl=i=>dil[((i%N)+N)%N];
       const el=rawEl.map((_,i)=>Object.fromEntries(["l","r"].map(s=>{ let a=[0,0,0]; for(let j=-3;j<=3;j++) a=addv(a,rawEl[(((i+j)%N)+N)%N][s].map(x=>x*(4-Math.abs(j)))); return [s,len(a)>3?nrm(a):rawEl[i][s]]; })));
-      HANGT={src:figSrc,bad:F0.bad,T:F0.T,N,el,v:dil.map((_,i)=>{ let a=[0,0,0],w=0; for(let j=-3;j<=3;j++){ const q=4-Math.abs(j); a=addv(a,dl(i+j).map(x=>x*q)); w+=q; } return a.map(x=>x/w); })}; }
+      const hang=(F0.props||[]).some(p=>p.fixed&&p.grip);
+      HANGT={src:figSrc,bad:F0.bad,T:F0.T,N,el,v:!hang?null:dil.map((_,i)=>{ let a=[0,0,0],w=0; for(let j=-3;j<=3;j++){ const q=4-Math.abs(j); a=addv(a,dl(i+j).map(x=>x*q)); w+=q; } return a.map(x=>x/w); })}; }
     return figPoseF(F0,false); }
   function figPoseF(F0,raw){ const F=Object.assign({},F0),J=Object.assign({},F0.J),bi=data.bi,nb=data.nb;   // copies: the pose given is never changed
     hangShift=[0,0,0];
@@ -899,13 +929,13 @@ const AV3=(function(){
     // near under the hand seen from the front, and leaning toward the shoulder blade's plane (about 35° forward of
     // straight out), so the elbows are neither flared to the sides nor pinned to the body. Lying or inclined (a bench press), the
     // forearm stands upright under the hand instead, as a lifter keeps it
-    // a hanging body's elbows go the rep's smoothed way round (see HANGT) while the arms reach up to the bar: in full with
-    // the hand 0.6 of the arm's length above the shoulder, fading out by 0.3 (at a muscle-up's turn over the bar, the
-    // arm's own way)
+    // the elbows go the rep's smoothed way round (see HANGT); an arm holding a fixed bar, only while it reaches up to the
+    // bar: in full with the hand 0.6 of the arm's length above the shoulder, fading out by 0.3 (at a muscle-up's turn
+    // over the bar, the arm's own way)
     let hangEl=null; if(!raw&&HANGT&&HANGT.el&&HANGT.src===figSrc&&F0.cyc!=null){ const u=F0.cyc/HANGT.T*HANGT.N,i0=Math.floor(u),fr=u-i0,N=HANGT.N,a=HANGT.el[((i0%N)+N)%N],b=HANGT.el[(((i0+1)%N)+N)%N];
       hangEl=Object.fromEntries(["l","r"].map(s=>[s,nrm(a[s].map((x,q)=>x+(b[s][q]-x)*fr))])); }
-    const elbowAt=(sd,W)=>{ const P=elbowAt0(sd,W),s=sd.toLowerCase(); if(!hangEl||!onBar[sd]||!onBar[sd].p.fixed) return P;
-      const Sh=S.X[bi["upperarm_"+s]],l=len(sub(jp(J0,bi["lowerarm_"+s]),jp(J0,bi["upperarm_"+s])))+len(sub(jp(J0,bi["hand_"+s]),jp(J0,bi["lowerarm_"+s]))),w=Math.max(0,Math.min(1,((W[1]-Sh[1])/l-.3)/.3));
+    const elbowAt=(sd,W)=>{ const P=elbowAt0(sd,W),s=sd.toLowerCase(); if(!hangEl) return P;
+      const Sh=S.X[bi["upperarm_"+s]],l=len(sub(jp(J0,bi["lowerarm_"+s]),jp(J0,bi["upperarm_"+s])))+len(sub(jp(J0,bi["hand_"+s]),jp(J0,bi["lowerarm_"+s]))),w=onBar[sd]&&onBar[sd].p.fixed?Math.max(0,Math.min(1,((W[1]-Sh[1])/l-.3)/.3)):1;
       if(!w) return P; const u=nrm(sub(W,Sh)),m=midp(Sh,W),sq=v=>{ const q=sub(v,u.map(x=>x*dot(v,u))); return len(q)>.05?nrm(q):null; },e=sq(hangEl[s]),o=sq(sub(P,m));
       if(!e) return P; const d=o?sq(addv(e.map(x=>x*w),o.map(x=>x*(1-w)))):e; return d?addv(m,d.map(x=>x*Math.max(10,len(sub(P,m))))):P; };
     const mid0=M(J.hip),poleOf=(sd,W)=>sub(elbowAt(sd,W),midp(S.X[bi["upperarm_"+sd.toLowerCase()]],W)),elbowAt0=(sd,W)=>{ const s=sd.toLowerCase(),Sh=S.X[bi["upperarm_"+s]],E=M(J[sd].el),m=midp(Sh,W);
@@ -938,7 +968,7 @@ const AV3=(function(){
     // a frame
     let hangPre=null;
     { const fb=["L","R"].map(sd=>onBar[sd]).find(o=>o&&o.p.fixed&&len(sub(o.p.b,o.p.a))*k>40);
-      if(fb&&!J.backBar&&!raw&&HANGT&&HANGT.src===figSrc&&F0.cyc!=null){ const u=F0.cyc/HANGT.T*HANGT.N,i0=Math.floor(u),fr=u-i0,N=HANGT.N,a=HANGT.v[((i0%N)+N)%N],b=HANGT.v[(((i0+1)%N)+N)%N],pre=a.map((x,q)=>x+(b[q]-x)*fr);
+      if(fb&&!J.backBar&&!raw&&HANGT&&HANGT.v&&HANGT.src===figSrc&&F0.cyc!=null){ const u=F0.cyc/HANGT.T*HANGT.N,i0=Math.floor(u),fr=u-i0,N=HANGT.N,a=HANGT.v[((i0%N)+N)%N],b=HANGT.v[(((i0+1)%N)+N)%N],pre=a.map((x,q)=>x+(b[q]-x)*fr);
         if(len(pre)>.05){ S.X.forEach(x=>{ x[0]+=pre[0]; x[1]+=pre[1]; x[2]+=pre[2]; }); hangPre=pre; } } }
     if(J.straight) ["L","R"].forEach(sd=>{ const gp=onBar[sd]; if(!gp||gp.p.fixed) return; const s=sd.toLowerCase(),ks=bi["upperarm_"+s],kw=bi["hand_"+s],W=M(J[sd].wr),Sh=S.X[ks];
       const l=len(sub(jp(J0,bi["lowerarm_"+s]),jp(J0,ks)))+len(sub(jp(J0,kw),jp(J0,bi["lowerarm_"+s])))-2,d=len(sub(W,Sh));if(d>=l) return;
@@ -957,6 +987,19 @@ const AV3=(function(){
         try{ place(Sc,sd,Object.assign({},gp),gp.mode,mid0,W2=>elbowAt(sd,W2),W); }finally{ GIRDLED=G0; Object.assign(gripErr,e0); Object.assign(gripVec,v0); }
         const d=len(sub(Sc.X[kw],Sc.X[ks])),g=gp.p.grp||("i"+gp.p.i); if(d<dT-.2) (dl[g]=dl[g]||[]).push(nrm(sub(Sc.X[kw],Sc.X[ks])).map(x=>x*w*(dT-d))); });
       Object.keys(dl).forEach(g=>{ const e=[0,1,2].map(i=>dl[g].reduce((a,v)=>a+v[i],0)/dl[g].length); preShift[g]=addv(preShift[g]||[0,0,0],e.map(x=>x/k));
+        ["L","R"].forEach(sd=>{ const gp=onBar[sd]; if(gp&&(gp.p.grp||("i"+gp.p.i))===g) onBar[sd]=Object.assign({},gp,{B0:addv(gp.B0,e)}); }); }); }
+    // a free weight the figure holds closer to the shoulder than this arm can fold (a kettlebell's rack, an Arnold press's
+    // start, the bottom of a dumbbell press: ELBOW_MIN, or ELBOW_RACK under a bar on the shoulders) moves out along the
+    // line from the shoulder to just beyond that reach before the hands are placed: short of it the arm hunted from one
+    // bend to the other, the elbow jumping from frame to frame
+    // (a machine's handle too, drawn where the hand holds it; never a bar the body hangs from, above the shoulder)
+    { const dn={}; ["L","R"].forEach(sd=>{ const gp=onBar[sd]; if(!gp) return; const s=sd.toLowerCase(),ks=bi["upperarm_"+s],ke=bi["lowerarm_"+s],kw=bi["hand_"+s],W=M(J[sd].wr),Sh=S.X[ks]; if(gp.p.fixed&&W[1]>Sh[1]+10) return;
+        const l1=len(sub(jp(J0,ke),jp(J0,ks))),l2=len(sub(jp(J0,kw),jp(J0,ke))),sh0=Sh,near0=addv(gp.B0,gp.ax.map(x=>x*dot(sub(sh0,gp.B0),gp.ax))),rk=len(sub(gp.p.b,gp.p.a))*figK>40&&len(sub(near0,sh0))<22,mf=rk?ELBOW_RACK:ELBOW_MIN;
+        const dmin=Math.sqrt(l1*l1+l2*l2-2*l1*l2*Math.cos(mf))+1,d=len(sub(W,Sh)),g=gp.p.grp||("i"+gp.p.i); if(d>=dmin||d<1e-3) return; (dn[g]=dn[g]||[]).push(nrm(sub(W,Sh)).map(x=>x*(dmin-d))); });
+      // (a weight in both hands moves only when both are too close: moved for one, it left the other hand's reach, a
+      // kettlebell halo's other hand 21 cm off its horn)
+      Object.keys(dn).forEach(g=>{ const held=["L","R"].filter(sd=>onBar[sd]&&(onBar[sd].p.grp||("i"+onBar[sd].p.i))===g).length; if(dn[g].length<held) return;
+        const e=[0,1,2].map(i=>dn[g].reduce((a,v)=>a+v[i],0)/dn[g].length); preShift[g]=addv(preShift[g]||[0,0,0],e.map(x=>x/k));
         ["L","R"].forEach(sd=>{ const gp=onBar[sd]; if(gp&&(gp.p.grp||("i"+gp.p.i))===g) onBar[sd]=Object.assign({},gp,{B0:addv(gp.B0,e)}); }); }); }
     ["L","R"].forEach(sd=>{ const W=M(J[sd].wr); if(onBar[sd]) place(S,sd,onBar[sd],onBar[sd].mode,mid0,W2=>elbowAt(sd,W2),W); else armIK(S,sd,W,poleOf(sd,W),1);
       // a hand flat on the floor or a bench: the fingers along the figure's hand, turned out a little, the palm down on it
@@ -1010,7 +1053,13 @@ const AV3=(function(){
           // takes the head back past the bar): pushed straight out of it, the way out swung from one frame to the next
           if(p0.fixed){ let h=[st[0],0,st[2]]; if(len(h)<.3*len(st)) h=[-fw[0],0,-fw[2]]; if(preH&&dot(h,preH)<0) h=preH; const sh2=nrm(h).map(x=>x*Math.min(3,.8-hg.gap));
             S.X.forEach(x=>{ x[0]+=sh2[0]; x[2]+=sh2[2]; }); hangShift=addv(hangShift,sh2); gs.forEach(sd=>{ const W=sub(handAt(sd),sh2); place(S,sd,onBar[sd],onBar[sd].mode,mid0,W2=>elbowAt(sd,W2),W); }); }
-          else{ shift[g]=addv(shift[g]||[0,0,0],st.map(x=>-x/k)); gs.forEach(sd=>{ onBar[sd]=Object.assign({},onBar[sd],{B0:sub(onBar[sd].B0,st)}); const W=sub(handAt(sd),st); place(S,sd,onBar[sd],onBar[sd].mode,mid0,W2=>elbowAt(sd,W2),W); }); }
+          // a free bar above the shoulders (a press passing the face) moves level, a few centimetres a step, out in front
+          // of the face (behind the head where the figure has it behind, a behind-the-neck press), never up or down off its
+          // path: pushed straight out of the head where it met the chin and neck, the way out turned downward and the bar
+          // dropped 24 cm for a frame. A bar racked on the shoulders steps out of the skin as before (moved level, it left
+          // the shoulders and the hands)
+          else{ const shY=(S.X[bi.upperarm_l][1]+S.X[bi.upperarm_r][1])/2,above=ob.B0[1]>shY+4,st2=above?nrm([fw[0],0,fw[2]]).map(x=>-x*(rf<-2?-1:1)*Math.min(3,.8-hg.gap)):st;
+            shift[g]=addv(shift[g]||[0,0,0],st2.map(x=>-x/k)); gs.forEach(sd=>{ onBar[sd]=Object.assign({},onBar[sd],{B0:sub(onBar[sd].B0,st2)}); const W=sub(handAt(sd),st2); place(S,sd,onBar[sd],onBar[sd].mode,mid0,W2=>elbowAt(sd,W2),W); }); }
           continue; }
         if(mn>=.6||!near.length) break;
         const sz=Math.min(1.2,.8-mn),p1=nrm(cross(ax,Math.abs(ax[1])<.9?[0,1,0]:[1,0,0])),p2=cross(ax,p1); let st=null,bm=mn;
@@ -1085,7 +1134,8 @@ const AV3=(function(){
     focusFace:on=>{ const z=on?.2:1; if(zmTo!==z){ zmTo=z; if(on){ yawTo=0; } kick(); } },
     select:name=>{ const r=NAMES.indexOf(name); if(gl&&part){ pick=r>0?r:0; C=colors(); upC(); kick(); } }, turnTo:y=>{ yawTo=y; t0=0; vyaw=0; kick(); }, redraw:()=>{ if(gl&&part){ C=colors(); upC(); kick(); } },
     _pickAt:(x,y)=>pickAt(x,y), _poke:h=>poke(h), _react:(clip,flexOn)=>{ react={clip,flex:!!flexOn,start:clock,dur:flexOn?1.6:(data.clips[clip].dur+.25)}; return react; }, _sim:(sec,dtt)=>{ const out=[]; dtt=dtt||1/30; for(let t=0;t<sec;t+=dtt){ clock+=dtt; idleStep(dtt); const S=poseAt(clock); out.push({X:S.X.map(x=>x.slice()),step:idl.step,w:idl.w,feet:idl.feet.map(f=>f.p.slice()),pb:idl.pose?idl.pose.b:0,pose:idl.pose?idl.pose.name:null,free:idl.pose&&idl.pose.si>=0?idl.pose.fi:-1,tg:Object.fromEntries(Object.entries(lastTargets).map(([k,v])=>[k,v.slice()]))}); } return out; }, _idle:()=>idl, _startPose:n=>{ startPose(n); return idl.pose; }, _targets:()=>lastTargets, POSES:Object.keys(POSES), _olface:v=>{ OLFACE=v; kick(); }, _olw:v=>{ OLW=v; }, _shb:v=>{ SHB=v; }, _clb:v=>{ CLB=v; }, _freeze:v=>{ frozen=!!v; if(!v) kick(); }, _cat:v=>{ catMode=!!v; if(gl&&part){ C=colors(); upC(); kick(); } }, _pose:t=>{ pose(t); return {R:S0.R,X:S0.X,P,nR:data.nR}; }, _info:()=>({tri:mdl.tri,bi:data.bi,par:data.par,skel:data.names,J0,wi:mdl.wi,n:mdl.n,clips:Object.keys(data.clips).map(k=>[k,data.clips[k].dur]),react,clock,hit:hitL&&{kind:hitL.kind,side:hitL.side},lookTo:idl&&idl.lookTo,armx:ARMX}),
-    _state:()=>({yaw,pitch,pick,H,n:mdl&&mdl.n,anim:!!(t0||raf),nDraw,sex:look.sex}), _names:()=>data&&data.names, _clear:(time,a,b,re)=>{ if(!figSrc||!data) return null; skin(figPose(time)); const rx=new RegExp(re||'^(Head|neck_01)$'),ax=sub(b,a),L=len(ax),u=ax.map(x=>x/L); let mn=1e9; for(let v=0;v<mdl.n;v++){ if(!rx.test(data.names[mdl.wi[4*v]])) continue; const d=[P[3*v]-a[0],P[3*v+1]-a[1],P[3*v+2]-a[2]],t=Math.max(0,Math.min(L,dot(d,u))),e=[d[0]-u[0]*t,d[1]-u[1]*t,d[2]-u[2]*t]; mn=Math.min(mn,len(e)); } return mn; }, _on:c=>cv===c, _armx:()=>ARMX, _joints:time=>{ if(!figSrc||!data) return null; const S=figPose(time),o={}; Object.keys(JOINT_RANGE).forEach(n=>{ const j=jointAngles(S,data.bi[n]); if(j) o[n]=[Math.round(j.swing),Math.round(j.twist)]; }); return o; }, _range:()=>JOINT_RANGE, _figView:(c,h)=>{ if(figVB){ figVB=Object.assign({},figVB,{c,h}); kick(); } }, _fig:time=>{ if(!figSrc||!data) return null; const S=figPose(time),bi=data.bi,g=n=>S.X[bi[n]].slice(); return {k:figK,gripErr:Object.assign({},gripErr),all:Object.fromEntries(data.names.map((n,i)=>[n,S.X[i].slice()])),props:figProps,X:{hand_l:g('hand_l'),hand_r:g('hand_r'),foot_l:g('foot_l'),foot_r:g('foot_r'),thigh_l:g('thigh_l'),upperarm_l:g('upperarm_l'),lowerarm_l:g('lowerarm_l')}}; }, _setYaw:v=>{ yaw=v; t0=0; vyaw=0; kick(); }, _span:()=>Q?span(Q):null, _measure:()=>Q?measure(Q,J0,H):null, _face:()=>Q?faceMeasure(Q):null, _width:(y0,y1)=>{ let lo=1e9,hi=-1e9; for(let i=0;i<Q.length;i+=3){ if(Q[i+1]<y0||Q[i+1]>y1) continue; lo=Math.min(lo,Q[i]); hi=Math.max(hi,Q[i]); } return hi-lo; }, _joint:n=>J0?jp(J0,data.bi[n]):null, _lm:()=>{ const y=n=>J0[3*data.bi[n]+1],k=H/(mdl?1:1); return {hips:y("pelvis"),waist:(y("spine_01")+y("spine_02"))/2}; }};
+    _state:()=>({yaw,pitch,pick,H,n:mdl&&mdl.n,anim:!!(t0||raf),nDraw,sex:look.sex}), _names:()=>data&&data.names, _clear:(time,a,b,re)=>{ if(!figSrc||!data) return null; skin(figPose(time)); const rx=new RegExp(re||'^(Head|neck_01)$'),ax=sub(b,a),L=len(ax),u=ax.map(x=>x/L); let mn=1e9; for(let v=0;v<mdl.n;v++){ if(!rx.test(data.names[mdl.wi[4*v]])) continue; const d=[P[3*v]-a[0],P[3*v+1]-a[1],P[3*v+2]-a[2]],t=Math.max(0,Math.min(L,dot(d,u))),e=[d[0]-u[0]*t,d[1]-u[1]*t,d[2]-u[2]*t]; mn=Math.min(mn,len(e)); } return mn; }, _on:c=>cv===c, _armx:()=>ARMX, _elbows:time=>{ if(!figSrc||!data) return null; const S=figPose(time),bi=data.bi; return Object.fromEntries(["l","r"].map(s=>{ const Sh=S.X[bi["upperarm_"+s]],E=S.X[bi["lowerarm_"+s]],W=S.X[bi["hand_"+s]],a2=nrm(sub(E,Sh)),f=nrm(sub(W,E)),bend=Math.acos(Math.max(-1,Math.min(1,dot(a2,f))))/R3,nd=cross(a2,f),h=qrot(S.R[bi["upperarm_"+s]],hingeAxis(s));
+    const off=len(nd)<.05?0:Math.acos(Math.max(-1,Math.min(1,dot(nrm(nd),nrm(sub(h,a2.map(x=>x*dot(h,a2))))))))/R3; return [s,{bend:Math.round(bend),off:Math.round(off),E:E.slice(),Sh:Sh.slice(),W:W.slice()}]; })); }, _joints:time=>{ if(!figSrc||!data) return null; const S=figPose(time),o={}; Object.keys(JOINT_RANGE).forEach(n=>{ const j=jointAngles(S,data.bi[n]); if(j) o[n]=[Math.round(j.swing),Math.round(j.twist)]; }); return o; }, _range:()=>JOINT_RANGE, _figView:(c,h)=>{ if(figVB){ figVB=Object.assign({},figVB,{c,h}); kick(); } }, _fig:time=>{ if(!figSrc||!data) return null; const S=figPose(time),bi=data.bi,g=n=>S.X[bi[n]].slice(); return {k:figK,gripErr:Object.assign({},gripErr),all:Object.fromEntries(data.names.map((n,i)=>[n,S.X[i].slice()])),props:figProps,X:{hand_l:g('hand_l'),hand_r:g('hand_r'),foot_l:g('foot_l'),foot_r:g('foot_r'),thigh_l:g('thigh_l'),upperarm_l:g('upperarm_l'),lowerarm_l:g('lowerarm_l')}}; }, _setYaw:v=>{ yaw=v; t0=0; vyaw=0; kick(); }, _span:()=>Q?span(Q):null, _measure:()=>Q?measure(Q,J0,H):null, _face:()=>Q?faceMeasure(Q):null, _width:(y0,y1)=>{ let lo=1e9,hi=-1e9; for(let i=0;i<Q.length;i+=3){ if(Q[i+1]<y0||Q[i+1]>y1) continue; lo=Math.min(lo,Q[i]); hi=Math.max(hi,Q[i]); } return hi-lo; }, _joint:n=>J0?jp(J0,data.bi[n]):null, _lm:()=>{ const y=n=>J0[3*data.bi[n]+1],k=H/(mdl?1:1); return {hips:y("pelvis"),waist:(y("spine_01")+y("spine_02"))/2}; }};
 })();
 
 // what the other files use from this one

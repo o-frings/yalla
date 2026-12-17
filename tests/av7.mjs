@@ -18,7 +18,7 @@ for(const n of NAMES){
   // read the joints by driving the source directly
   const g=await s.pg.evaluate(async n=>{const tm=FIG._of[n].tempo||FIG._fam[FIG._of[n].f].tempo,T=tm.reduce((a,b)=>a+b,0),res={grip:[],tips:[],thumb:[],feet:0,knuck:[]};
     for(let i=0;i<10;i++){const sec=T*i/10,P=FIG.pose3(n,sec,false);
-      await AV3.show(document.querySelector('#infoFig .exfig-cv'),avatarBody(),{},()=>{},()=>{},{fig:{vb:FIG._view3(n),yaw:1,at:()=>P}});
+      await AV3.show(document.querySelector('#infoFig .exfig-cv'),avatarBody(),{},()=>{},()=>{},{fig:{vb:FIG._view3(n),yaw:1,at:()=>P,sample:c=>FIG.pose3(n,c,false)}});
       const f=AV3._fig(0);res.err=Math.max(res.err||0,...Object.values(f.gripErr));const A=f.all,bar=f.props.find(p=>p.col==='bar'),ax=[0,1,2].map(i=>bar.b[i]-bar.a[i]),al=Math.hypot(...ax),u=ax.map(x=>x/al);
       const dist=p=>{const d=[0,1,2].map(i=>p[i]-bar.a[i]),t=d[0]*u[0]+d[1]*u[1]+d[2]*u[2];return Math.hypot(...[0,1,2].map(i=>d[i]-u[i]*t));};
       ["l","r"].forEach(sd=>{res.knuck.push(dist(A["middle_01_"+sd]));["index","middle","ring","pinky"].forEach(fg=>{res.tips.push(dist(A[fg+"_04_leaf_"+sd]));res.grip.push(dist(A[fg+"_02_"+sd]));});["thumb_02","thumb_03","thumb_04_leaf"].forEach(t=>res.thumb.push(dist(A[t+"_"+sd])));});
