@@ -2191,9 +2191,10 @@ const FIG=(function(){
         // the elbow by inverse kinematics: low down (lying, rolling up to the elbow, the hand planted) one bend all the
         // way, the elbow down on the floor as the body comes up on it; then the natural one. (The higher of the two
         // bends, as it was, swapped sides where they passed the same height, the elbow jumping 22 cm)
-        // (lying, the arm nearly straight along the floor, that bend dipped 2 cm under it: there the higher one, the two
-        // then only a little apart)
-        if(i<4){const e1=ik(S,Wr2,SEG.ua,SEG.fa,1).e;if(e1.y>-.5){const e2=ik(S,Wr2,SEG.ua,SEG.fa,-1).e;E2=e2.y<e1.y?e2:e1;}else E2=e1;} else E2=elbowNat(S,Wr2,SEG.ua,SEG.fa);
+        // (where that bend would dip under the floor, the planted hand slides along it away from the shoulder, the arm
+        // straightening, until the elbow rests on it: switching to the other bend there flipped the arm 36 cm with some
+        // proportions; only where no slide will do, the higher one)
+        if(i<4){let e1=ik(S,Wr2,SEG.ua,SEG.fa,1).e;if(e1.y>-.5){const W0=Wr2,rr=(SEG.ua+SEG.fa)*.995,dy0=S.y-Wr2.y,Sf={x:S.x+Math.sign(Wr2.x-S.x||1)*Math.sqrt(Math.max(0,rr*rr-dy0*dy0)),y:Wr2.y},at=f=>({x:W0.x+(Sf.x-W0.x)*f,y:W0.y}),ey=f=>ik(S,at(f),SEG.ua,SEG.fa,1).e.y;if(ey(1)<=-.5){let lo=0,hi=1;for(let q=0;q<24;q++){const m=(lo+hi)/2;if(ey(m)>-.5) lo=m;else hi=m;}Wr2=at(hi);e1=ik(S,Wr2,SEG.ua,SEG.fa,1).e;}else{const e2=ik(S,Wr2,SEG.ua,SEG.fa,-1).e;if(e2.y<e1.y) e1=e2;}}E2=e1;} else E2=elbowNat(S,Wr2,SEG.ua,SEG.fa);
         const j={A:k.Ap,K,H,S,tb,E,Wr,K2,A2,toe2,E2,Wr2,W:Wr};if(palm2!==undefined) j.palm2=palm2;if(bad&&t>.1) j.uc=BAD;return j;},
       scene(j,t,ph,bad,o){return {back:ground(-115,130), front:PROP.kb(j.Wr)+dash({x:j.S.x,y:j.S.y},{x:j.S.x,y:j.S.y-80},.35)};}},
     // Loaded carries, walking. The ground moves back under the body (its marks scroll at the walking speed), so a foot
@@ -2840,7 +2841,7 @@ const FIG=(function(){
     "Kettlebell Windmill":{f:"windmill",bad:-1},
     "Kettlebell Halo":{f:"halo",bad:-1},
     "Turkish Get-Up":{f:"tgu",bad:-1},
-    "Thruster":{f:"thruster",bad:-1},
+    "Thruster":{f:"thruster",grip3:1.25,bad:-1},
     "Farmer's Carry":{f:"carry",prop:"db",bad:-1},
     "Kettlebell Farmer's Carry":{f:"carry",prop:"kb",bad:-1},
     "Suitcase Carry":{f:"carry",suitcase:1,prop:"db",bad:-1,cues:["One weight at your side, stand tall.","Walk without leaning toward it.","Brace the side opposite the weight."],badText:"Don’t lean toward the weight."},

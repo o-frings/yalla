@@ -1333,7 +1333,7 @@ const AV_REF={m:{H:175.5,sit:91.8,knee:55.3,span:181.2,neck:39.5,chest:105.6,wai
 // shoulders, hips, legs); each tape measurement, where taken, sets its part exactly. dlen and kg (against the median)
 // stay for the flat figure and the tests.
 // the Adjust sheet's settings: build and muscle (overall), then each proportion, −1 … +1 around the standard (0)
-const BODY_FACE=[["size","Head size","Smaller","Bigger"],["width","Face width","Narrower","Wider"],["jaw","Jaw","Narrower","Wider"],["chin","Chin length","Shorter","Longer"],["proj","Chin","Further back","Further forward"],["nose","Nose","Flatter","Longer"],["eyes","Eye spacing","Closer","Wider"],["eyesize","Eye size","Smaller","Bigger"],["brows","Brows","Lower","Higher"]];
+const BODY_FACE=[["size","Head size","Smaller","Bigger"],["width","Face width","Narrower","Wider"],["jaw","Jaw","Narrower","Wider"],["chin","Chin length","Shorter","Longer"],["proj","Chin","Further back","Further forward"],["nose","Nose","Flatter","Longer"],["nosew","Nose width","Narrower","Wider"],["lips","Lips","Thinner","Fuller"],["mouthw","Mouth width","Narrower","Wider"],["mouth","Mouth height","Lower","Higher"],["cheeks","Cheekbones","Flatter","Stronger"],["eyes","Eye spacing","Closer","Wider"],["eyesize","Eye size","Smaller","Bigger"],["brows","Brows","Lower","Higher"],["forehead","Forehead","Sloped","Upright"],["crown","Back of the head","Flatter","Rounder"]];
 // the muscle groups one can size on their own, and the tape site that sets each one's girth (its slider then rests)
 const BODY_MUS=[["Upper body",["Chest","Lats","Upper Back","Front Delts","Side Delts","Rear Delts","Biceps","Triceps","Forearms","Neck"]],["Core",["Core","Lower Back"]],["Lower body",["Glutes","Glute Med","Quads","Hamstrings","Adductors","Calves"]]];
 const MUS_TAPE={Chest:"chest",Biceps:"arm",Triceps:"arm",Core:"waist",Glutes:"hips",Quads:"thigh",Hamstrings:"thigh",Adductors:"thigh",Calves:"calf",Neck:"neck"};
@@ -1367,7 +1367,7 @@ function avatarBody(){ const pb=personalBody(),sx=pb.sex,R=AV_REF[sx],H=pb.H||(s
   const face={full:+(wt*.6+lift*.1).toFixed(2)}; BODY_FACE.forEach(([k])=>{ face[k]=A("f_"+k); });
   // the face's fitted measures, moved by the person's own face settings (so a setting moves its target, not against the fit)
   const hk=Math.pow(k,.35),FR=AV_FACE[sx];
-  cm.face={circ:+(FR.circ*hk*(1+.08*A("f_size"))).toFixed(2), msl:+(FR.msl*hk+1.0*A("f_chin")).toFixed(2), ipd:+(FR.ipd*hk+.7*A("f_eyes")).toFixed(2), jaw:+(FR.jaw*(1+.1*A("f_jaw"))).toFixed(3), proj:+(-.2+(A("f_proj")<0?.8:.3)*A("f_proj")).toFixed(2)};   // forward, the chin reaches a little past the lip line at most
+  cm.face={circ:+(FR.circ*hk*(1+.08*A("f_size"))).toFixed(2), msl:+(FR.msl*hk+1.0*A("f_chin")).toFixed(2), ipd:+(FR.ipd*hk+.7*A("f_eyes")).toFixed(2), jaw:+(FR.jaw*(1+.1*A("f_jaw"))).toFixed(3), proj:+((sx==="f"?0:.2)+(A("f_proj")<0?.8:.5)*A("f_proj")).toFixed(2), lm:+((FR.msl*hk+1.0*A("f_chin"))*.27+.6*A("f_mouth")).toFixed(2)};   // lm: the lower lip to the chin's bottom, 27% of the nose root to the chin (the mesh's nose is long: more left no upper lip); proj: the chin's point 2 mm past the lower lip's line (a woman's on it), half a centimetre more at most
   const hr=settings.avatarHair||{};
   const msz={}; BODY_MUS.forEach(([,gs])=>gs.forEach(g=>{ const v=A(mKey(g)); if(v&&!(MUS_TAPE[g]&&pb[MUS_TAPE[g]]!=null)) msz[g]=+v.toFixed(2); }));
   return {sex:sx, H:Math.round(H*10)/10, est:est0, cm, face, msz, hair:{style:hr.style||"",beard:!!hr.beard,tone:hr.tone||"dark"}, dlen:{torso:+ds.toFixed(1), thigh:+(-ds-dk).toFixed(1), shin:+dk.toFixed(1), arm:+da.toFixed(1)}, kg:kgs}; }
@@ -8885,6 +8885,7 @@ Object.defineProperties(window, {
   $: { get: () => $, configurable: true },
   ALTS: { get: () => ALTS, configurable: true },
   AV3: { get: () => AV3, configurable: true },
+  BODY_FACE: { get: () => BODY_FACE, configurable: true },
   DEFAULT_PLANS: { get: () => DEFAULT_PLANS, configurable: true },
   DIFF: { get: () => DIFF, configurable: true },
   DONTS: { get: () => DONTS, configurable: true },

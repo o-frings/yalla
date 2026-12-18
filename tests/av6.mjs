@@ -15,10 +15,12 @@ const r=await pg.evaluate(async()=>{ const c=$("meBody").querySelector('canvas')
   const head=async adj=>{ await at('male',adj); const P=AV3._pose(0).P; const I=AV3._info(),hj=I.J0[3*I.bi.Head+1]; let top=-1e9,nz=-1e9; for(let v=0;v<P.length/3;v++){ const y=P[3*v+1]; if(y>top) top=y; } return {top:top-hj}; };
   out.size=[(await head({f_size:-1})).top,(await head({})).top,(await head({f_size:1})).top].map(x=>+x.toFixed(1));
   { const fm=async adj=>{ await at('male',adj); return AV3._face(); }, st=await fm({}), T=avatarBody().cm.face; const rng=async(k,f)=>[f(await fm({[k]:-1})),f(await fm({[k]:1}))];
-    const sz=await rng('f_size',x=>x.circ),ch=await rng('f_chin',x=>x.msl),ey=await rng('f_eyes',x=>x.ipd),jw=await rng('f_jaw',x=>x.gon/x.biz),pj=await rng('f_proj',x=>x.proj);
+    const sz=await rng('f_size',x=>x.circ),ch=await rng('f_chin',x=>x.msl),ey=await rng('f_eyes',x=>x.ipd),jw=await rng('f_jaw',x=>x.gon/x.biz),pj=await rng('f_proj',x=>x.proj),mh=await rng('f_mouth',x=>x.lm);
+    // the shape-only settings each move the face (their largest move at full setting, cm), and none at rest
+    const sh=Object.fromEntries(['nosew','lips','mouthw','cheeks','forehead','crown'].map(k=>[k,+AV3._fdisp({[k]:1}).toFixed(2)])),sh0=AV3._fdisp({});
     settings.bodyAdj={}; const T0=avatarBody().cm.face;
-    out.face={fit:[+st.circ.toFixed(1),+st.msl.toFixed(2),+st.ipd.toFixed(2),+(st.gon/st.biz).toFixed(3),+st.proj.toFixed(2)],T:T0,sz,ch,ey,jw,pj,
-      ok:Math.abs(st.circ-T0.circ)<.5&&Math.abs(st.msl-T0.msl)<.15&&Math.abs(st.ipd-T0.ipd)<.1&&Math.abs(st.gon/st.biz-T0.jaw)<.02&&Math.abs(st.proj+.2)<.15&&sz[0]<st.circ-1&&sz[1]>st.circ+1&&ch[0]<st.msl-.5&&ch[1]>st.msl+.5&&ey[0]<st.ipd-.3&&ey[1]>st.ipd+.3&&jw[0]<st.gon/st.biz-.03&&jw[1]>st.gon/st.biz+.03&&pj[0]<st.proj-.4&&pj[1]>st.proj+.05}; }
+    out.face={fit:[+st.circ.toFixed(1),+st.msl.toFixed(2),+st.ipd.toFixed(2),+(st.gon/st.biz).toFixed(3),+st.proj.toFixed(2),+st.lm.toFixed(2)],T:T0,sz,ch,ey,jw,pj,mh,sh,sh0,
+      ok:Math.abs(st.circ-T0.circ)<.5&&Math.abs(st.msl-T0.msl)<.15&&Math.abs(st.ipd-T0.ipd)<.1&&Math.abs(st.gon/st.biz-T0.jaw)<.02&&Math.abs(st.proj-T0.proj)<.15&&Math.abs(st.lm-T0.lm)<.15&&mh[0]<st.lm-.3&&mh[1]>st.lm+.3&&Object.values(sh).every(v=>v>=.4)&&sh0===0&&sz[0]<st.circ-1&&sz[1]>st.circ+1&&ch[0]<st.msl-.5&&ch[1]>st.msl+.5&&ey[0]<st.ipd-.3&&ey[1]>st.ipd+.3&&jw[0]<st.gon/st.biz-.03&&jw[1]>st.gon/st.biz+.03&&pj[0]<st.proj-.4&&pj[1]>st.proj+.05}; }
   // hairstyles: each merges onto both bodies; the faded undercut fades (its density from 0 at the hairline to 1 on top)
   out.hair={};
   for(const sex of ['male','female']) for(const st of ['buzz','short','undercut','long','buns']){ settings.sex=sex; settings.bodyAdj={}; settings.avatarHair={style:st,beard:st==='short'}; await AV3.show(c,avatarBody(),{},()=>{}); out.hair[sex+':'+st]=AV3._state().n; }
@@ -36,15 +38,15 @@ const r=await pg.evaluate(async()=>{ const c=$("meBody").querySelector('canvas')
   const {m:mh}=await at('male',{build:1}); out.armx=AV3._info().armx;
   // a taped part: its slider rests
   measures.push({d:Date.now(),site:"waist",v:88}); settings.bodyAdj={}; openBodyView(null,"adj"); await new Promise(r=>setTimeout(r,600));
-  out.taped={waist:!!$("bva_waist")&&$("bva_waist").disabled, chest:!!$("bva_chest")&&$("bva_chest").disabled, face:document.querySelectorAll('#bvAdj input[data-k^="f_"]').length, props:document.querySelectorAll('#bvAdj input.rng').length};
+  out.taped={waist:!!$("bva_waist")&&$("bva_waist").disabled, chest:!!$("bva_chest")&&$("bva_chest").disabled, face:document.querySelectorAll('#bvAdj input[data-k^="f_"]').length, faceN:BODY_FACE.length, props:document.querySelectorAll('#bvAdj input.rng').length};
   closeBodyView(); return out; });
 for(const sex of ['male','female']){ const bad=r['fit_'+sex].filter(([k,t,m])=>Math.abs(t-m)>Math.max(1,t*.025)); ok(sex+': with no tape the body fits the ANSUR II median of its height (shoulder breadths, forearm, arm, chest, waist, hips, neck within 2.5%)', !bad.length, bad.length?bad:undefined); }
 { const bad=Object.entries(r.dir).filter(([k,[d,b,u]])=>!(d<b-.3&&u>b+.3)); ok('each proportion slider moves its own part the right way (smaller at −1, bigger at +1)', !bad.length, bad.length?bad:r.dir); }
 ok("Head size changes the head (its height above the head joint: smaller, standard, bigger)", r.size[0]<r.size[1]-.3&&r.size[2]>r.size[1]+.3, r.size);
 ok('at the heaviest build the arms open out to clear the body', r.armx>.2, r.armx);
-{ const f=r.face; ok('the face fits the median (head circumference, nose root to chin, eye spacing, jaw over face width, the chin 2 mm behind the lip) and each face setting moves its own measure', f&&f.ok, f); }
+{ const f=r.face; ok('the face fits the median (head circumference, nose root to chin, eye spacing, jaw over face width, the chin on the lip line, the mouth\'s height) and each face setting moves its own measure or the face', f&&f.ok, f); }
 { const h=r.hair,base=h.none,bad=Object.entries(h).filter(([k,v])=>k!=='none'&&!(v>base)); ok('every hairstyle (buzz, short with a beard, faded undercut, long, buns) merges onto both bodies', !bad.length, bad.length?bad:undefined); }
 ok('holding a flex pose swells the upper arm (about the 9% a biceps gains flexed) and it relaxes after', r.flex[1]>r.flex[0]*1.05&&r.flex[1]<r.flex[0]*1.15&&r.flex[2]<r.flex[1], r.flex);
 { const m=r.msz,up=(p)=>p[1]>p[0]+1,dn=(p)=>p[1]<p[0]-1; ok('each muscle can be sized on its own: biceps, chest and glutes grow their girths, calves and core shrink theirs, the others stay; a taped group rests its slider', up(m.arm)&&up(m.chest)&&up(m.hips)&&dn(m.calf)&&dn(m.waist)&&m.others.every(x=>x<.3)&&m.lock, m); }
-ok('a part set by tape rests its slider (waist taped, chest free); the face has its 9 sliders', r.taped.waist&&!r.taped.chest&&r.taped.face===9&&r.taped.props>=21, r.taped);
+ok('a part set by tape rests its slider (waist taped, chest free); the face has all its sliders ('+r.taped.faceN+')', r.taped.waist&&!r.taped.chest&&r.taped.face===r.taped.faceN&&r.taped.faceN>=16&&r.taped.props>=21, r.taped);
 ok('no page errors', s.errs.length===0, s.errs); await s.close();
