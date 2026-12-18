@@ -495,7 +495,9 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85;   // 30°: an elbow 
     // a pole lying nearly along the arm's line gives no settled side (a fly's elbow, level between shoulder and hand,
     // swapped from below to above): what it lacks is made up from straight down, as a hanging elbow falls (an arm within
     // about 30° of level, fading out by 45°: on a slanting arm, a press's, down is a side of its own)
-    let pp=[pole[0]-u[0]*pd,pole[1]-u[1]*pd,pole[2]-u[2]*pd]; { const pl0=len(pp),hz=Math.max(0,Math.min(1,(.7-Math.abs(u[1]))/.2)),need=Math.max(0,.35*len(pole)-pl0)*hz; if(need>0){ const dn=[-u[0]*-u[1],-1+u[1]*u[1],-u[2]*-u[1]]; pp=addv(pp,dn.map(x=>x*need)); } }
+    // (an arm pointing down takes it from behind the body instead: a dip's elbows, the figure's straight over the hand,
+    // flipped from tucked in to pointing back; an arm pointing up, a press's, is left to its pole)
+    let pp=[pole[0]-u[0]*pd,pole[1]-u[1]*pd,pole[2]-u[2]*pd]; { const pl0=len(pp),hz=Math.max(0,Math.min(1,(.7-Math.abs(u[1]))/.2)),need=Math.max(0,.35*len(pole)-pl0); if(need>0){ const bk=qrot(S.R[bi.pelvis],[0,0,-1]),bw=(1-hz)*Math.max(0,Math.min(1,(-u[1]-.5)/.3)),fill=[bk[0]*bw,-hz,bk[2]*bw],fd=dot(fill,u),dn=[fill[0]-u[0]*fd,fill[1]-u[1]*fd,fill[2]-u[2]*fd],dl=len(dn); if(dl>1e-4) pp=addv(pp,dn.map(x=>x*need/dl)); } }
     const pl=len(pp); pp=pl>1e-4?pp.map(x=>x/pl):[0,-1,0];
     const E2=[Sh[0]+u[0]*a+pp[0]*r,Sh[1]+u[1]*a+pp[1]*r,Sh[2]+u[2]*a+pp[2]*r],Tc=addv(Sh,u.map(x=>x*d));   // Tc: the target within the arm's range
     turn(S,ks,qlerp([0,0,0,1],qbetween(sub(S.X[ke],Sh),sub(E2,Sh)),b),Sh);
@@ -1017,7 +1019,9 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85;   // 30°: an elbow 
     if(!J.straight){ const dl={}; ["L","R"].forEach(sd=>{ const gp=onBar[sd]; if(!gp||gp.p.fixed||gp.p.kind==="handle") return;
         const s=sd.toLowerCase(),ks=bi["upperarm_"+s],kw=bi["hand_"+s],W=M(J[sd].wr),Sh=S.X[ks],E=M(J[sd].el),Sf=[E[0],M(J.sh)[1],M(J.sh)[2]];
         const ua=len(sub(jp(J0,bi["lowerarm_"+s]),jp(J0,ks))),fa=len(sub(jp(J0,kw),jp(J0,bi["lowerarm_"+s]))),l=ua+fa,dT=reach10(ua,fa);
-        const w=Math.max(0,Math.min(1,(dot(nrm(sub(E,Sf)),nrm(sub(W,E)))-.9)/.08)); if(!w||W[1]>=Sh[1]-.6*l) return;   // straight enough, and hanging down
+        // straight enough, and hanging down (both fading in: hanging was a cut at 0.6 of the arm's length below the shoulder,
+        // and a prone raise's weight dropped 6 cm in a frame as the hand crossed it)
+        const w=Math.max(0,Math.min(1,(dot(nrm(sub(E,Sf)),nrm(sub(W,E)))-.9)/.08))*Math.max(0,Math.min(1,((Sh[1]-W[1])/l-.5)/.2)); if(!w) return;
         const Sc={X:S.X.map(x=>x.slice()),R:S.R.map(r=>r.slice())},G0=GIRDLED,e0=Object.assign({},gripErr),v0=Object.assign({},gripVec); GIRDLED={};
         try{ place(Sc,sd,Object.assign({},gp),gp.mode,mid0,W2=>elbowAt(sd,W2),W); }finally{ GIRDLED=G0; Object.assign(gripErr,e0); Object.assign(gripVec,v0); }
         const d=len(sub(Sc.X[kw],Sc.X[ks])),g=gp.p.grp||("i"+gp.p.i); if(d<dT-.2) (dl[g]=dl[g]||[]).push(nrm(sub(Sc.X[kw],Sc.X[ks])).map(x=>x*w*(dT-d))); });
