@@ -3125,6 +3125,11 @@ const FIG=(function(){
     J.straight=["lateral","revfly","frontraise"].indexOf(o.f)>=0;   // straight-arm raises: the arm stays long in 3D (the weight moves out along it)   // a two-handed hinge or barbell row (the bar in the hands, not on the back): the avatar keeps its chest up
     J.press=o.f==="bench"||o.f==="ohp";   // a free-weight press: the 3D view stacks the forearms under the bar
     const T3=(o.tempo||F.tempo).reduce((a,b)=>a+b,0);   // cyc: where in the rep this is (seconds into its cycle of T)
+    // a kettlebell held upside down by its horns (the halo): each hand round its own horn, upright, the palms facing, and
+    // the handle across their tops (one short handle across both hands turned the wrists 100° and made the hands hunt)
+    if(o.f==="halo"){const hz=["L","R"].map(sd=>hands.find(h=>h.sd===sd)).filter(Boolean),gi=props.findIndex(q=>q.grip&&q.side==="B");
+      if(hz.length===2&&gi>=0){const grp=props[gi].grp;props.splice(gi,1);hz.forEach(h=>props.push({k:"cyl",a:[h.at[0],h.at[1]-5,h.at[2]],b:[h.at[0],h.at[1]+5,h.at[2]],r:1.3,col:"bar",grp,grip:1,mode:"neutral",side:h.sd,kind:"kb"}));
+        props.push({k:"cyl",a:[hz[0].at[0],hz[0].at[1]-5,hz[0].at[2]],b:[hz[1].at[0],hz[1].at[1]-5,hz[1].at[2]],r:1.3,col:"bar",grp});}}
     return {J,props,t:p.t,ph:p.ph,fault,cyc:((s%T3)+T3)%T3,T:T3,bad:!!bad};}
   // every point of a 3D shape (for the view's box)
   const ppts=p=>p.k==="cyl"?[p.a,p.b]:p.k==="sph"?[p.c]:p.k==="obox"?[-1,1].flatMap(a=>[-1,1].flatMap(b=>[-1,1].map(c=>p.c.map((v,k)=>v+p.u[k]*a*p.h[0]+p.v[k]*b*p.h[1]+p.w[k]*c*p.h[2])))):p.A.concat(p.B);
