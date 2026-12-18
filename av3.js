@@ -966,7 +966,11 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85;   // 30°: an elbow 
     let hangEl=null; if(!raw&&HANGT&&HANGT.el&&HANGT.src===figSrc&&F0.cyc!=null){ const u=F0.cyc/HANGT.T*HANGT.N,i0=Math.floor(u),fr=u-i0,N=HANGT.N,a=HANGT.el[((i0%N)+N)%N],b=HANGT.el[(((i0+1)%N)+N)%N];
       hangEl=Object.fromEntries(["l","r"].map(s=>[s,nrm(a[s].map((x,q)=>x+(b[s][q]-x)*fr))])); }
     const elbowAt=(sd,W)=>{ const P=elbowAt0(sd,W),s=sd.toLowerCase(); if(!hangEl) return P;
-      const Sh=S.X[bi["upperarm_"+s]],l=len(sub(jp(J0,bi["lowerarm_"+s]),jp(J0,bi["upperarm_"+s])))+len(sub(jp(J0,bi["hand_"+s]),jp(J0,bi["lowerarm_"+s]))),w=onBar[sd]&&onBar[sd].p.fixed?Math.max(0,Math.min(1,((W[1]-Sh[1])/l-.3)/.3)):1;
+      const Sh=S.X[bi["upperarm_"+s]],l=len(sub(jp(J0,bi["lowerarm_"+s]),jp(J0,bi["upperarm_"+s])))+len(sub(jp(J0,bi["hand_"+s]),jp(J0,bi["lowerarm_"+s]))),w0=onBar[sd]&&onBar[sd].p.fixed?Math.max(0,Math.min(1,((W[1]-Sh[1])/l-.3)/.3)):1,
+        // (and fading out as the arm nears its fold limit: folded nearly shut the elbow's way is fine-drawn, and the way
+        // taken from the frames round it put a row's end hand 30 cm off its handle)
+        l1=len(sub(jp(J0,bi["lowerarm_"+s]),jp(J0,bi["upperarm_"+s]))),l2=len(sub(jp(J0,bi["hand_"+s]),jp(J0,bi["lowerarm_"+s]))),dmin=Math.sqrt(l1*l1+l2*l2-2*l1*l2*Math.cos(elbowMin)),
+        w=w0*Math.max(0,Math.min(1,(len(sub(W,Sh))-dmin)/6));
       if(!w) return P; const u=nrm(sub(W,Sh)),m=midp(Sh,W),sq=v=>{ const q=sub(v,u.map(x=>x*dot(v,u))); return len(q)>.05?nrm(q):null; },e=sq(hangEl[s]),o=sq(sub(P,m));
       if(!e) return P; const d=o?sq(addv(e.map(x=>x*w),o.map(x=>x*(1-w)))):e; return d?addv(m,d.map(x=>x*Math.max(10,len(sub(P,m))))):P; };
     const mid0=M(J.hip),poleOf=(sd,W)=>sub(elbowAt(sd,W),midp(S.X[bi["upperarm_"+sd.toLowerCase()]],W)),elbowAt0=(sd,W)=>{ const s=sd.toLowerCase(),Sh=S.X[bi["upperarm_"+s]],E=M(J[sd].el),m=midp(Sh,W);
@@ -1032,7 +1036,15 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85;   // 30°: an elbow 
       Object.keys(dn).forEach(g=>{ const held=["L","R"].filter(sd=>onBar[sd]&&(onBar[sd].p.grp||("i"+onBar[sd].p.i))===g).length; if(dn[g].length<held) return;
         const e=[0,1,2].map(i=>dn[g].reduce((a,v)=>a+v[i],0)/dn[g].length); preShift[g]=addv(preShift[g]||[0,0,0],e.map(x=>x/k));
         ["L","R"].forEach(sd=>{ const gp=onBar[sd]; if(gp&&(gp.p.grp||("i"+gp.p.i))===g) onBar[sd]=Object.assign({},gp,{B0:addv(gp.B0,e)}); }); }); }
-    ["L","R"].forEach(sd=>{ const W=M(J[sd].wr); if(onBar[sd]) place(S,sd,onBar[sd],onBar[sd].mode,mid0,W2=>elbowAt(sd,W2),W); else armIK(S,sd,W,poleOf(sd,W),1);
+    ["L","R"].forEach(sd=>{ const W=M(J[sd].wr); if(onBar[sd]) place(S,sd,onBar[sd],onBar[sd].mode,mid0,W2=>elbowAt(sd,W2),W); else{
+        // a free hand (holding nothing, not on the floor) keeps the figure's arm shape from the shoulder: moved by how far
+        // this body's shoulders sit from the figure's (at the figure's own place, a hand on the hip came up to the chest of
+        // a body with shoulders set lower, the arm folded shut and the elbow flipped across the body)
+        // (only where the arm would otherwise come near folding shut, fully at its limit and none 8 cm short of it, and only
+        // where that takes the hand further from the shoulder: an arm not folded stays as it was)
+        const s2=sd.toLowerCase(),Sh0=S.X[bi["upperarm_"+s2]],l1=len(sub(jp(J0,bi["lowerarm_"+s2]),jp(J0,bi["upperarm_"+s2]))),l2=len(sub(jp(J0,bi["hand_"+s2]),jp(J0,bi["lowerarm_"+s2]))),dmin=Math.sqrt(l1*l1+l2*l2-2*l1*l2*Math.cos(elbowMin));
+        const W1=addv(W,sub(midp(S.X[bi.upperarm_l],S.X[bi.upperarm_r]),M(J.sh))),wf=J[sd].flat||len(sub(W1,Sh0))<=len(sub(W,Sh0))?0:Math.max(0,Math.min(1,1-(len(sub(W,Sh0))-dmin)/8)),Wf=W.map((x,q)=>x+(W1[q]-x)*wf);
+        armIK(S,sd,Wf,poleOf(sd,Wf),1); }
       // a hand flat on the floor or a bench: the fingers along the figure's hand, turned out a little, the palm down on it
       const fl=J[sd].flat; if(fl&&!onBar[sd]){ const kh=bi["hand_"+sd.toLowerCase()],h=handRest()[sd.toLowerCase()],R=S.R[kh],out=sd==="L"?1:-1,F2=nrm(addv(fl.F,[out*.25,0,0]));
         turn(S,kh,qframe(qrot(R,h.dF),qrot(R,h.nP),F2,fl.N),S.X[kh]); } });
