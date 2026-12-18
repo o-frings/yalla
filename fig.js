@@ -3024,6 +3024,12 @@ const FIG=(function(){
     rec.forEach(r=>{const q=r.w||r.c;
       if((r.t==="disc"&&r.r>=11)||r.t==="bar"||r.t==="backbar"||r.t==="curlbar"){const pc=r.c||r.w,pr=r.r||({bar:22,backbar:19,curlbar:14})[r.t],onSeg=l=>{const L2=Math.pow(dist2(l.a,l.b),2)||1,t=Math.max(0,Math.min(1,((pc.x-l.a.x)*(l.b.x-l.a.x)+(pc.y-l.a.y)*(l.b.y-l.a.y))/L2));return Math.hypot(pc.x-(l.a.x+(l.b.x-l.a.x)*t),pc.y-(l.a.y+(l.b.y-l.a.y)*t))<3;},lm=rec.find(l=>l.t==="line"&&l.w>=3&&onSeg(l));
         if(lm){const far=dist2(lm.a,pc)>dist2(lm.b,pc)?lm.a:lm.b,d=vn(vsub(P3(pc,0),P3(far,0))),c=P3(pc,0);props.push({k:"cyl",a:c.map((v,k)=>v-d[k]*2.5),b:c.map((v,k)=>v+d[k]*2.5),r:pr,col:"plate"});return;}}
+      // a landmine (the Meadows row): the flat figure shows only the plate, the bar running toward the viewer; in 3D the bar
+      // runs from the working hand out to its side and down to an anchor on the floor, the plate at the hand's end, held
+      // a few centimetres down the sleeve from the hand, which holds its end alone (read as a crosswise barbell at the
+      // plate, the other hand, on its knee, took hold of it)
+      if(r.t==="disc"&&r.r>=14&&o.mode==="meadows"){const hs=atHands(q),h=hs[0]||{at:P3(q,0),sd:"M"},H=h.at,sg=Math.sign(H[0])||1,A=[H[0]+sg*170,4,H[2]],d=vn(vsub(H,A)),E1=H.map((v,k)=>v+d[k]*7);
+        props.push({k:"cyl",a:A,b:E1,r:1.6,col:"bar",grp:"lm",grip:1,side:h.sd},{k:"cyl",a:H.map((v,k)=>v-d[k]*9),b:H.map((v,k)=>v-d[k]*6),r:r.r*.9,col:"plate",grp:"lm"});return;}
       if(r.t==="bar"||r.t==="backbar"||r.t==="curlbar"||(r.t==="disc"&&r.r>=14)){const P0=P3(q,0);props.push(...bar3(P0[1],P0[2],r.t==="curlbar"?62:110,r.t==="curlbar"?14:22,o.f==="pullup"||o.f==="muscleup"));return;}
       const hs=q?atHands(q):[];
       if(r.t==="db"||r.t==="dbAx"||r.t==="handle"||r.t==="kb"){let H2=hs.length?hs:[{at:P3(q,0),fa:[0,-1,0],sd:"M"}];

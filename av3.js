@@ -470,14 +470,16 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85;   // 30°: an elbow 
     const bend=Math.acos(Math.max(-1,Math.min(1,dot(a2,nrm(sub(Tc,J1))))))/R3; b*=Math.max(0,Math.min(1,(bend-15)/30)); if(b<=0) return;
     const h=qrot(S.R[k],hax),hp=nrm(sub(h,a2.map(x=>x*dot(h,a2)))),np=nrm(sub(nd,a2.map(x=>x*dot(nd,a2))));
     let ang=Math.atan2(dot(cross(hp,np),a2),dot(hp,np))/R3;
-    if(Math.abs(ang)>90&&bend<25&&!hingeTwist.flip){ // a slight bend against the hinge (a limb just past straight): the middle joint to the other side of the line from P0 to Tc (a real bend keeps its side, the turn held to the range)
+    if(tmax<180&&Math.abs(ang)>90&&bend<25&&!hingeTwist.flip){ // a slight bend against the hinge (a limb just past straight): the middle joint to the other side of the line from P0 to Tc (a real bend keeps its side, the turn held to the range)
       const u=nrm(sub(Tc,P0)),m=addv(P0,u.map(x=>x*dot(sub(J1,P0),u))),J2=sub(m.map(x=>2*x),J1);
       turn(S,k,qbetween(sub(J1,P0),sub(J2,P0)),P0); hingeTwist.flip=1; try{ return hingeTwist(S,k,P0,hax,Tc,b,tmax); }finally{ hingeTwist.flip=0; } }
     // held to the bone's turn: the turn it ends with, taken the short way round, then held to the range (clamped as it
     // came, an arm at +80° wanting −110° went to +95°, the wrong end, and the elbow popped from one side to the other
     // between frames depending on where the arm was). Wanted past the range, the hinge's pull fades, all of it at the
     // range's end and none at a half turn, so a turn wanted near 180° does not jump from one end to the other
-    // (no range given, tmax ≥ 180: the bone turns exactly as the hinge needs; see UPPERARM_HINGE_TWIST)
+    // (no range given, tmax ≥ 180: the bone turns exactly as the hinge needs; see UPPERARM_HINGE_TWIST. Nor is the joint
+    // moved to the other side of the line for a slight bend: that was to spare a limb held to its range, and for an
+    // arm it flipped the elbow 13 cm as the bend passed 25°)
     if(tmax<180){ const J=jointAngles(S,k),cur=J?J.twist:0,tg=((cur+ang+180)%360+360)%360-180,f=Math.abs(tg)>tmax?(180-Math.abs(tg))/(180-tmax):1;
       ang=(Math.max(-tmax,Math.min(tmax,tg))-cur)*f; }
     turn(S,k,qaa(a2,ang*b),P0); }
@@ -490,7 +492,11 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85;   // 30°: an elbow 
     const l1=len(sub(jp(J0,ke),jp(J0,ks))),l2=len(sub(jp(J0,kw),jp(J0,ke)));
     let d=len(sub(T,Sh)); const u=sub(T,Sh).map(x=>x/(d||1)); d=Math.max(Math.sqrt(l1*l1+l2*l2-2*l1*l2*Math.cos(elbowMin)),Math.min(l1+l2-.3,d));   // folded no further than ELBOW_MIN
     const a=(l1*l1-l2*l2+d*d)/(2*d),r=Math.sqrt(Math.max(0,l1*l1-a*a)),pd=pole[0]*u[0]+pole[1]*u[1]+pole[2]*u[2];
-    let pp=[pole[0]-u[0]*pd,pole[1]-u[1]*pd,pole[2]-u[2]*pd]; const pl=len(pp); pp=pl>1e-4?pp.map(x=>x/pl):[0,-1,0];
+    // a pole lying nearly along the arm's line gives no settled side (a fly's elbow, level between shoulder and hand,
+    // swapped from below to above): what it lacks is made up from straight down, as a hanging elbow falls (an arm within
+    // about 30° of level, fading out by 45°: on a slanting arm, a press's, down is a side of its own)
+    let pp=[pole[0]-u[0]*pd,pole[1]-u[1]*pd,pole[2]-u[2]*pd]; { const pl0=len(pp),hz=Math.max(0,Math.min(1,(.7-Math.abs(u[1]))/.2)),need=Math.max(0,.35*len(pole)-pl0)*hz; if(need>0){ const dn=[-u[0]*-u[1],-1+u[1]*u[1],-u[2]*-u[1]]; pp=addv(pp,dn.map(x=>x*need)); } }
+    const pl=len(pp); pp=pl>1e-4?pp.map(x=>x/pl):[0,-1,0];
     const E2=[Sh[0]+u[0]*a+pp[0]*r,Sh[1]+u[1]*a+pp[1]*r,Sh[2]+u[2]*a+pp[2]*r],Tc=addv(Sh,u.map(x=>x*d));   // Tc: the target within the arm's range
     turn(S,ks,qlerp([0,0,0,1],qbetween(sub(S.X[ke],Sh),sub(E2,Sh)),b),Sh);
     // the upper arm turns about its length so the elbow's hinge lies across the bend (the fold forward, as the hinge folds)
@@ -1062,6 +1068,10 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85;   // 30°: an elbow 
       const preH=p0.fixed&&hangPre&&len([hangPre[0],0,hangPre[2]])>1?nrm([hangPre[0],0,hangPre[2]]):null;
       // (a bar racked at the shoulders, a front rack: the chin lifts further, up to 24°, as a lifter's does to make room)
       const tipMax=onBar[gs[0]].B0[1]<=(S.X[bi.upperarm_l][1]+S.X[bi.upperarm_r][1])/2+4?24:14;
+      // (only where the head lies along the bar itself: measured to the bar's endless line, a landmine's bar, angled from
+      // the hand down to the floor, was pushed off the hand by a head it passed nowhere near)
+      const LB=len(sub(onBar[gs[0]].p.b,onBar[gs[0]].p.a))*k,tH=dot(sub(S.X[bi.Head],onBar[gs[0]].B0),onBar[gs[0]].ax);
+      if(tH>-12&&tH<LB+12)
       for(let it=0,tip=0;it<30;it++){ const ob=onBar[gs[0]],ax=ob.ax,ps=skinPts(S,hv); let mn=1e9; const near=[];
         const gapAt=(w,o)=>{ const d=addv(sub(w,ob.B0),o); return len(sub(d,ax.map(x=>x*dot(d,ax))))-ob.r; };
         ps.forEach(w=>{ const gg=gapAt(w,[0,0,0]); if(gg<mn) mn=gg; if(gg<8) near.push(w); });
