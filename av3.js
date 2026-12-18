@@ -906,7 +906,7 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85;   // 30°: an elbow 
       const N=60,raw=[],rawEl=[];HANGT=null;for(let i=0;i<N;i++){ const Fi=figSrc.sample(F0.T*i/N),Si=figPoseF(Fi,true); raw.push(hangShift.slice());
         rawEl.push(Object.fromEntries(["l","r"].map(s=>{ const Sh=Si.X[data.bi["upperarm_"+s]],u=nrm(sub(Si.X[data.bi["hand_"+s]],Sh)),e=sub(Si.X[data.bi["lowerarm_"+s]],Sh); return [s,nrm(sub(e,u.map(x=>x*dot(e,u))))]; }))); }
       const at=i=>raw[((i%N)+N)%N],dil=raw.map((_,i)=>{ let b=at(i); for(let j=-3;j<=3;j++) if(len(at(i+j))>len(b)) b=at(i+j); return b; }),dl=i=>dil[((i%N)+N)%N];
-      const el=rawEl.map((_,i)=>Object.fromEntries(["l","r"].map(s=>{ let a=[0,0,0]; for(let j=-3;j<=3;j++) a=addv(a,rawEl[(((i+j)%N)+N)%N][s].map(x=>x*(4-Math.abs(j)))); return [s,len(a)>3?nrm(a):rawEl[i][s]]; })));
+      const el=rawEl.map((_,i)=>Object.fromEntries(["l","r"].map(s=>{ let a=[0,0,0]; for(let j=-5;j<=5;j++) a=addv(a,rawEl[(((i+j)%N)+N)%N][s].map(x=>x*(6-Math.abs(j)))); return [s,len(a)>5?nrm(a):rawEl[i][s]]; })));
       const hang=(F0.props||[]).some(p=>p.fixed&&p.grip);
       HANGT={src:figSrc,bad:F0.bad,T:F0.T,N,el,v:!hang?null:dil.map((_,i)=>{ let a=[0,0,0],w=0; for(let j=-3;j<=3;j++){ const q=4-Math.abs(j); a=addv(a,dl(i+j).map(x=>x*q)); w+=q; } return a.map(x=>x/w); })}; }
     return figPoseF(F0,false); }
@@ -1021,12 +1021,12 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85;   // 30°: an elbow 
         ["L","R"].forEach(sd=>{ const gp=onBar[sd]; if(gp&&(gp.p.grp||("i"+gp.p.i))===g) onBar[sd]=Object.assign({},gp,{B0:addv(gp.B0,e)}); }); }); }
     // a free weight the figure holds closer to the shoulder than this arm can fold (a kettlebell's rack, an Arnold press's
     // start, the bottom of a dumbbell press: ELBOW_MIN, or ELBOW_RACK under a bar on the shoulders) moves out along the
-    // line from the shoulder to just beyond that reach before the hands are placed: short of it the arm hunted from one
+    // line from the shoulder to 3 cm beyond that reach before the hands are placed (folded right to its limit the arm's way is not settled): short of it the arm hunted from one
     // bend to the other, the elbow jumping from frame to frame
     // (a machine's handle too, drawn where the hand holds it; never a bar the body hangs from, above the shoulder)
     { const dn={}; ["L","R"].forEach(sd=>{ const gp=onBar[sd]; if(!gp) return; const s=sd.toLowerCase(),ks=bi["upperarm_"+s],ke=bi["lowerarm_"+s],kw=bi["hand_"+s],W=M(J[sd].wr),Sh=S.X[ks]; if(gp.p.fixed&&W[1]>Sh[1]+10) return;
         const l1=len(sub(jp(J0,ke),jp(J0,ks))),l2=len(sub(jp(J0,kw),jp(J0,ke))),sh0=Sh,near0=addv(gp.B0,gp.ax.map(x=>x*dot(sub(sh0,gp.B0),gp.ax))),rk=len(sub(gp.p.b,gp.p.a))*figK>40&&len(sub(near0,sh0))<22,mf=rk?ELBOW_RACK:ELBOW_MIN;
-        const dmin=Math.sqrt(l1*l1+l2*l2-2*l1*l2*Math.cos(mf))+1,d=len(sub(W,Sh)),g=gp.p.grp||("i"+gp.p.i); if(d>=dmin||d<1e-3) return; (dn[g]=dn[g]||[]).push(nrm(sub(W,Sh)).map(x=>x*(dmin-d))); });
+        const dmin=Math.sqrt(l1*l1+l2*l2-2*l1*l2*Math.cos(mf))+3,d=len(sub(W,Sh)),g=gp.p.grp||("i"+gp.p.i); if(d>=dmin||d<1e-3) return; (dn[g]=dn[g]||[]).push(nrm(sub(W,Sh)).map(x=>x*(dmin-d))); });
       // (a weight in both hands moves only when both are too close: moved for one, it left the other hand's reach, a
       // kettlebell halo's other hand 21 cm off its horn)
       Object.keys(dn).forEach(g=>{ const held=["L","R"].filter(sd=>onBar[sd]&&(onBar[sd].p.grp||("i"+onBar[sd].p.i))===g).length; if(dn[g].length<held) return;

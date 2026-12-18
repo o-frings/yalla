@@ -695,13 +695,15 @@ const FIG=(function(){
           if(o.smith){const dx=9*BK.s,B={x:S.x+dx,y:lerp(S.y-2*BK.s,S.y-Math.sqrt(L*L-dx*dx),t)};const E=elbowUnder(S,B);return {A,K,H,S,tb,E,Wr:B,tc:bad&&t>.2?BAD:0};}
           if(o.arnold){const B={x:S.x+lerp(10,1.5,t)*BK.s,y:S.y-lerp(6*BK.s,L,t)},E=elbowNat(S,B,SEG.ua*(1-.38*Math.sin(Math.PI*t)),ARM);return {A,K,H,S,tb,E,Wr:B,tc:bad&&t>.2?BAD:0};}
           const B={x:S.x+lerp(5,1.5,t)*BK.s,y:S.y-lerp(5*BK.s,L,t)};return {A,K,H,S,tb,E:{x:B.x,y:B.y+ARM*.955},Wr:B,tc:bad&&t>.2?BAD:0};}
-        const A={x:0,y:-SEG.ankle},lean=bad?-25:-10,y0=this.rack(lean),rise=lerp(0,(SEG.ua+ARM)*.97-3*BK.s,t),through=smooth01((rise-26*BK.s)/(22*BK.s));
+        const A={x:0,y:-SEG.ankle},lean=bad?-25:-10,y0=this.rack(lean,o),rise=lerp(0,(SEG.ua+ARM)*.97-3*BK.s,t),through=smooth01((rise-26*BK.s)/(22*BK.s));
         const tb=bad?lean:lerp(lean,0,through),d=lerp(y0.d,0,bad?0:through),hb=bad?0:5.5*Math.pow(BK.head/BK.s,2)*(1-through)*smooth01(rise/(8*BK.s));
         const Sx=MID-d,la=Math.asin((Sx-SEG.torso*Math.sin(tb*R))/(SEG.shin+SEG.thigh)),K=seg(A,SEG.shin,la/R),H=seg(K,SEG.thigh,la/R),S=seg(H,SEG.torso,tb);
         const lock=S.y-(SEG.ua+ARM)*.97,B={x:MID,y:Math.max(lock,y0.y(S)-rise)};const E=elbowUnder(S,B);
         return {A,K,H,S,tb,E,Wr:B,hb,tc:bad&&t>.15?BAD:0};},
-      // the rack: the bar on the front of the shoulders, 7.6 in front of the shoulder joint and 2.9 above it
-      rack(lean){const u={x:Math.sin(lean*R),y:-Math.cos(lean*R)},fw={x:-u.y,y:u.x};return {d:(8*fw.x+1.5*u.x)*BK.s,y:S=>S.y+(8*fw.y+1.5*u.y)*BK.s};},
+      // the rack: the bar on the front of the shoulders, 7.6 in front of the shoulder joint and 2.9 above it; a kettlebell's
+      // lower, the hand at the top of the chest with the elbow tucked in front of the ribs, 13 in front and 7 below (at
+      // the bar's rack the hand sat on the shoulder, the arm folded shut)
+      rack(lean,o){const u={x:Math.sin(lean*R),y:-Math.cos(lean*R)},fw={x:-u.y,y:u.x},[f,v]=o&&o.prop==="kb"?[13,-7]:[8,1.5];return {d:(f*fw.x+v*u.x)*BK.s,y:S=>S.y+(f*fw.y+v*u.y)*BK.s};},
       scene(j,t,ph,bad,o){if(o.btn||o.bradford){const pts=[];for(let i=0;i<=12;i++) pts.push(this.pose(i/12,0,false,o).Wr);return {back:ground(-70,80), front:trace(pts,ph===0||ph===2?.85:.35)+disc(j.Wr,22)};}
         if(o.seated&&o.smith){const x=j.Wr.x;return {back:ground(-70,80)+'<rect x="-16" y="-42" width="40" height="6" rx="3" fill="var(--fill)"/><rect x="-14" y="-40" width="4" height="40" fill="var(--fill)"/><rect x="'+f1(x+9)+'" y="-245" width="3" height="245" fill="var(--fill)"/><rect x="'+f1(x-13)+'" y="-245" width="3" height="245" fill="var(--fill)"/>', front:disc(j.Wr,22)};}
         if(o.seated){const H={x:0,y:-57},u={x:Math.sin(-8*R),y:-Math.cos(-8*R)},bk={x:u.y,y:-u.x},q=(a,b)=>f1(H.x+bk.x*a+u.x*b)+','+f1(H.y+bk.y*a+u.y*b);   // the back pad along the upright bench
@@ -2123,7 +2125,9 @@ const FIG=(function(){
     // body stays still; behind the head the bell is hidden by it.
     halo:{vb:"-90 -232 180 238", tempo:[2.4,.2,2.4,.2], glow:()=>0, stretch:[], caps:[0,1,2,-1],
       cues:["Bell upside down by the horns, at the chin.","Circle it close round the head.","Keep the ribs down; go the other way."], badText:"Don’t lean or arch to get the bell round.",
-      pose(t,ph,bad,o){const j=legs3(body3(v3(0,FAM.lateral.stand(),0),v3(0,1,0),v3(0,0,1)),.3),h=headC(j),th=2*Math.PI*t,R0=(bad?22:16)*BK.s,C=va(h,v3(0,-5*BK.s,0)),W=va(C,v3(R0*Math.sin(th),0,R0*Math.cos(th)));
+      // (the bell's circle at the temples' height: at the chin, passing beside the head the near hand came within 12 cm of
+      // its shoulder, the arm folded past what it can)
+      pose(t,ph,bad,o){const j=legs3(body3(v3(0,FAM.lateral.stand(),0),v3(0,1,0),v3(0,0,1)),.3),h=headC(j),th=2*Math.PI*t,R0=(bad?22:16)*BK.s,C=va(h,v3(0,2*BK.s,0)),W=va(C,v3(R0*Math.sin(th),0,R0*Math.cos(th)));
         [0,1].forEach(i=>arm3(j,i,va(W,v3((i?3:-3)*BK.s,-3*BK.s,0)),v3(i?1:-1,-.5,.3)));j.W=W;j.front=W.z>h.z-2;if(bad&&t>.2) j.uc=BAD;return j;},
       scene(j,t,ph,bad,o){const B=PJ(j.W),bell='<circle cx="'+f1(B.x)+'" cy="'+f1(B.y-6)+'" r="'+f1(10*BK.s)+'" fill="url(#figGear)"/>';return {back:ground(-85,85)+(j.front?"":bell), front:j.front?bell:""};}},
     // Thruster: a front squat that flows straight into an overhead press: from the bottom of the squat (the bar in the
@@ -2450,8 +2454,10 @@ const FIG=(function(){
     // The mistake lifts the forearms off the thighs to swing the weight.
     wrist:{vb:"-80 -170 170 176", tempo:[1,.5,1.6,.6], glow:t=>1-t, stretch:["Forearms"], caps:[0,1,2,-1],
       cues:["Forearms on the thighs, wrists just past the knees.","Curl the weight up with the wrists only.","Lower slowly to a full stretch."], badText:"Don’t lift the forearms off the thighs to swing the weight.",
+      // (the wrists hang off the knees, 10 cm past them, the elbows on the thighs short of the knees: with the wrists just
+      // past the knees the elbows came back near the hips and the arms folded shut over them)
       pose(t,ph,bad,o){o=o||{};const s=BK.s,H={x:0,y:-42-15*s},A={x:40*BK.kl,y:-SEG.ankle},K=ik(A,H,SEG.shin,SEG.thigh,1).e,dT={x:(K.x-H.x)/SEG.thigh,y:(K.y-H.y)/SEG.thigh},n={x:dT.y,y:-dT.x};
-        const at=(a,b)=>({x:K.x+dT.x*a+n.x*b,y:K.y+dT.y*a+n.y*b}),W0=at(3*s,7.5*s),E0=at(3*s-SEG.fa,11*s),l=Math.hypot(W0.x-E0.x,W0.y-E0.y),fd0={x:(W0.x-E0.x)/l,y:(W0.y-E0.y)/l},E={x:W0.x-fd0.x*SEG.fa,y:W0.y-fd0.y*SEG.fa};
+        const at=(a,b)=>({x:K.x+dT.x*a+n.x*b,y:K.y+dT.y*a+n.y*b}),W0=at(10*s,7.5*s),E0=at(10*s-SEG.fa,11*s),l=Math.hypot(W0.x-E0.x,W0.y-E0.y),fd0={x:(W0.x-E0.x)/l,y:(W0.y-E0.y)/l},E={x:W0.x-fd0.x*SEG.fa,y:W0.y-fd0.y*SEG.fa};
         const lift=bad?-22*R*smooth01(t):0,fd={x:fd0.x*Math.cos(lift)-fd0.y*Math.sin(lift),y:fd0.x*Math.sin(lift)+fd0.y*Math.cos(lift)},Ws={x:E.x+fd.x*SEG.fa,y:E.y+fd.y*SEG.fa};
         // the trunk's lean that puts the shoulder an upper arm's length from the elbow
         let lo=0,hi=75;for(let i=0;i<40;i++){const m=(lo+hi)/2,S=seg(H,SEG.torso,m);if(Math.hypot(S.x-E.x,S.y-E.y)>SEG.ua) lo=m;else hi=m;}
