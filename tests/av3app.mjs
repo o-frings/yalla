@@ -13,8 +13,11 @@ await pg.evaluate(()=>AV3._freeze(1));
 await pg.locator('#meBody').screenshot({path:'av3-card-'+theme+'.png'});
 // drag on the card turns the body and opens nothing
 const pt0=await pg.evaluate(()=>{ const c=$("meBody").querySelector('canvas'),r=c.getBoundingClientRect(); return {x:r.left+r.width/2,y:r.top+r.height*.5}; });
+// (a slow machine, as CI's, may still have something over the card for a moment: wait until the canvas is what a touch
+// there meets, and give each move a moment)
+await pg.waitForFunction(([x,y])=>{ const e=document.elementFromPoint(x,y); return e&&e.tagName==='CANVAS'&&e.closest('#meBody'); },[pt0.x-40,pt0.y],{timeout:15000}).catch(()=>{});
 const y0=await pg.evaluate(()=>AV3._state().yaw);
-await pg.mouse.move(pt0.x-40,pt0.y); await pg.mouse.down(); for(let i=1;i<=8;i++) await pg.mouse.move(pt0.x-40+i*10,pt0.y); await pg.mouse.up(); await pg.waitForTimeout(600);
+await pg.mouse.move(pt0.x-40,pt0.y); await pg.mouse.down(); for(let i=1;i<=8;i++){ await pg.mouse.move(pt0.x-40+i*10,pt0.y); await pg.waitForTimeout(16); } await pg.mouse.up(); await pg.waitForTimeout(600);
 const y1=await pg.evaluate(()=>({yaw:AV3._state().yaw, open:bvOpen}));
 ok('a sideways drag on the card turns the body and opens nothing', y1.yaw-y0>.8 && !y1.open, {y0,...y1});
 // a tap on empty space beside the figure opens the body view too; closing it leaves the card's body moving
