@@ -2941,7 +2941,7 @@ const FIG=(function(){
   // how a hand holds: over (thumbs toward the body's middle), under (thumbs out: curls, chin-ups) or neutral (thumbs forward)
   function gripType(name,o){const n=name.toLowerCase();if(/hammer|neutral|farmer|suitcase|zottman/.test(n)) return "neutral";
     if(/reverse curl|reverse wrist/.test(n)) return "over";if(/chin-up|underhand|curl|supinat/.test(n)||o.chin) return "under";
-    if(["carry","shrug","lunge","split","calf","hinge","kneel","latlunge","curtsy","sidestep"].indexOf(o.f)>=0&&!/barbell|bar\b|smith|trap/.test(n)) return "neutral";return "over";}
+    if(["carry","shrug","lunge","split","calf","hinge","kneel","latlunge","curtsy","sidestep","lyingfly"].indexOf(o.f)>=0&&!/barbell|bar\b|smith|trap/.test(n)) return "neutral";return "over";}
   // a barbell (grp "bb": the bar and its plates move together); a fixed bar (fixed: the body moves to it instead)
   const bar3=(y,z,half,pl,fixed)=>{const h=half||110,o=[{k:"cyl",a:[-h,y,z],b:[h,y,z],r:1.4,col:"bar",grp:"bb",grip:1,fixed:!!fixed}];
     if(pl) [-1,1].forEach(sd=>o.push({k:"cyl",a:[sd*(h-38),y,z],b:[sd*(h-28),y,z],r:pl,col:"plate",grp:"bb"}));return o;};
@@ -3044,7 +3044,10 @@ const FIG=(function(){
         if(two1&&(r.t==="db"||r.t==="dbAx")&&H2.length===2){const c=H2[0].at.map((v,k)=>(v+H2[1].at[k])/2),ax=handleAx(vn(H2[0].fa.map((v,k)=>v+H2[1].fa[k]))),dn=[0,-1,0],at=d=>c.map((v,k)=>v+dn[k]*d),grp="hB";
           props.push({k:"cyl",a:c.map((v,k)=>v-ax[k]*4.5),b:c.map((v,k)=>v+ax[k]*4.5),r:1.6,col:"bar",grp,grip:1,mode:gt,side:"B"},{k:"cyl",a:at(2.5),b:at(7.5),r:7,col:"plate",grp},{k:"cyl",a:at(7.5),b:at(19),r:1.6,col:"bar",grp},{k:"cyl",a:at(19),b:at(24),r:7,col:"plate",grp});return;}
         H2.forEach(h=>{const c=h.at,grp="h"+h.sd;
-          const ax=r.t==="dbAx"?vn([0,-Math.sin(r.a),Math.cos(r.a)]):handleAx(h.fa),hl=r.t==="kb"?6:r.t==="handle"?6.5:7;
+          // (a dumbbell drawn at an angle gives it in the side view's plane; a figure built in 3D, seen from another side (a
+          // fly from above), has its handle across the forearm by its grip: read as the side view's, a fly's handle lay
+          // nearly along the forearm and the wrist bent 100°)
+          const ax=r.t==="dbAx"&&!j.v3?vn([0,-Math.sin(r.a),Math.cos(r.a)]):handleAx(h.fa),hl=r.t==="kb"?6:r.t==="handle"?6.5:7;
           props.push({k:"cyl",a:c.map((v,k)=>v-ax[k]*hl),b:c.map((v,k)=>v+ax[k]*hl),r:r.t==="kb"?1.3:1.6,col:"bar",grp,grip:1,mode:gt,side:h.sd,kind:r.t});
           if(r.t==="db"||r.t==="dbAx") [-1,1].forEach(e=>props.push({k:"cyl",a:c.map((v,k)=>v+ax[k]*e*hl),b:c.map((v,k)=>v+ax[k]*e*(hl+5)),r:7,col:"plate",grp}));   // heads about a 10 kg dumbbell's
           if(r.t==="kb"){const dn=[0,-1,0];props.push({k:"sph",c:c.map((v,k)=>v+dn[k]*13),r:10,col:"plate",grp});props.push({k:"cyl",a:c.map((v,k)=>v-ax[k]*hl),b:c.map((v,k)=>v-ax[k]*hl+dn[k]*7),r:1.2,col:"bar",grp},{k:"cyl",a:c.map((v,k)=>v+ax[k]*hl),b:c.map((v,k)=>v+ax[k]*hl+dn[k]*7),r:1.2,col:"bar",grp});}});return;}
