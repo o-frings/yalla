@@ -868,7 +868,9 @@ const FIG=(function(){
     // sits on mid-foot (kneeling: between knees and toes); the body then holds still through the rep. Face pull: a rope
     // at face height, pulled toward the eyes, the hands finishing beside the ears with the upper arms out to the sides
     // (short from the side). Band row: a band anchored at waist height, rowed to the ribs; its pull grows as it stretches.
-    // Kneeling high row: a high pulley, pulled down and back to the chest. Cables stay taut and the stack rises exactly
+    // Kneeling high row: a high pulley, pulled down and back to the upper chest, the handle finishing against the front of
+    // the chest about 20 cm below the shoulder (finished on the trunk's line 10 cm below it, the hand sat closer to the
+    // shoulder than a folded arm reaches, and the 3D elbow chattered between frames). Cables stay taut and the stack rises exactly
     // as far as the handle moves away from the pulley. The mistake leans further back to pull.
     cablestand:{vb:"-95 -230 225 236", tempo:[1,.6,1.6,.6], glow:t=>1-t, stretch:["Rear Delts","Upper Back"], caps:[0,1,2,-1],
       cues:["Pull toward you, chest tall.","Squeeze the shoulder blades.","Let the arms reach forward again."], badText:"Don’t lean back to pull the weight.",
@@ -879,7 +881,7 @@ const FIG=(function(){
       anchor(o){const mode=o.mode||"face",top=-SEG.ankle-SEG.shin-SEG.thigh-SEG.torso;return mode==="face"?{x:95,y:top-16*BK.s}:mode==="band"?{x:85,y:-100}:{x:60,y:-205};},
       hands(j,o,t){const mode=o.mode||"face",P=this.anchor(o),r=(SEG.ua+ARM)*.995,d={x:P.x-j.S.x,y:P.y-j.S.y},l=Math.hypot(d.x,d.y)||1,W0={x:j.S.x+d.x/l*r,y:j.S.y+d.y/l*r};
         const u={x:(j.S.x-j.H.x)/SEG.torso,y:(j.S.y-j.H.y)/SEG.torso},ax=s=>({x:j.H.x+(j.S.x-j.H.x)*s-u.y*2,y:j.H.y+(j.S.y-j.H.y)*s+u.x*2});
-        const W1=mode==="face"?{x:j.S.x-2*BK.s,y:j.S.y-22*BK.s}:mode==="band"?ax(.55):ax(.8);return {x:lerp(W0.x,W1.x,t),y:lerp(W0.y,W1.y,t),W0};},
+        const W1=mode==="face"?{x:j.S.x-2*BK.s,y:j.S.y-22*BK.s}:mode==="band"?ax(.55):(f=>({x:j.H.x+(j.S.x-j.H.x)*.62-u.y*f,y:j.H.y+(j.S.y-j.H.y)*.62+u.x*f}))(SURF.torso.f(.62)+GAP);return {x:lerp(W0.x,W1.x,t),y:lerp(W0.y,W1.y,t),W0};},
       force(m,o){const self=this;return j=>{const P=self.anchor(o),W=j.Wr,W0=j.W0||W,d={x:P.x-W.x,y:P.y-W.y},l=Math.hypot(d.x,d.y)||1,st=Math.max(0,l-Math.hypot(P.x-W0.x,P.y-W0.y)),f=m.band?m.f+.0022*st:m.f;
         return {x:d.x/l*f,y:d.y/l*f,at:W};};},
       lean(o){const m=this.M[o.mode||"face"],self=this,build=lam=>{const j=self.build(m,lam,o),h=self.hands(j,o,.6);j.Wr={x:h.x,y:h.y};j.W0=h.W0;j.E=j.S;return j;};
@@ -1960,7 +1962,11 @@ const FIG=(function(){
         if(m.heel){const j=body3(v3(0,-30,0),v3(0,1,0),v3(0,0,1)),b=lerp(-24,24,ease(t))*R;j.kn=[];j.an=[];
           [0,1].forEach(i=>{const H=j.hip[i];j.kn[i]=v3(H.x*1.5,H.y-SEG.thigh*.62,H.z+SEG.thigh*.78);j.an[i]=v3(j.kn[i].x,j.kn[i].y-6,j.kn[i].z-SEG.shin);});
           const T=SEG.torso,c3=va(j.Hc,vm(j.u,T*.45)),dE=v3(Math.sin(b),Math.cos(b)*.96,.28),Sc=va(c3,vm(vu(dE),T*.55));j.Sc=Sc;j.ctrl3=c3;const lt=v3(Math.cos(b),-Math.sin(b),0),w=18.5*BK.s*(BK.sh||1);j.sh=[vs(Sc,vm(lt,w)),va(Sc,vm(lt,w))];
-          [0,1].forEach(i=>{const S=j.sh[i],reach=(i===0?Math.max(0,-b):Math.max(0,b))*20,T2=v3(S.x+(i?1:-1)*6,S.y-(SEG.ua+ARM)*.93,S.z-14);arm3(j,i,va(T2,v3(0,-reach,0)),v3(i?1:-1,0,1));});
+          // the elbows point out to the sides and a little toward the floor (arms along the body, palms down); pointed at the
+          // ceiling they needed the upper arm turned about 127° inward, past what a shoulder turns
+          // Each hand's distance from its shoulder grows with the bend toward its side, from 92% of the arm’s length to 99.5%,
+          // so the arm straightens over the whole reach (a target pushed past arm's length snapped the arm straight in 0.1 s)
+          [0,1].forEach(i=>{const S=j.sh[i],sg=i?1:-1,L=SEG.ua+ARM,q=Math.max(0,Math.min(1,(sg*b/(24*R)+1)/2)),dr=vu(v3(sg*6,-L*.93,-14));arm3(j,i,va(S,vm(dr,L*(.92+.075*q))),v3(sg,0,-.25));});
           j.footTop=1;j.legf=v3(0,-1,0);if(bad&&t>.2) j.tc=BAD;return j;}
         const j=legs3(body3(v3(0,FAM.lateral.stand(),0),v3(0,1,0),v3(0,0,1))),b=lerp(m.b0,m.b1,ease(t))*R,T=SEG.torso,c3=va(j.Hc,vm(j.u,T*.4)),fwd=bad?.35*Math.sin(Math.PI*t):0,dE=vu(v3(-Math.sin(b),Math.cos(b),fwd));
         j.Sc=va(c3,vm(dE,T*.6));j.ctrl3=c3;const lt=v3(Math.cos(b),Math.sin(b),0),w=18.5*BK.s*(BK.sh||1);j.sh=[vs(j.Sc,vm(lt,w)),va(j.Sc,vm(lt,w))];j.l=lt;
@@ -2266,13 +2272,15 @@ const FIG=(function(){
     // Rope climb, from the side: the rope hangs straight; the feet clamp it (one foot on the rope, the other pressing it
     // from above). Knees pulled up, arms long overhead; then the legs stand up on the clamp while the arms pull, so the
     // body rises with both hands and the clamp fixed on the rope; then the hands reach up again and the knees come up
-    // to a new clamp. The mistake climbs with the arms alone, legs hanging.
+    // to a new clamp. The trunk leans back a little so the shoulders hang about 15 cm behind the rope, the chest just
+    // touching it (leaning toward it, the rope ran through the shoulders and the head). The mistake climbs with the
+    // arms alone, legs hanging.
     rope:{vb:"-100 -300 200 306", tempo:[1.4,.5,1.4,.5], glow:t=>1-t, stretch:["Lats"], caps:[0,1,2,-1],
       cues:["Arms long, knees up, clamp the rope with the feet.","Stand up on the clamp and pull with the arms.","Reach higher, bring the knees up, clamp again."], badText:"Don’t climb with the arms alone, legs hanging.",
-      pose(t,ph,bad,o){const F={x:2*BK.s,y:-62*BK.s},LL=SEG.shin+SEG.thigh,r=(SEG.ua+ARM)*.97,H0={x:-9*BK.s,y:F.y-LL*.42},H1={x:-7*BK.s,y:F.y-LL*.95},S0=seg(H0,SEG.torso,6),W1={x:0,y:S0.y-r*.98},W2={x:0,y:W1.y+18*BK.s};
-        const q=bad?0:t,H={x:lerp(H0.x,H1.x,q),y:lerp(H0.y,H1.y,q)-(bad?40*t*BK.s:0)},S=seg(H,SEG.torso,6),A=bad?{x:H.x+4,y:H.y+LL*.97}:F,K=bad?seg(H,SEG.thigh,176):ik(A,H,SEG.shin,SEG.thigh,1).e,Ak=bad?seg(K,SEG.shin,182):A;
+      pose(t,ph,bad,o){const F={x:2*BK.s,y:-62*BK.s},LL=SEG.shin+SEG.thigh,r=(SEG.ua+ARM)*.97,H0={x:-9*BK.s,y:F.y-LL*.42},H1={x:-7*BK.s,y:F.y-LL*.95},TB=-8,S0=seg(H0,SEG.torso,TB),W1={x:0,y:S0.y-Math.sqrt(Math.max(0,r*r*.98*.98-S0.x*S0.x))},W2={x:0,y:W1.y+18*BK.s};
+        const q=bad?0:t,H={x:lerp(H0.x,H1.x,q),y:lerp(H0.y,H1.y,q)-(bad?40*t*BK.s:0)},S=seg(H,SEG.torso,TB),A=bad?{x:H.x+4,y:H.y+LL*.97}:F,K=bad?seg(H,SEG.thigh,176):ik(A,H,SEG.shin,SEG.thigh,1).e,Ak=bad?seg(K,SEG.shin,182):A;
         const reach=W=>Math.hypot(W.x-S.x,W.y-S.y)<=r*1.005;
-        const j={H,K,Ak,toe:{x:Ak.x+14,y:Ak.y+2},S,tb:6,Wr:W1,E:reach(W1)?elbowNat(S,W1,SEG.ua,ARM):{x:S.x+(W1.x-S.x)*SEG.ua/r,y:S.y+(W1.y-S.y)*SEG.ua/r},Wr2:W2,E2:elbowNat(S,W2,SEG.ua,ARM),A2:bad?Ak:{x:F.x-3,y:F.y-4},K2:bad?K:ik({x:F.x-3,y:F.y-4},H,SEG.shin,SEG.thigh,1).e,toe2:bad?{x:Ak.x+14,y:Ak.y+2}:{x:F.x+11,y:F.y-6},F,W1,W2};
+        const j={H,K,Ak,toe:{x:Ak.x+14,y:Ak.y+2},S,tb:TB,Wr:W1,E:reach(W1)?elbowNat(S,W1,SEG.ua,ARM):{x:S.x+(W1.x-S.x)*SEG.ua/r,y:S.y+(W1.y-S.y)*SEG.ua/r},Wr2:W2,E2:elbowNat(S,W2,SEG.ua,ARM),A2:bad?Ak:{x:F.x-3,y:F.y-4},K2:bad?K:ik({x:F.x-3,y:F.y-4},H,SEG.shin,SEG.thigh,1).e,toe2:bad?{x:Ak.x+14,y:Ak.y+2}:{x:F.x+11,y:F.y-6},F,W1,W2};
         if(bad) j.tc=BAD;return j;},
       scene(j,t,ph,bad,o){return {back:ground(-95,95)+'<rect x="-60" y="-300" width="120" height="4" fill="var(--fill)"/>'+ln({x:0,y:-298},{x:0,y:-2},3.2,"var(--l3)"), front:""};}},
     // Bear crawl, from the side: on hands and toes, knees hovering a few centimetres off the floor under the hips, back
@@ -2830,7 +2838,7 @@ const FIG=(function(){
     "Arnold Press":{f:"ohp",seated:1,arnold:1,prop:"db",bad:-1,cues:["Dumbbells in front, palms facing you.","Turn the palms out as you press up.","Reverse the turn on the way down."],badText:"Don’t arch the back to press."},
     "Smith Machine Overhead Press":{f:"ohp",seated:1,smith:1,bad:-1,cues:["Seated, the bar just in front of the face.","Press straight up the rails.","Lower to the top of the chest."],badText:"Don’t arch the back off the pad."},
     "Behind-the-Neck Press":{f:"ohp",btn:1,grip3:1.7,bad:-1,cues:["Bar on the upper back, grip wide.","Press straight up behind the head.","Lower under control to the base of the neck."],badText:"Don’t push the head forward or arch the back."},
-    "Bradford Press":{f:"ohp",bradford:1,bad:-1,tempo:[1,.2,1,.2],cues:["Bar on the front of the shoulders.","Press it just over the head to behind the neck.","Bring it back over to the front."],badText:"Don’t arch the back to get the bar over."},
+    "Bradford Press":{f:"ohp",bradford:1,grip3:1.6,bad:-1,tempo:[1,.2,1,.2],cues:["Bar on the front of the shoulders.","Press it just over the head to behind the neck.","Bring it back over to the front."],badText:"Don’t arch the back to get the bar over."},
     "Assisted Pull-Up":{f:"pullup",assist:1,bad:-1,cues:["Knees on the pad, hands on the bar.","Pull the chest up to the bar.","Lower to straight arms."],badText:"Don’t stop short of straight arms."},
     "Negative Pull-Up":{f:"pullup",bad:-1,tempo:[.6,.8,3.6,.8],cues:["Jump or step to the top, chin over the bar.","Lower as slowly as you can.","Reach straight arms, then step up again."],badText:"Don’t drop; control the whole way down."},
     "Scapular Pull-Up":{f:"pullup",scap:1,bad:-1,vb:"-90 -278 180 284",tempo:[.8,.8,1,.6],cues:["Dead hang, arms straight.","Pull the shoulder blades down; the body rises.","Let the shoulders rise to the ears again."],badText:"Don’t bend the elbows; only the shoulder blades move."},
@@ -2931,7 +2939,7 @@ const FIG=(function(){
   // (per exercise, grip3 overrides it: dumbbells and band handles pressed overhead sit beside the shoulders, the elbows
   // out under them, 1.75: at the barbell's 1.25 the hand was over the shoulder and the elbow straight under it, folded
   // past what an arm can, and the 3D arm hunted from one bend to the other)
-  const GRIP3={ohp:1.25,bench:2.1,squat:2,pullup:1.9,deadlift:1.25,hinge:1.25,shrug:1.25,row:1.3,pulldown:2,muscleup:1.6,kbswing:.3};
+  const GRIP3={ohp:1.25,bench:2.1,squat:2,pullup:1.9,deadlift:1.25,hinge:1.25,shrug:1.25,row:1.3,pulldown:2,muscleup:1.6,kbswing:.3,rope:.12};
   // one hand works, the other is free (a side view can't show which: the far arm then hangs relaxed instead of copying)
   const ONE3=/one-arm|single-arm|one arm|suitcase|snatch|kettlebell clean|high pull|concentration/i;   // hands' spread on a bar, in shoulder half-widths
   // top views (seen from above, the viewer's axis up): how high the figure's z = 0 sits above the floor. Lying on a bench
@@ -2986,9 +2994,22 @@ const FIG=(function(){
       // hip (6 cm: a curtsy's hips start shifted over the left foot, 2 cm past it, and its sides were swapped), and kept: decided
       // afresh each frame, a foot stepping across (a curtsy lunge, a side step) or the hips pushed out (a windmill)
       // swapped both sides for part of the rep, the arms and legs jumping across the body)
-      {const fw=[lf[0],0,lf[2]],lft=[fw[2],0,-fw[0]],a=J.L.leg.an,h=J.hip,raw=Math.hypot(fw[0],fw[2])>.7&&(a[0]-h[0])*lft[0]+(a[2]-h[2])*lft[2]<-6;J.rawSwap=raw;
-       const key=name+"|"+(bad?1:0);let sw=SWAP3[key];if(sw===undefined){if(SWAP3.busy) sw=raw;else{SWAP3.busy=true;try{const P0=pose3_(name,0,bad);sw=!!(P0&&P0.J&&P0.J.rawSwap);}finally{SWAP3.busy=false;}SWAP3[key]=sw;}}
-       if(sw){const t=J.L;J.L=J.R;J.R=t;hands.forEach(h=>{h.sd=h.sd==="L"?"R":"L";});}}
+      // The arms are judged apart from the legs, by the left elbow's side (1 swap, 0 keep, −1 within 6 cm of the middle:
+      // as the legs): a figure seen from above with its head up the page has mirrored legs but its arms already on their
+      // sides, and swapping them with the legs crossed both arms over the body (a rear-delt fly's hands reached for the
+      // far side's dumbbell)
+      // A body that is not upright (on all fours, lying, bent level) takes its left from the trunk (head way crossed with
+      // the chest's), the left limb against the right: its toes can point back (kneeling), and the left taken from them
+      // crossed a fire hydrant's arms under it
+      {const fw=[lf[0],0,lf[2]],lft=[fw[2],0,-fw[0]],a=J.L.leg.an,h=J.hip,lat=p=>(p[0]-h[0])*lft[0]+(p[2]-h[2])*lft[2];let ok=Math.hypot(fw[0],fw[2])>.7,raw=ok&&lat(a)<-6,ea=lat(J.L.el),rawA=!ok?0:ea<-6?1:ea>6?0:-1;
+       const ut=vn(vsub(J.sh,J.hip)),fv=Array.isArray(J.f)?J.f:null;
+       if(ut[1]<.7&&fv){const lt=[ut[1]*fv[2]-ut[2]*fv[1],ut[2]*fv[0]-ut[0]*fv[2],ut[0]*fv[1]-ut[1]*fv[0]],ll=Math.hypot(...lt);
+         if(ll>.5){const lat3=p=>((p[0]-h[0])*lt[0]+(p[1]-h[1])*lt[1]+(p[2]-h[2])*lt[2])/ll,dl=lat3(a)-lat3(J.R.leg.an),de=lat3(J.L.el)-lat3(J.R.el);ok=true;raw=dl<-8;rawA=de<-8?1:de>8?0:-1;}}
+       J.rawSwap=raw;J.rawArm=rawA;
+       const key=name+"|"+(bad?1:0);let sw=SWAP3[key],swA=SWAP3[key+"|a"];if(sw===undefined){if(SWAP3.busy){sw=raw;swA=rawA;}else{SWAP3.busy=true;try{const P0=pose3_(name,0,bad);sw=!!(P0&&P0.J&&P0.J.rawSwap);swA=P0&&P0.J&&P0.J.rawArm!==undefined?P0.J.rawArm:-1;}finally{SWAP3.busy=false;}SWAP3[key]=sw;SWAP3[key+"|a"]=swA;}}
+       const swArm=swA===-1?sw:!!swA;
+       if(swArm){const t=J.L;J.L=J.R;J.R=t;hands.forEach(h=>{h.sd=h.sd==="L"?"R":"L";});}
+       if(sw!==swArm){const t=J.L.leg;J.L=Object.assign({},J.L,{leg:J.R.leg});J.R=Object.assign({},J.R,{leg:t});}}
       // the hip machine's knee pads (drawn in the accent colour): a pad against the outside of each knee (abduction) or
       // the inside (adduction), on a post down to the pivot by the seat, moving with the knees
       if(o.f==="hipmach") [0,1].forEach(i=>{const K=c(j.kn[i]),sg=i?1:-1,o2=(FW.th.f(0)+1.2)*BK.thigh*BK.s+4,x=K[0]+sg*(j.add?-o2:o2);
@@ -3060,15 +3081,16 @@ const FIG=(function(){
       if(r.t==="line"&&ringAt&&r.w<2&&(dist2(r.b,ringAt)<sh0r+5||dist2(r.a,ringAt)<sh0r+5)){strapTop=-Math.min(r.a.y,r.b.y);return;}
       if(r.t==="line"){const ha=atHands(r.a),hb=atHands(r.b),e1=ha.length===1?ha[0].at:P3(r.a,0),e2=hb.length===1?hb[0].at:P3(r.b,0);
         // a hand on the middle of a rope (not at a cable's end) grips it (the rope exercises only: elsewhere a hand near a
-        // line is a cable passing by)
-        const L2=dist2(r.a,r.b)||1,mid=(o.f!=="rope"&&o.f!=="ropes")?[]:hands.filter(h=>{const t=((h.q.x-r.a.x)*(r.b.x-r.a.x)+(h.q.y-r.a.y)*(r.b.y-r.a.y))/L2;if(t*L2<5||t*L2>L2-5) return false;const px=r.a.x+(r.b.x-r.a.x)*t,py=r.a.y+(r.b.y-r.a.y)*t;return Math.hypot(h.q.x-px,h.q.y-py)<4;});
+        // line is a cable passing by; t is the fraction along the line: taken in centimetres, no hand ever matched and the
+        // climbing rope was never held)
+        const L2=dist2(r.a,r.b)||1,mid=(o.f!=="rope"&&o.f!=="ropes")?[]:hands.filter(h=>{const t=((h.q.x-r.a.x)*(r.b.x-r.a.x)+(h.q.y-r.a.y)*(r.b.y-r.a.y))/(L2*L2);if(t*L2<5||t*L2>L2-5) return false;const px=r.a.x+(r.b.x-r.a.x)*t,py=r.a.y+(r.b.y-r.a.y)*t;return Math.hypot(h.q.x-px,h.q.y-py)<4;});
         if(lat&&r.c==="var(--fill)"&&Math.abs(r.a.x-r.b.x)<2&&Math.abs(r.a.y-r.b.y)>40&&hands.length&&hands.every(h=>Math.abs(h.q.x-r.a.x)<12)){
           hands.forEach(h=>{const X=h.at[0]+Math.sign(h.at[0]||1)*6;props.push({k:"cyl",a:P3(r.a,X),b:P3(r.b,X),r:Math.max(1,r.w/2),col:"pad"});});return;}   // a guide in line with the hands: one beside each hand
         // a machine's lever or cable to both hands (the far arm mirrors the near one): one per hand, in line with that
         // hand from its pivot (a single line to the body's middle went through the chest or the face)
         if(lat&&!mid.length&&(ha.length===2||hb.length===2)&&!(ha.length&&hb.length)){const hs=ha.length===2?ha:hb,far=ha.length===2?r.b:r.a;
           hs.forEach(h=>props.push(r.c==="var(--l3)"?{k:"cyl",a:P3(far,h.at[0]),b:h.at,r:Math.max(.6,r.w*.3),col:"bar"}:{k:"cyl",a:P3(far,h.at[0]),b:h.at,r:Math.max(1,r.w/2),col:r.c==="var(--fill)"?"pad":"plate"}));return;}
-        if(r.c==="var(--l3)") props.push(mid.length?{k:"cyl",a:e1,b:e2,r:Math.max(1.6,r.w*.6),col:"bar",grip:1,fixed:HANG3.has(o.f)}:{k:"cyl",a:e1,b:e2,r:Math.max(.6,r.w*.3),col:"bar"});else props.push({k:"cyl",a:e1,b:e2,r:Math.max(1,r.w/2),col:r.c==="var(--fill)"?"pad":"plate"});}});
+        if(r.c==="var(--l3)") props.push(mid.length?{k:"cyl",a:e1,b:e2,r:Math.max(1.6,r.w*.6),col:"bar",grip:1,fixed:HANG3.has(o.f)&&o.f!=="rope"}:{k:"cyl",a:e1,b:e2,r:Math.max(.6,r.w*.3),col:"bar"});else props.push({k:"cyl",a:e1,b:e2,r:Math.max(1,r.w/2),col:r.c==="var(--fill)"?"pad":"plate"});}});
     // the flat figure's shapes: given depth (a side view's across the body, a front view's front to back)
     shapes2(sc.back+sc.front).forEach(sh=>{
       if(sh.t==="rect"&&sh.l3&&Math.min(sh.w,sh.h)<=5){   // a bar drawn as a thin grey bar: where hands hold it, they grip it

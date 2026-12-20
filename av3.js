@@ -988,9 +988,15 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85;   // 30°: an elbow 
       const twc=P=>{ const a2=nrm(sub(P,Sh)),nd=cross(a2,nrm(sub(W,P))); if(len(nd)<.08) return 0; const h=qrot(qmul(qbetween(cur,a2),S.R[ks]),hax),hp=nrm(sub(h,a2.map(x=>x*dot(h,a2)))),np=nrm(sub(nd,a2.map(x=>x*dot(nd,a2))));
         const dlt=Math.atan2(dot(cross(hp,np),a2),dot(hp,np))/R3; return Math.abs(dlt)>90?1e4:Math.pow((t0+dlt)/tmx,2); };
       const tw=lie||press?1:150;   // the cost's scale: the side views' costs are in cm², the press rules' are shares
-      let best=null,bc=1e9; for(let i=0;i<36;i++){ const th=i*Math.PI/18,dv=addv(p1.map(x=>x*Math.cos(th)),p2.map(x=>x*Math.sin(th))),P=addv(c,dv.map(x=>x*r)),inn=Math.max(0,out*(m[0]-P[0]));
+      // a soft minimum over the circle: the candidates near the cheapest are blended by cost, so where two ways round cost
+      // nearly the same (a rack's folded arm, the hand by the shoulder) the elbow slides between them as the costs change,
+      // where the cheapest alone flipped it 10 cm from one frame to the next (the side views' rule only: blended, the press
+      // and lying rules' sharper costs moved a press's elbow more)
+      let best=null,bc=1e9; const cs=[]; for(let i=0;i<36;i++){ const th=i*Math.PI/18,dv=addv(p1.map(x=>x*Math.cos(th)),p2.map(x=>x*Math.sin(th))),P=addv(c,dv.map(x=>x*r)),inn=Math.max(0,out*(m[0]-P[0]));
         const cost=lie?len(sub(P,Wd))**2/(r*r):press?.3*((P[0]-W[0])/r)**2+8*(Math.max(0,out*(Sh[0]-P[0])+3)/r)**2+ws*(1-dot(dv,sc))+2*(Math.max(0,P[1]-W[1]+.7*l2)/r)**2:(P[1]-E[1])**2+(P[2]-E[2])**2+.3*(P[0]-E[0])**2+.5*inn*inn+8*Math.max(0,out*(Sh[0]*.55-P[0]))**2;
-        const c2=cost+tw*twc(P); if(c2<bc){ bc=c2; best=P; } }
+        const c2=cost+tw*twc(P); cs.push([c2,dv]); if(c2<bc){ bc=c2; best=P; } }
+      if(r>1&&bc<1e4&&!lie&&!press){ const tau=12; let v=[0,0,0]; cs.forEach(([c2,dv])=>{ const wv=Math.exp(-(c2-bc)/tau); if(wv>1e-4) v=addv(v,dv.map(x=>x*wv)); });
+        if(len(v)>.2) best=addv(c,nrm(v).map(x=>x*r)); }
       return r>1?best:E; };
     // a straight-arm raise (lateral raise, rear-delt fly, front raise): the figure's arm is long, so the weight goes out
     // along the line from this body's shoulder to the figure's hand, to the end of this body's arm (just short of locked):
