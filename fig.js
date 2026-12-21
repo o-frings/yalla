@@ -3060,7 +3060,9 @@ const FIG=(function(){
       if(r.t==="bar"||r.t==="backbar"||r.t==="curlbar"||(r.t==="disc"&&r.r>=14)){const P0=P3(q,0);props.push(...bar3(P0[1],P0[2],r.t==="curlbar"?62:110,r.t==="curlbar"?14:22,o.f==="pullup"||o.f==="muscleup"));return;}
       const hs=q?atHands(q):[];
       if(r.t==="db"||r.t==="dbAx"||r.t==="handle"||r.t==="kb"){let H2=hs.length?hs:[{at:P3(q,0),fa:[0,-1,0],sd:"M"}];
-        if(r.t!=="db"&&r.t!=="dbAx"&&H2.length===2&&Math.hypot(...vsub(H2[0].at,H2[1].at))<14) H2=[{at:H2[0].at.map((v,k)=>(v+H2[1].at[k])/2),fa:vn(H2[0].fa.map((v,k)=>v+H2[1].fa[k])),sd:"B"}];
+        // (a cable fly's hands each hold their own cable's handle, crossed or not: taken as one handle where they crossed,
+        // a rear-delt fly's hand moved 10 cm in a frame as the shared handle let go)
+        if(r.t!=="db"&&r.t!=="dbAx"&&o.f!=="cablefly"&&H2.length===2&&Math.hypot(...vsub(H2[0].at,H2[1].at))<14) H2=[{at:H2[0].at.map((v,k)=>(v+H2[1].at[k])/2),fa:vn(H2[0].fa.map((v,k)=>v+H2[1].fa[k])),sd:"B"}];
         // one dumbbell in both hands: the palms round a short grip, the dumbbell hanging below them by its upper head
         if(two1&&(r.t==="db"||r.t==="dbAx")&&H2.length===2){const c=H2[0].at.map((v,k)=>(v+H2[1].at[k])/2),ax=handleAx(vn(H2[0].fa.map((v,k)=>v+H2[1].fa[k]))),dn=[0,-1,0],at=d=>c.map((v,k)=>v+dn[k]*d),grp="hB";
           props.push({k:"cyl",a:c.map((v,k)=>v-ax[k]*4.5),b:c.map((v,k)=>v+ax[k]*4.5),r:1.6,col:"bar",grp,grip:1,mode:gt,side:"B"},{k:"cyl",a:at(2.5),b:at(7.5),r:7,col:"plate",grp},{k:"cyl",a:at(7.5),b:at(19),r:1.6,col:"bar",grp},{k:"cyl",a:at(19),b:at(24),r:7,col:"plate",grp});return;}
