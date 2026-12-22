@@ -1289,7 +1289,7 @@
   .infoarea .muskey{ flex-basis:100%; font-size:var(--t-xs); font-weight:var(--w-med); color:var(--l2); }
   /* exercise figure (FIG), top of the info sheet: the looping figure on a tinted panel (tap pauses it), then the cue
      caption and the common-mistake toggle. Figure ink is a neutral a step lighter than text; gear follows the accent */
-  :root{ --fig-base:#e9e9ee; --fig-tendon:#f6f6f8; --fig-outline:#c8c8ce; } html.dark{ --fig-base:#3a3a40; --fig-tendon:#2d2d32; --fig-outline:#5a5a61; }   /* the figure's body, drawn like the muscle map */
+  :root{ --fig-base:#e9e9ee; --fig-tendon:#f6f6f8; --fig-outline:#c8c8ce; --av-base:#bdbec7; --av-line:#83848e; --av-bar:#94959d; --av-plate:#54555e; --av-pad:#45464e; --av-frame:#b6b7bf; --av-block:#a4a5ad; --av-stack:#5b5c65; --av-rub:#303137; } html.dark{ --fig-base:#3a3a40; --fig-tendon:#2d2d32; --fig-outline:#5a5a61; --av-base:#a6a7b1; --av-line:#64656f; --av-bar:#7c7d86; --av-plate:#50515a; --av-pad:#3d3e46; --av-frame:#85868f; --av-block:#5b5c65; --av-stack:#4c4d56; --av-rub:#26272c; }   /* the figure's body, drawn like the muscle map */
   .exfig{ margin:0 0 var(--s4); }
   .exfig-fig{ display:block; width:100%; padding:var(--s2) 0; border:0; border-radius:var(--r-lg); background:var(--sheetbg); box-shadow:inset 0 0 0 1px var(--sep); cursor:pointer; -webkit-tap-highlight-color:transparent; }   /* plain sheet colour: the body's outline gap is painted in it */
   .exfig-fig svg{ display:block; height:210px; width:auto; margin:0 auto; overflow:visible; }
@@ -1425,9 +1425,10 @@
   .bvviews button{ min-height:32px; min-width:56px; padding:0 12px; border:0; border-radius:var(--r-pill); background:none; color:var(--l2); font:inherit; font-size:var(--t-sm); font-weight:var(--w-semi); cursor:pointer; }
   .bvviews button.on{ background:var(--card); color:var(--ink); box-shadow:0 1px 3px rgba(0,0,0,.12); }
   .bvviews button:focus-visible{ outline:2px solid var(--disc-ink); outline-offset:1px; }
+  .bvlegend[hidden]{ display:none; }
   .bvlegend{ display:flex; align-items:center; justify-content:center; gap:8px; margin:var(--s3) 0; font-size:var(--t-xs); color:var(--l2); }
   .bvlegend i{ width:120px; }
-  .bvtabs{ margin-bottom:var(--s3); }
+  .bvtabs{ margin:var(--s3) 0; }
   .bvhint{ font-size:var(--t-sm); color:var(--l2); margin:var(--s2) 0; line-height:1.4; }
   .bvpick{ margin:0 0 var(--s2); }
   .bvsec{ font-size:var(--t-xs); font-weight:var(--w-semi); letter-spacing:.06em; text-transform:uppercase; color:var(--l2); margin:var(--s4) 0 var(--s1,4px); }
@@ -1451,20 +1452,20 @@
   .msite .mk{ display:flex; flex-direction:column; gap:2px; min-width:0; }
   .mhowl{ font-size:var(--t-xs); color:var(--l2); font-weight:400; line-height:1.35; white-space:normal; }
   .msite[open] .mhowl{ display:none; }
-  .bvmus{ margin:var(--s4) 0 0; }
-  .bvmus > summary{ font-size:var(--t-xs); font-weight:var(--w-semi); letter-spacing:.06em; text-transform:uppercase; color:var(--l2); cursor:pointer; min-height:36px; display:flex; align-items:center; }
-  .bvsub{ font-size:var(--t-xs); color:var(--l2); margin:var(--s3) 0 0; }
+  .bvparts{ margin:0 0 var(--s4); }
+  .bvparts > .s{ white-space:nowrap; }
+  .arow .ah i{ display:block; font-style:normal; font-size:var(--t-xs); color:var(--l2); }
+  .arow.at{ background:var(--tint), var(--row); border-radius:var(--r-md); box-shadow:0 0 0 var(--s2) var(--row); }
   .bvhair{ flex-wrap:wrap; margin-bottom:var(--s3); }
   .bvhair > .s{ flex:1 1 30%; }
   .arow.off input.rng{ cursor:not-allowed; }
   .arow .ends{ display:flex; justify-content:space-between; font-size:var(--t-xs); color:var(--l2); margin-top:-6px; }
   input.rng{ -webkit-appearance:none; appearance:none; display:block; width:100%; height:44px; margin:0; background:transparent; cursor:pointer; }
   input.rng:focus{ outline:none; }
-  input.rng::-webkit-slider-runnable-track{ height:6px; border-radius:3px; background:linear-gradient(90deg, var(--accent) 0 var(--p,50%), var(--track) var(--p,50%) 100%); }
+  input.rng::-webkit-slider-runnable-track{ height:6px; border-radius:3px; background:linear-gradient(90deg, var(--track) 0 var(--a,0%), var(--accent) var(--a,0%) var(--b,50%), var(--track) var(--b,50%) 100%); }
   input.rng::-webkit-slider-thumb{ -webkit-appearance:none; width:28px; height:28px; margin-top:-11px; border-radius:50%; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.25), 0 0 0 .5px rgba(0,0,0,.1); }
   input.rng:focus-visible::-webkit-slider-thumb{ box-shadow:0 0 0 3px var(--accent-soft), 0 1px 4px rgba(0,0,0,.25); }
-  input.rng::-moz-range-track{ height:6px; border-radius:3px; background:var(--track); }
-  input.rng::-moz-range-progress{ height:6px; border-radius:3px; background:var(--accent); }
+  input.rng::-moz-range-track{ height:6px; border-radius:3px; background:linear-gradient(90deg, var(--track) 0 var(--a,0%), var(--accent) var(--a,0%) var(--b,50%), var(--track) var(--b,50%) 100%); }
   input.rng::-moz-range-thumb{ width:28px; height:28px; border:0; border-radius:50%; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.25); }
   /* the balance sheet's body map: tappable muscles, one picked at a time */
   .mmap{ padding-bottom:var(--s2); }

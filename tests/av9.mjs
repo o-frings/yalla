@@ -5,7 +5,7 @@ const r=await s.pg.evaluate(()=>{const out={},P=(n,sec,bad)=>FIG.pose3(n,sec,bad
   // the mistake's faulty part travels to the 3D view (the flat figure's red part as muscle groups)
   out.fault={curl:[...new Set([0,.4,.8,1.2].flatMap(t=>P("Dumbbell Curl",t,true).fault))],good:[0,.4,.8].flatMap(t=>P("Dumbbell Curl",t,false).fault).length,tuck:[...new Set([0,.5,1,1.5].flatMap(t=>P("Chin Tuck",t,true).fault))]};
   // a one-arm exercise: the free (far) arm hangs at the side, below its shoulder; one bell
-  const sw=P("One-Arm Kettlebell Swing",.5,false);out.one={free:sw.J.R.wr[1]<sw.J.sh[1]-40,bells:sw.props.filter(p=>p.k==="sph").length};
+  const sw=P("One-Arm Kettlebell Swing",.5,false);out.one={free:Math.min(sw.J.L.wr[1],sw.J.R.wr[1])<sw.J.sh[1]-40,bells:sw.props.filter(p=>p.k==="sph").length};
   const tw=P("Two-Hand Kettlebell Swing",.5,false);out.two={bells:tw.props.filter(p=>p.k==="sph").length,handles:tw.props.filter(p=>p.grip).length};
   // a landmine: a plate on the bar's end, no barbell across the body
   const lm=P("Landmine Press",.5,false);out.mine={across:lm.props.filter(p=>p.k==="cyl"&&Math.abs(p.a[0]-p.b[0])>100).length,plates:lm.props.filter(p=>p.col==="plate").length};

@@ -26,7 +26,7 @@ for(const n of NAMES){
       ["L","R"].forEach(sd=>{const a=P.J[sd].leg.an.map(x=>x*f.k),A2=A["foot_"+sd.toLowerCase()];if(P.J[sd].leg.an[1]<12) res.feet=Math.max(res.feet,Math.hypot(a[0]-A2[0],a[1]-A2[1],a[2]-A2[2]));});}
     const mn=a=>Math.round(Math.min(...a)*100)/100,mx=a=>Math.round(Math.max(...a)*100)/100;return {knuck:[mn(res.knuck),mx(res.knuck)],grip:[mn(res.grip),mx(res.grip)],tips:[mn(res.tips),mx(res.tips)],thumb:[mn(res.thumb),mx(res.thumb)],feet:Math.round(res.feet*100)/100,err:Math.round((res.err||0)*100)/100};},n);
   ok(n+' in 3D: the avatar replaces the flat figure', r.is3d&&r.svgHidden, r);
-  ok(n+' in 3D: each hand closes round the bar (knuckles 2.4–4 cm from its centre, fingers and thumb on its 1.4 cm surface, none inside it); planted feet within 1 cm of the figure’s', g.knuck[0]>2.4&&g.knuck[1]<4&&g.grip[0]>=2&&g.grip[1]<4.2&&g.tips[0]>=1.6&&g.tips[1]<4.2&&g.thumb[0]>=2.2&&g.thumb[1]<4.5&&g.feet<1, g);
+  ok(n+' in 3D: each hand closes round the bar (knuckles 2.4–5.3 cm from its centre: a pressed or carried bar lies over the heel of the palm, fingers and thumb on its 1.4 cm surface, none inside it); planted feet within 1 cm of the figure’s', g.knuck[0]>2.4&&g.knuck[1]<5.3&&g.grip[0]>=2&&g.grip[1]<4.2&&g.tips[0]>=1.6&&g.tips[1]<4.2&&g.thumb[0]>=2.2&&g.thumb[1]<4.5&&g.feet<1, g);
 }
 const back=await s.pg.evaluate(async()=>{ const b=document.querySelector('#infoFig .exfig-3d'); b.click(); await new Promise(r=>setTimeout(r,200));
   const host=document.getElementById('infoFig'),off={is3d:host.classList.contains('is3d'),svg:host.querySelector('svg').style.visibility,pref:localStorage.getItem('yallaFig3d'),cv:getComputedStyle(host.querySelector('.exfig-cv')).display};

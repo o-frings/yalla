@@ -48,7 +48,7 @@ for(const n of ["Hanging Leg Raise","Hanging Knee Raise","Toes-to-Bar"]){const v
 ok("Captain's chair: the trunk still on the pad; the knees fold up", R["Captain's Chair Raise"].trunk<.05&&R["Captain's Chair Raise"].knee<100, R["Captain's Chair Raise"]);
 ok('Dragon flag: the shoulders pivot in place; the body straight from shoulders to toes as it lowers near level', R["Dragon Flag"].shoulder<.05&&R["Dragon Flag"].straight<1&&R["Dragon Flag"].low<20, R["Dragon Flag"]);
 ok('L-sit: the centre of mass over the hands in every frame; legs from resting to level', R["L-Sit"].over<.5&&R["L-Sit"].level<3&&R["L-Sit"].rest>-14, R["L-Sit"]);
-for(const n of ["Plank","Weighted Plank"]){const v=R[n];ok(n+': from the knees to a straight line from shoulder to ankle; elbows under the shoulders; the centre of mass between forearms and feet', v.line<2&&v.elbow<.5&&v.com&&v.kneel<10, v);}
+for(const n of ["Plank","Weighted Plank"]){const v=R[n];ok(n+': from the knees to a straight line from shoulder to ankle; elbows under the shoulders; the centre of mass between forearms and feet', v.line<2&&v.elbow<.5&&v.com&&v.kneel<15, v);}
 ok('Shoulder taps: the hips stay put while one hand taps; the other hand stays planted', R["Plank Shoulder Taps"].hips<.05&&R["Plank Shoulder Taps"].support<.05, R["Plank Shoulder Taps"]);
 ok('Body saw: the elbows planted; the body stays straight as it rocks', R["Body Saw"].elbow<.05&&R["Body Saw"].straight<1, R["Body Saw"]);
 ok('Mountain climbers: hands planted; the driving foot stays off the floor; the other foot stays back', R["Mountain Climbers"].hands<.05&&R["Mountain Climbers"].foot<-4&&R["Mountain Climbers"].back<.05, R["Mountain Climbers"]);

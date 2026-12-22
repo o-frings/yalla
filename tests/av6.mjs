@@ -33,12 +33,13 @@ const r=await pg.evaluate(async()=>{ const c=$("meBody").querySelector('canvas')
   { const mm=async adj=>{ settings.sex='male'; settings.bodyAdj=adj; settings.avatarHair={}; await AV3.show(c,avatarBody(),{},()=>{}); const x=AV3._measure(); return {arm:x.arm,chest:x.chest,calf:x.calf,hips:x.hips,waist:x.waist}; };
     const st=await mm({}),bi=await mm({m_Biceps:1}),ch=await mm({m_Chest:1}),ca=await mm({m_Calves:-1}),gl=await mm({m_Glutes:1}),co=await mm({m_Core:-1});
     out.msz={arm:[st.arm,bi.arm],chest:[st.chest,ch.chest],calf:[st.calf,ca.calf],hips:[st.hips,gl.hips],waist:[st.waist,co.waist],others:[Math.abs(bi.chest-st.chest),Math.abs(ch.arm-st.arm),Math.abs(ca.arm-st.arm),Math.abs(gl.chest-st.chest)].map(x=>+x.toFixed(2))};
-    measures.push({d:Date.now(),site:"arm",v:34}); settings.bodyAdj={}; openBodyView(null,"adj"); await new Promise(r=>setTimeout(r,500)); out.msz.lock=!!$("bva_m_Biceps")&&$("bva_m_Biceps").disabled&&!$("bva_m_Chest").disabled; closeBodyView(); }
+    measures.push({d:Date.now(),site:"arm",v:34}); const tp=await mm({m_Biceps:1}); out.msz.lock=Math.abs(tp.arm-34)<.6; }
   // arms clear at the heaviest build: each hand outside the hips' half-width
   const {m:mh}=await at('male',{build:1}); out.armx=AV3._info().armx;
   // a taped part: its slider rests
   measures.push({d:Date.now(),site:"waist",v:88}); settings.bodyAdj={}; openBodyView(null,"adj"); await new Promise(r=>setTimeout(r,600));
-  out.taped={waist:!!$("bva_waist")&&$("bva_waist").disabled, chest:!!$("bva_chest")&&$("bva_chest").disabled, face:document.querySelectorAll('#bvAdj input[data-k^="f_"]').length, faceN:BODY_FACE.length, props:document.querySelectorAll('#bvAdj input.rng').length};
+  out.taped={waist:!!$("bva_waist")&&$("bva_waist").disabled, chest:!!$("bva_chest")&&$("bva_chest").disabled, props:document.querySelectorAll('#bvAdj input.rng').length};
+  document.querySelector('#bvParts [data-p="face"]').click(); out.taped.face=document.querySelectorAll('#bvAdj input[data-k^="f_"]').length; out.taped.faceN=BODY_FACE.length;
   closeBodyView(); return out; });
 for(const sex of ['male','female']){ const bad=r['fit_'+sex].filter(([k,t,m])=>Math.abs(t-m)>Math.max(1,t*.025)); ok(sex+': with no tape the body fits the ANSUR II median of its height (shoulder breadths, forearm, arm, chest, waist, hips, neck within 2.5%)', !bad.length, bad.length?bad:undefined); }
 { const bad=Object.entries(r.dir).filter(([k,[d,b,u]])=>!(d<b-.3&&u>b+.3)); ok('each proportion slider moves its own part the right way (smaller at −1, bigger at +1)', !bad.length, bad.length?bad:r.dir); }
@@ -47,6 +48,6 @@ ok('at the heaviest build the arms open out to clear the body', r.armx>.2, r.arm
 { const f=r.face; ok('the face fits the median (head circumference, nose root to chin, eye spacing, jaw over face width, the chin on the lip line, the mouth\'s height) and each face setting moves its own measure or the face', f&&f.ok, f); }
 { const h=r.hair,base=h.none,bad=Object.entries(h).filter(([k,v])=>k!=='none'&&!(v>base)); ok('every hairstyle (buzz, short with a beard, faded undercut, long, buns) merges onto both bodies', !bad.length, bad.length?bad:undefined); }
 ok('holding a flex pose swells the upper arm (about the 9% a biceps gains flexed) and it relaxes after', r.flex[1]>r.flex[0]*1.05&&r.flex[1]<r.flex[0]*1.15&&r.flex[2]<r.flex[1], r.flex);
-{ const m=r.msz,up=(p)=>p[1]>p[0]+1,dn=(p)=>p[1]<p[0]-1; ok('each muscle can be sized on its own: biceps, chest and glutes grow their girths, calves and core shrink theirs, the others stay; a taped group rests its slider', up(m.arm)&&up(m.chest)&&up(m.hips)&&dn(m.calf)&&dn(m.waist)&&m.others.every(x=>x<.3)&&m.lock, m); }
-ok('a part set by tape rests its slider (waist taped, chest free); the face has all its sliders ('+r.taped.faceN+')', r.taped.waist&&!r.taped.chest&&r.taped.face===r.taped.faceN&&r.taped.faceN>=16&&r.taped.props>=21, r.taped);
+{ const m=r.msz,up=(p)=>p[1]>p[0]+1,dn=(p)=>p[1]<p[0]-1; ok('each muscle can be sized on its own: biceps, chest and glutes grow their girths, calves and core shrink theirs, the others stay; a taped girth holds', up(m.arm)&&up(m.chest)&&up(m.hips)&&dn(m.calf)&&dn(m.waist)&&m.others.every(x=>x<.3)&&m.lock, m); }
+ok('a part set by tape rests its slider (waist taped, chest free); the face has all its sliders ('+r.taped.faceN+')', r.taped.waist&&!r.taped.chest&&r.taped.face===r.taped.faceN&&r.taped.faceN>=16&&r.taped.props>=11, r.taped);
 ok('no page errors', s.errs.length===0, s.errs); await s.close();

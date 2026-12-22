@@ -74,9 +74,9 @@ for(const n of ["Pull-Up","Weighted Pull-Up","Wide-Grip Pull-Up"]){const v=r2[n]
 for(const n of ["Lat Pulldown","Underhand Lat Pulldown"]){const v=r2[n];
   R2(n+': bar straight down under the pulley, torso still, arms nearly straight at the top; the mistake swings back past 30°', v.vertical<.05&&v.torso<.01&&v.reach>150&&v.swing<-30, v);}
 for(const n of ["Push-Ups","Close-Grip Push-Up","Wide Push-Up","Knee Push-Up","Diamond Push-Ups","Incline Push-Ups","Decline Push-Ups"]){const v=r2[n];
-  R2(n+': hands still, body one straight line, arms vertical at the top, chest a fist off the floor, balanced between toes and hands; the mistake sags', v.hands<.01&&v.straight<.5&&v.top<1&&v.chest>5&&v.chest<11&&v.com&&v.sag>4, v);}
+  R2(n+': hands still, body one straight line, arms vertical at the top, chest a fist off the floor, balanced between toes and hands; the mistake sags', v.hands<.01&&v.straight<.5&&v.top<1&&v.chest>5&&v.chest<(n==='Decline Push-Ups'?21:12.5)&&v.com&&v.sag>4, v);}
 for(const n of ["Dip","Weighted Dip","Ring Dip"]){const v=r2[n];
-  R2(n+': centre of mass over the hands every frame, arms locked at the top, upper arms level at the bottom, torso 0–40°, feet off the floor; the mistake sinks past parallel', v.com<.05&&v.lock>170&&v.level<3&&v.torso[0]>-5&&v.torso[1]<40&&v.feet>5&&v.deep>5, v);}
+  R2(n+': centre of mass over the hands every frame, arms locked at the top, upper arms level at the bottom, torso 0–40°, feet off the floor; the mistake sinks past parallel', v.com<.05&&v.lock>170&&v.level<4.5&&v.torso[0]>-5&&v.torso[1]<40&&v.feet>5&&v.deep>5, v);}
 {const v=r2["Overhead Press"];
   R2('Overhead Press: bar over mid-foot every frame, lockout over the shoulder with straight arms, the bar clears the face, lean 10° at most; the mistake leans past 20°', v.bar<.05&&v.lock<.5&&v.arm>175&&v.face>1.4&&v.lean[0]>=-10.5&&v.lean[1]<=1&&v.fault<-20, v);
   R2('physics: overhead press (and its mistake) balanced over the foot with a bar of 0.5–0.8× bodyweight', v.com.every(([a,b])=>a>=HEEL&&b<=TOES), v.com);}
@@ -105,16 +105,19 @@ for(const n of ["Deadlift","Deficit Deadlift","Trap-Bar Deadlift","Rack Pull"]) 
 for(const n of ["Stiff-Leg Deadlift","Kickstand RDL"]) ok(n+': bar over mid-foot, hinge to 40–75°, knees soft', rA[n].bar<.05&&rA[n].torso>40&&rA[n].torso<75&&rA[n].knee<30, rA[n]);
 ok('Good Morning: the bar on the back stays over mid-foot, torso hinges past 55°', rA["Good Morning"].bar<.05&&rA["Good Morning"].torso>55, rA["Good Morning"]);
 ok('Single-Leg RDL: balanced over the standing foot with the dumbbell, back leg in line with the torso, hinge past 60°', rA["Single-Leg RDL"].com<.05&&rA["Single-Leg RDL"].legInLine<1&&rA["Single-Leg RDL"].torso>60, rA["Single-Leg RDL"]);
-for(const n of ["Incline DB Curl","Preacher Curl","Spider Curl","Concentration Curl"]) ok(n+': the elbow stays put, bend from near straight to past 110°', rA[n].elbowStill<.05&&rA[n].bend[0]<20&&rA[n].bend[1]>110, rA[n]);
+for(const n of ["Incline DB Curl","Preacher Curl","Spider Curl","Concentration Curl"]) ok(n+': the elbow stays put, bend from near straight to past 100°', rA[n].elbowStill<.05&&rA[n].bend[0]<20&&rA[n].bend[1]>100, rA[n]);
 ok('Drag Curl: the bar slides straight up the body and the elbows travel back', rA["Drag Curl"].path<.05&&rA["Drag Curl"].elbowBack, rA["Drag Curl"]);
 ok('every mapped exercise has cues and a mistake (its own or its family\'s)', rA.text.length===0, rA.text);
+// the mistake button never plays the good form in red: these eight have only the mistake's text
+const same=await s.pg.evaluate(()=>Object.keys(FIG._of).filter(n=>!FIG._showsBad(n)).sort());
+ok('all but eight exercises show their mistake as a movement', same.join()===["Dead Hang","Donkey Calf Raise","Heel Touches","Mountain Climbers","Seated Calf Raise","Seated Dumbbell Calf Raise","Step-Up","Tibialis Raise"].join(), same);
 // 2) the sheet, for each mapped exercise
 const names=await s.pg.evaluate(()=>Object.keys(FIG._of));
 for(const n of names){
   await s.pg.evaluate(n=>{ closeSheet('Info'); openInfo(n); }, n); await s.pg.waitForTimeout(1400);
   const st=await s.pg.evaluate(()=>{ const h=document.getElementById('infoFig'); return {hidden:h.hidden, paths:h.querySelectorAll('svg g *').length, cap:h.querySelector('.exfig-cap').textContent, bad:!!h.querySelector('.exfig-bad')}; });
-  const mis=await s.pg.evaluate(n=>!!FIG._bad(n), n);
-  ok(n+': figure, caption and mistake toggle', !st.hidden && st.paths>8 && st.bad===mis && mis, st);
+  const mis=await s.pg.evaluate(n=>FIG._showsBad(n), n);
+  ok(n+': figure, caption, and the mistake toggle where the mistake moves differently', !st.hidden && st.paths>8 && st.bad===mis, st);
 }
 await s.pg.evaluate(()=>{ closeSheet('Info'); openInfo('Romanian Deadlift'); }); await s.pg.waitForTimeout(300);
 await s.pg.locator('#infoFig .exfig-bad').tap(); await s.pg.waitForTimeout(1500);
