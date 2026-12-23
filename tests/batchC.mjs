@@ -4,7 +4,7 @@ const s=await boot(process.argv[2],{theme:process.argv[3]||'light'});
 const r=await s.pg.evaluate(()=>{ FIG.setBody(null); const F=FIG._fam,O=FIG._of,C=FIG._com,CP=FIG._cop,SEGs=FIG._seg,SURF=FIG._surf,MID=FIG._mid,BK=FIG._bk,D=Math.PI/180,T=[...Array(41)].map((_,i)=>i/40);
   const P=(n,t,bad)=>F[O[n].f].pose(t,bad?2:0,!!bad,O[n]),all=(n,fn,bad)=>T.map(t=>fn(P(n,t,bad),t)),mx=a=>Math.max(...a),mn=a=>Math.min(...a),f=v=>Math.round(v*100)/100;
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-  const inc=(a,b,c)=>{const u={x:a.x-b.x,y:a.y-b.y},v={x:c.x-b.x,y:c.y-b.y};return Math.acos((u.x*v.x+u.y*v.y)/Math.hypot(u.x,u.y)/Math.hypot(v.x,v.y))/D;};
+  const inc=(a,b,c)=>{const u={x:a.x-b.x,y:a.y-b.y},v={x:c.x-b.x,y:c.y-b.y};return Math.acos(Math.max(-1,Math.min(1,(u.x*v.x+u.y*v.y)/Math.hypot(u.x,u.y)/Math.hypot(v.x,v.y))))/D;};
   const elbow=j=>inc(j.Sa||j.S,j.E,j.Wr), heel=-SEGs.heel+1.5, toe=SEGs.toe-1.5;
   // signed clearance of a point outside a limb's drawn surface (outline included); null when it is off the limb's length
   const clear=(a,b,limb,p)=>{const sf=SURF[limb],L=dist(a,b),T={x:(b.x-a.x)/L,y:(b.y-a.y)/L},n={x:-T.y,y:T.x},sv=((p.x-a.x)*T.x+(p.y-a.y)*T.y)/L;if(sv<0||sv>1) return null;const v=(p.x-a.x)*n.x+(p.y-a.y)*n.y;return v>=0?v-(sf.f(sv)+1.9):-v-(sf.b(sv)+1.9);};

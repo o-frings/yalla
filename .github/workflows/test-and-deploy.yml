@@ -16,8 +16,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   test:
-    runs-on: macos-26-intel   # the Apple-chip Macs (macos-latest) were out of capacity in December 2026: jobs were dropped unstarted
-    timeout-minutes: 90
+    runs-on: macos-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

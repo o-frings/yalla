@@ -3,7 +3,7 @@ const ok=(n,c,x)=>console.log((c?'PASS ':'FAIL ')+n+(c||x===undefined?'':' :: '+
 const s=await boot(process.argv[2],{theme:process.argv[3]||'light'});
 const r=await s.pg.evaluate(()=>{ FIG.setBody(null); const F=FIG._fam,O=FIG._of,C=FIG._com,CP=FIG._cop,SEGs=FIG._seg,SURF=FIG._surf,MID=FIG._mid,D=Math.PI/180,T=[...Array(41)].map((_,i)=>i/40);
   const P=(n,t,bad)=>F[O[n].f].pose(t,bad?2:0,!!bad,O[n]),all=(n,fn,bad)=>T.map(t=>fn(P(n,t,bad),t)),mx=a=>Math.max(...a),mn=a=>Math.min(...a),f=v=>Math.round(v*100)/100;
-  const inc=(a,b,c)=>{const u={x:a.x-b.x,y:a.y-b.y},v={x:c.x-b.x,y:c.y-b.y};return Math.acos((u.x*v.x+u.y*v.y)/Math.hypot(u.x,u.y)/Math.hypot(v.x,v.y))/D;};
+  const inc=(a,b,c)=>{const u={x:a.x-b.x,y:a.y-b.y},v={x:c.x-b.x,y:c.y-b.y};return Math.acos(Math.max(-1,Math.min(1,(u.x*v.x+u.y*v.y)/Math.hypot(u.x,u.y)/Math.hypot(v.x,v.y))))/D;};
   const elbow=j=>inc(j.S,j.E,j.Wr), heel=-SEGs.heel+1.5, toe=SEGs.toe-1.5;
   const front=(j,s)=>{const u={x:(j.S.x-j.H.x)/SEGs.torso,y:(j.S.y-j.H.y)/SEGs.torso},fw={x:-u.y,y:u.x},d=SURF.torso.f(s)+1.9;return {x:j.H.x+(j.S.x-j.H.x)*s+fw.x*d,y:j.H.y+(j.S.y-j.H.y)*s+fw.y*d,fw};};
   const torsoGap=(j,p)=>{let g=1e9;for(let s=.2;s<=.95;s+=.01){const q=front(j,s);g=Math.min(g,Math.hypot(p.x-q.x,p.y-q.y));}return g;};

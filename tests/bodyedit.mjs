@@ -45,4 +45,6 @@ await pg.locator('#bvViews button[data-y="0"]').click(); await pg.waitForTimeout
 const jump=await pg.evaluate(async()=>{ const c=$('bvCanvas'),b=c.getBoundingClientRect(); let hit=null; for(let y=.2;y<.4&&!hit;y+=.01) for(let x=.4;x<.6&&!hit;x+=.02){ const g=AV3._pickAt(b.width*x,b.height*y); if(g>0&&AV3.NAMES[g]==='Chest') hit=[b.left+b.width*x,b.top+b.height*y]; } return hit; });
 if(jump) await pg.mouse.click(jump[0],jump[1]); await pg.waitForTimeout(500);
 ok('a tap on the chest jumps to a chest slider', !!jump&&await pg.evaluate(()=>/^m_(Upper|Lower)_Chest$/.test((document.querySelector('#bvAdj .arow.at input')||{dataset:{}}).dataset.k||'')), jump);
+{ const off=await pg.evaluate(()=>{ const c=$('bvCanvas'),b=c.getBoundingClientRect(),all=BODY_MUS.flatMap(([,ms])=>ms),bad=[]; let n=0; for(let y=.05;y<.98;y+=.01) for(let x=.2;x<.8;x+=.02){ const g=AV3._pickAt(b.width*x,b.height*y),G=g>0&&AV3.NAMES[g]; if(!G||!all.some(m=>m[3]===G)) continue; n++; const id=bvHead(G),m=all.find(m=>m[0]===id); if(!m||m[3]!==G) bad.push([G,id]); } return {n,bad}; });
+  ok('every tap leads to a muscle of the group under the finger, at its edges too', off.n>200&&!off.bad.length, off); }
 ok('no page errors', s.errs.length===0, s.errs); await s.close();

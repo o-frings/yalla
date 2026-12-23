@@ -1460,7 +1460,7 @@ function closeBodyView(){ if(!bvOpen) return; AV3.focusFace(false); bvLight(null
   else done(); }
 // (re)draws the body in the sheet: a change of shape reshapes it, else only the colours and the selection update
 function bvDraw(){ const cv=$("bvCanvas"); if(!cv) return; const {tint}=avTints();
-  return AV3.show(cv, avatarBody(), bvTab==="adj"?{}:tint, g=>{ if(bvTab==="adj"){ const id=AV3.headAt(); AV3.select(null); if(g) bvJump(id); return; } bvSel=g; if(bvTab!=="mus"){ bvTab="mus"; renderBodyTabs(); } else renderBodyMus(); }, ()=>bvDraw())
+  return AV3.show(cv, avatarBody(), bvTab==="adj"?{}:tint, g=>{ if(bvTab==="adj"){ const id=bvHead(g); AV3.select(null); if(g) bvJump(id); return; } bvSel=g; if(bvTab!=="mus"){ bvTab="mus"; renderBodyTabs(); } else renderBodyMus(); }, ()=>bvDraw())
     .then(()=>{ AV3.select(bvTab==="adj"?null:bvSel); }).catch(()=>{ av3Failed=true; closeBodyView(); }); }
 function bvGo(t){ if(t===bvTab) return; bvTab=t; bvLight(null); AV3.focusFace(t==="adj"&&bvPart==="face"); renderBodyTabs(); bvDraw(); }   // the shape is judged on a plain body, without the week's colours
 function renderBodyTabs(){ document.querySelectorAll("#bvTabs .s").forEach(x=>{ const on=x.dataset.t===bvTab; x.classList.toggle("active",on); x.setAttribute("aria-selected",on?"true":"false"); });
@@ -1521,6 +1521,8 @@ function bvLight(k){ let id=null,yaw=null; if(k&&/^m_/.test(k)){ const m=BODY_MU
   if(id===bvLit) return; bvLit=id; AV3.light(id); if(yaw!=null) bvTurn(yaw); }
 const BV_SEE={"Upper Traps":Math.PI,Serratus:Math.PI/4,Obliques:Math.PI/4,"Triceps Lateral Head":Math.PI*.7,Brachialis:Math.PI/3,"Vastus Lateralis":Math.PI/4,"Tibialis Anterior":Math.PI/6,"Forearm Extensors":Math.PI*.6};
 // a tap on the body while the muscles are being shaped: to that muscle's slider
+// the single muscle under a tap, always one of the group that was tapped
+function bvHead(g){ const own=BODY_MUS.flatMap(([,ms])=>ms).filter(m=>m[3]===g).map(m=>m[0]); return AV3.headAt(own.length?own:null); }
 function bvJump(id){ if(!id) return; if(bvPart!=="mus"){ bvPart="mus"; renderBodyAdj(); } const r=$("bva_"+mKey(id)); if(!r) return; bvLight(mKey(id));
   const row=r.closest(".arow"); document.querySelectorAll("#bvAdj .arow.at").forEach(x=>x.classList.remove("at")); row.classList.add("at"); row.scrollIntoView({block:"center",behavior:bvReduce()?"auto":"smooth"}); }
 (function(){ const sh=$("sheetBody"); if(!sh) return;
@@ -8958,6 +8960,7 @@ Object.defineProperties(window, {
   build: { get: () => build, configurable: true },
   bvDraw: { get: () => bvDraw, configurable: true },
   bvLight: { get: () => bvLight, configurable: true },
+  bvHead: { get: () => bvHead, configurable: true },
   bvOpen: { get: () => bvOpen, configurable: true },
   bvSel: { get: () => bvSel, set: v => { bvSel = v; }, configurable: true },
   bw: { get: () => bw, configurable: true },
