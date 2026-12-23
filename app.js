@@ -1320,17 +1320,24 @@ function personalBody(){ const g=id=>{ const m=mLatest(id); return m?m.v:null; }
 // standing at the top of the page with its muscles tinted by this week's sets. On the 3D body a tap on a muscle opens
 // its panel in the card (sets, tape trend, grow / protect / measure); a tap on the text opens the balance sheet ----
 let avPick=null, av3Failed=false;
-// ANSUR II medians, as in FIG's REF; acro and delt are the biacromial and bideltoid breadths, forearm the forearm's
-// girth taken 1.5 cm under ANSUR's flexed median (the figure's arms hang relaxed)
-// the face: head circumference, menton–sellion length and interpupillary breadth (ANSUR II medians, cm); jaw: the
+// the standard body: the medians of the fit adults in ANSUR II (US Army, 2012), as shares of stature. Fit: at most 40 years
+// old; men with 9–16% body fat and a fat-free mass index of 21.2–24 (206 of 4,082; medians: BMI 25.6, 14% fat), women with
+// 23–31% and a BMI of 21–24.5 (275 of 1,986; BMI 22.4, 29%); body fat from the girths (the Navy formula, which reads women
+// high). acro and delt: the biacromial and bideltoid breadths; thighU, thighL: the thigh under the buttock and above the
+// kneecap, thigh the mean of the two; arm: .92 of the flexed one, forearm: 1.5 cm under the flexed one (the figure's arms
+// hang relaxed). nat: the natural waist, .974 (men) and .916 (women) of the waist at the navel (the 1988 survey, DOD-HDBK-743A,
+// tables 190 and 191); uafa: the upper arm's length over the forearm's, joint to joint (de Leva 1996); elbow and kneeg,
+// the girths at the elbow (hanging) and the knee: the 1988 survey, tables 54 and 106;
+// abv: the crown above the shoulder joints, which puts the points of the shoulders at ANSUR's acromial height (143.3, 133.0)
+// the face: head height, chin to crown (the 1988 survey, table 121), head breadth and circumference, menton–sellion length and interpupillary breadth (ANSUR II medians, cm); jaw: the
 // bigonial over the bizygomatic breadth (an adult CT sample: men 106.0 / 137.6 mm, women 97.7 / 128.3 mm)
-const AV_FACE={m:{circ:57.4,msl:12.3,ipd:6.4,jaw:.77},f:{circ:56,msl:11.3,ipd:6.2,jaw:.76}};
-const AV_REF={m:{H:175.5,sit:91.8,knee:55.3,span:181.2,neck:39.5,chest:105.6,waist:93.7,hips:101.7,thigh:51.6,calf:39.2,arm:32.8,acro:41.5,delt:50.9,forearm:29.5},
-              f:{H:162.6,sit:85.7,knee:51,span:165.7,neck:32.8,chest:94,waist:85.2,hips:101.8,thigh:50.6,calf:37.2,arm:28,acro:36.5,delt:45,forearm:24.8}};
-// the 3D body's inputs: targets in cm that AV3 fits the body to. Without tape, the median adult of that sex and height
-// (ANSUR II), its girths moved by weight (the fat-mass index when body fat is known, else the BMI) and muscle (the
+const AV_FACE={m:{hh:23.2,hb:15.5,circ:57.4,msl:12.3,ipd:6.4,jaw:.77},f:{hh:21.8,hb:14.7,circ:56,msl:11.3,ipd:6.2,jaw:.76}};
+const AV_REF={m:{H:175.5,sit:91.9,knee:55.2,span:182.1,abv:34.9,neck:39.5,chest:101.4,waist:82.5,nat:80.4,hips:97.7,thighU:60.2,thigh:50.1,thighL:40,kneeg:38.6,calf:38.6,ankle:22.8,arm:33,elbow:27.7,acro:41.8,delt:50.2,forearm:29.8,wrist:17.5,hand:19.4,foot:27.3,uafa:1.048},
+              f:{H:162.6,sit:85.7,knee:50.8,span:165.4,abv:33.2,neck:31.9,chest:87.9,waist:75.8,nat:69.4,hips:95.3,thighU:57,thigh:47.5,thighL:37.9,kneeg:36,calf:36,ankle:21.1,arm:26.1,elbow:23.4,acro:36.4,delt:42.8,forearm:23.9,wrist:15.3,hand:18,foot:24.5,uafa:1.042}};
+// the 3D body's inputs: targets in cm that AV3 fits the body to. Without tape, the standard fit adult of that sex and height
+// (AV_REF), its girths moved by weight (the fat-mass index when body fat is known, else the BMI) and muscle (the
 // fat-free mass index, else the stated experience), or by the person's own settings in the Adjust sheet (build, muscle,
-// shoulders, hips, legs); each tape measurement, where taken, sets its part exactly. dlen and kg (against the median)
+// shoulders, hips, legs); each tape measurement, where taken, sets its part exactly. dlen and kg (against the standard)
 // stay for the flat figure and the tests.
 // the Adjust sheet's settings: build and muscle (overall), then each proportion, −1 … +1 around the standard (0)
 const BODY_FACE=[["size","Head size","Smaller","Bigger"],["width","Face width","Narrower","Wider"],["jaw","Jaw","Narrower","Wider"],["chin","Chin length","Shorter","Longer"],["proj","Chin","Further back","Further forward"],["nose","Nose","Flatter","Longer"],["nosew","Nose width","Narrower","Wider"],["lips","Lips","Thinner","Fuller"],["mouthw","Mouth width","Narrower","Wider"],["mouth","Mouth height","Lower","Higher"],["cheeks","Cheekbones","Flatter","Stronger"],["eyes","Eye spacing","Closer","Wider"],["eyesize","Eye size","Smaller","Bigger"],["brows","Brows","Lower","Higher"],["forehead","Forehead","Sloped","Upright"],["crown","Back of the head","Flatter","Rounder"]];
@@ -1359,20 +1366,21 @@ const BODY_PROP={shoulders:{k:.08,tape:null},chest:{k:.12,tape:"chest"},waist:{k
   thighs:{k:.15,tape:"thigh"},calves:{k:.12,tape:"calf"},neck:{k:.10,tape:"neck"},legs:{k:0,tape:"knee"},armlen:{k:.03,tape:"span"}};
 function bodyAdj(){ const a=settings.bodyAdj||{}, o={}; BODY_ADJ_KEYS.forEach(k=>{ o[k]=typeof a[k]==="number"?a[k]:null; }); return o; }
 function avatarBody(){ const pb=personalBody(),sx=pb.sex,R=AV_REF[sx],H=pb.H||(sx==="f"?162.6:175.5),k=H/R.H,m2=(H/100)*(H/100),adj=bodyAdj(),A=x=>adj[x]||0;
-  const kg=bw&&bw.length&&settings.heightCm?bwNow():null, bf=+settings.bodyfatPct||0, ref=sx==="f"?22.5:24, cl=(v,a,c)=>Math.max(a,Math.min(c,v));
+  // build (wt) runs in BMI from the standard's: −1 at BMI 18.6 (men) or 17.4 (women), +1 at 40 or 36.4, fat and lean mass
+  // moving together as they do across ANSUR II (per BMI point: up, .6 fat and .4 lean in men, .83 and .17 in women; down,
+  // .45 and .55, .65 and .35). Muscle (lift) is the lean mass beyond that, ±1 for ±5 kg/m²
+  const kg=bw&&bw.length&&settings.heightCm?bwNow():null, bf=+settings.bodyfatPct||0, fw=sx==="f", ref=fw?22.4:25.6, up=fw?14:14.4, dn=fw?5:7, cl=(v,a,c)=>Math.max(a,Math.min(c,v)), un=d=>d>=0?d/up:d/dn;
   let wt=0, lift=0;
-  if(kg && bf>2 && bf<60){ const fmi=kg*bf/100/m2, ffmi=kg*(1-bf/100)/m2, f0=sx==="f"?6.8:4.8;
-    wt=fmi>=f0?(fmi-f0)/(sx==="f"?8:7):-(f0-fmi)/(sx==="f"?3:2.5); lift=(ffmi-(sx==="f"?15:19))/(sx==="f"?5:6); }
-  else { if(kg){ const bmi=kg/m2; wt=bmi>=ref?(bmi-ref)/12:-(ref-bmi)/6; } lift={beginner:.1,intermediate:.25,advanced:.4}[settings.exp]||0; }
-  const est0={build:+cl(wt,-1,1).toFixed(2), muscle:+cl(lift,0,1).toFixed(2)};
+  if(kg && bf>2 && bf<60){ const df=kg*bf/100/m2-(fw?6.5:3.6), dl=kg*(1-bf/100)/m2-(fw?16:22), pf=df>=0?(fw?.83:.6):(fw?.65:.45), d=df/pf; wt=un(d); lift=(dl-(1-pf)*d)/5; }
+  else { if(kg) wt=un(kg/m2-ref); lift={intermediate:.05,advanced:.2}[settings.exp]||0; }
+  const est0={build:+cl(wt,-1,1).toFixed(2), muscle:+cl(lift,-1,1).toFixed(2)};
   if(adj.build!=null) wt=adj.build; if(adj.muscle!=null) lift=adj.muscle;
-  wt=cl(wt,-1,1); lift=cl(lift,0,1);
-  // each girth against the median by build (wt: −1 about BMI 17, +1 about BMI 40), from anthropometric ratios at those
-  // extremes (slimmer side, heavier side); men gain at the waist, women at the hips and thighs. Muscle adds where
-  // muscle is (arms, shoulders, chest, thighs, calves, neck); the shoulders' bony breadth stays
-  const K=sx==="f"?{neck:[.10,.14],chest:[.12,.20],waist:[.22,.34],hips:[.16,.32],thigh:[.20,.36],calf:[.14,.18],arm:[.20,.32],forearm:[.12,.18],delt:[.08,.14],acro:[0,0]}
-                  :{neck:[.12,.17],chest:[.14,.22],waist:[.24,.40],hips:[.14,.26],thigh:[.20,.30],calf:[.14,.17],arm:[.20,.34],forearm:[.12,.20],delt:[.08,.16],acro:[0,0]};
-  const MU={neck:.10,chest:.10,waist:-.02,hips:.02,thigh:.08,calf:.06,arm:.18,forearm:.10,delt:.12,acro:0},gf=x=>1+(wt<0?K[x][0]:K[x][1])*wt+MU[x]*lift;
+  wt=cl(wt,-1,1); lift=cl(lift,-1,1);
+  // each girth's change at build −1 and +1, and with muscle ±1: least squares over ANSUR II's 4,082 men and 1,986 women, on
+  // the fat-mass and fat-free mass indices; the bones' breadth stays
+  const K=fw?{neck:[.05,.18],chest:[.085,.32],waist:[.14,.44],hips:[.10,.27],thigh:[.13,.32],calf:[.12,.22],arm:[.135,.37],forearm:[.085,.22],delt:[.065,.22],acro:[0,0],wrist:[.05,.10],ankle:[.08,.14]}
+            :{neck:[.095,.19],chest:[.145,.27],waist:[.19,.42],hips:[.135,.24],thigh:[.18,.27],calf:[.13,.22],arm:[.20,.27],forearm:[.13,.18],delt:[.11,.19],acro:[0,0],wrist:[.05,.10],ankle:[.07,.14]};
+  const MU={neck:.11,chest:.085,waist:-.02,hips:.05,thigh:.105,calf:.11,arm:.18,forearm:.14,delt:.09,acro:0,wrist:.07,ankle:.09},gf=x=>1+(wt<0?K[x][0]:K[x][1])*wt+MU[x]*lift;
   // the proportion sliders, each on its own part
   const P=x=>1+BODY_PROP[x].k*A(x),est={neck:gf("neck")*P("neck"), chest:gf("chest")*P("chest"), waist:gf("waist")*P("waist"), hips:gf("hips")*P("hips"), thigh:gf("thigh")*P("thighs"),
     calf:gf("calf")*P("calves"), arm:gf("arm")*P("arms"), forearm:gf("forearm")*P("forearms"), delt:gf("delt")*(1+.08*A("shoulders")), acro:1+.07*A("shoulders")};
@@ -1385,11 +1393,15 @@ function avatarBody(){ const pb=personalBody(),sx=pb.sex,R=AV_REF[sx],H=pb.H||(s
   const held=(fr.a?0:seg.a)+(fr.s?0:seg.s),free=seg.a*fr.a+seg.t*fr.t+seg.s*fr.s,fill=(H-held)/free,A1=fr.a?seg.a*fr.a*fill:seg.a,S1=fr.s?seg.s*fr.s*fill:seg.s;
   cm.sit=+(A1+.05*H).toFixed(1); cm.knee=+(S1+.03*H).toFixed(1); cm.span=+(pb.span||R.span*k*(1+.273*(bone.uarm-1)+.264*(bone.farm-1)+.233*(bone.hand-1)+.23*.07*A("shoulders"))).toFixed(1);
   if(!pb.chest) cm.chest=+(cm.chest*(1+.5*(bone.ribs-1))).toFixed(1); if(!pb.hips) cm.hips=+(cm.hips*(1+.5*(bone.pelvis-1))).toFixed(1);
+  // the parts that follow another: the natural waist less marked on a heavier body, the thigh's two ends with its middle
+  const nr=R.nat/R.waist, tm=cm.thigh/R.thigh, B1=v=>+v.toFixed(1); cm.nat=B1(cm.waist*(nr+(1-nr)*.8*Math.max(0,wt))); cm.thighU=B1(R.thighU*tm); cm.thighL=B1(R.thighL*tm*bone.knee);
+  cm.abv=B1(R.abv*k*(1+.24*(bone.neck-1))); cm.kneeg=B1(R.kneeg*tm*bone.knee); cm.elbow=B1(R.elbow*k*Math.sqrt(cm.arm*cm.forearm/(R.arm*R.forearm*k*k))*bone.elbow); 
+  cm.ankle=B1(R.ankle*k*gf("ankle")*bone.ankle); cm.wrist=B1(R.wrist*k*gf("wrist")*bone.wrist); cm.hand=B1(R.hand*k*bone.hand); cm.foot=B1(R.foot*k*bone.foot); cm.uafa=+(R.uafa*bone.uarm/bone.farm).toFixed(3);
   const ds=pb.sit?pb.sit-R.sit*k:0, dk=pb.knee?pb.knee-R.knee*k:0, da=pb.span?(pb.span-R.span*k)/2:0;
   const face={full:+(wt*.6+lift*.1).toFixed(2)}; BODY_FACE.forEach(([k])=>{ face[k]=A("f_"+k); });
   // the face's fitted measures, moved by the person's own face settings (so a setting moves its target, not against the fit)
   const hk=Math.pow(k,.35),FR=AV_FACE[sx];
-  cm.face={circ:+(FR.circ*hk*(1+.08*A("f_size"))).toFixed(2), msl:+(FR.msl*hk+1.0*A("f_chin")).toFixed(2), ipd:+(FR.ipd*hk+.7*A("f_eyes")).toFixed(2), jaw:+(FR.jaw*(1+.1*A("f_jaw"))).toFixed(3), proj:+(-.5+(A("f_proj")<0?.8:.5)*A("f_proj")).toFixed(2), lm:+((FR.msl*hk+1.0*A("f_chin"))*.27+.6*A("f_mouth")).toFixed(2)};   // lm: the lower lip to the chin's bottom, 27% of the nose root to the chin (the mesh's nose is long: more left no upper lip); proj: the chin's point 5 mm behind the lower lip's line (the median profile), half a centimetre more at most
+  cm.face={hb:+(FR.hb*hk*(1+.08*A("f_size"))).toFixed(2), hh:+(FR.hh*hk*(1+.08*A("f_size"))+1.0*A("f_chin")).toFixed(2), circ:+(FR.circ*hk*(1+.08*A("f_size"))).toFixed(2), msl:+(FR.msl*hk+1.0*A("f_chin")).toFixed(2), ipd:+(FR.ipd*hk+.7*A("f_eyes")).toFixed(2), jaw:+(FR.jaw*(1+.1*A("f_jaw"))).toFixed(3), proj:+(-.5+(A("f_proj")<0?.8:.5)*A("f_proj")).toFixed(2), lm:+((FR.msl*hk+1.0*A("f_chin"))*.27+.6*A("f_mouth")).toFixed(2)};   // lm: the lower lip to the chin's bottom, 27% of the nose root to the chin (the mesh's nose is long: more left no upper lip); proj: the chin's point 5 mm behind the lower lip's line (the median profile), half a centimetre more at most
   const hr=settings.avatarHair||{};
   const msz={}; BODY_MUS.forEach(([,ms])=>ms.forEach(m=>{ const v=musAdj(adj,m); if(v) msz[m[0]]=+v.toFixed(2); }));
   const boned=Object.keys(bone).some(x=>bone[x]!==1), hold=Object.keys(est).filter(x=>pb[x]!=null);
@@ -1460,7 +1472,7 @@ function closeBodyView(){ if(!bvOpen) return; AV3.focusFace(false); bvLight(null
   else done(); }
 // (re)draws the body in the sheet: a change of shape reshapes it, else only the colours and the selection update
 function bvDraw(){ const cv=$("bvCanvas"); if(!cv) return; const {tint}=avTints();
-  return AV3.show(cv, avatarBody(), bvTab==="adj"?{}:tint, g=>{ if(bvTab==="adj"){ const id=bvHead(g); AV3.select(null); if(g) bvJump(id); return; } bvSel=g; if(bvTab!=="mus"){ bvTab="mus"; renderBodyTabs(); } else renderBodyMus(); }, ()=>bvDraw())
+  return AV3.show(cv, avatarBody(), bvTab==="adj"?{}:tint, g=>{ if(bvTab==="adj"){ const id=bvHead(g); AV3.select(null); if(g) bvJump(id); return; } bvSel=g; if(bvTab!=="mus"){ bvTab="mus"; renderBodyTabs(); } else renderBodyMus(); }, ()=>bvDraw(), {calm:bvTab==="adj"})
     .then(()=>{ AV3.select(bvTab==="adj"?null:bvSel); }).catch(()=>{ av3Failed=true; closeBodyView(); }); }
 function bvGo(t){ if(t===bvTab) return; bvTab=t; bvLight(null); AV3.focusFace(t==="adj"&&bvPart==="face"); renderBodyTabs(); bvDraw(); }   // the shape is judged on a plain body, without the week's colours
 function renderBodyTabs(){ document.querySelectorAll("#bvTabs .s").forEach(x=>{ const on=x.dataset.t===bvTab; x.classList.toggle("active",on); x.setAttribute("aria-selected",on?"true":"false"); });
@@ -1474,7 +1486,7 @@ function renderBodyMus(){ const box=$("bvMus"); if(!box) return; const det=avTin
 // the Adjust tab: each slider shows its end labels; build and muscle start where weight and training put them ("Auto")
 // hairstyles: the faded undercut is the "Peaky Blinders" cut (long on top, combed back; the sides faded to the skin)
 const BV_HAIR=[["","None"],["buzz","Buzz cut"],["short","Short"],["undercut","Faded undercut"],["long","Long"],["buns","Buns"]];
-const BV_OVERALL=[["build","Build","Slimmer","Heavier",-1,1],["muscle","Muscle","Less","More",0,1]];
+const BV_OVERALL=[["build","Build","Slimmer","Heavier",-1,1],["muscle","Muscle","Less","More",-1,1]];
 const BV_GIRTHS=[["chest","Chest","Smaller","Bigger"],["waist","Waist","Narrower","Wider"],["hips","Hips","Narrower","Wider"],["arms","Upper arms","Thinner","Thicker"],["forearms","Forearms","Thinner","Thicker"],
   ["thighs","Thighs","Thinner","Thicker"],["calves","Calves","Thinner","Thicker"],["neck","Neck","Thinner","Thicker"]];
 // the Adjust tab, in four parts, each with its own reset. Overall: body, height, build, muscle, then the girths; Muscles:
@@ -1494,7 +1506,7 @@ function renderBodyAdj(){ const box=$("bvAdj"); if(!box) return; const adj=bodyA
     BV_OVERALL.forEach(([k,lab,a,b,lo,hi])=>{ const v=adj[k]!=null?adj[k]:est[k]; h+=row(k,lab,a,b,lo,hi,(+v).toFixed(2),adj[k]==null?"Auto":"",.05); });
     h+='<div class="bvsec">Girths</div>';
     BV_GIRTHS.forEach(([k,lab,a,b])=>{ const t=BODY_PROP[k].tape,taped=t&&pb[t]!=null; h+=row(k,lab,a,b,-1,1,(adj[k]||0).toFixed(2),taped?"Tape":(adj[k]?"":"Standard"),.05,taped); });
-    hint='Each part starts at the median adult of your height (ANSUR II). Tape measurements, where you have taken them, set those parts exactly. Height and body are also used for your body stats.'; }
+    hint='Each part starts at the standard for a fit adult of your height (the medians of the fit people in ANSUR II, a survey of 6,068 US soldiers). Tape measurements, where you have taken them, set those parts exactly. Height and body are also used for your body stats.'; }
   else if(bvPart==="mus"){ h+='<p class="bvhint">Tap a muscle on the body to jump to it.</p>';
     BODY_MUS.forEach(([sec,ms])=>{ h+='<div class="bvsec">'+sec+'</div>'; ms.forEach(m=>{ const v=musAdj(adj,m),t=MUS_TAPE[m[3]]; h+=row(mKey(m[0]),m[1],"Smaller","Bigger",-1,1,v.toFixed(2),t&&pb[t]!=null?"Girth from tape":(v?"":"Standard"),.05,false,m[2]); }); });
     hint='Where a tape measurement sets a girth, that girth stays as measured and the muscle changes its shape.'; }

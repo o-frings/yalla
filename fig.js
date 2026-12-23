@@ -1156,7 +1156,7 @@ const FIG=(function(){
       // and set down so the bench's lower end rests on the floor
       lie(j){const c=Math.cos(60*R),s=Math.sin(60*R),rv=d=>v3(d.x*c-d.y*s,d.x*s+d.y*c,d.z);
         const pts=["Hc","Sc"],arr=["sh","sa","hip","kn","an","el","wr"];pts.forEach(k=>j[k]=rv(j[k]));arr.forEach(k=>{if(j[k]) j[k]=j[k].map(rv);});j.u=rv(j.u);j.l=rv(j.l);
-        const off=17.8*BK.s,dn=vm(j.l,-1),L=SEG.shin+SEG.thigh+14,B=sv=>va(va(j.Hc,vm(j.u,sv)),vm(dn,off));let lo=1e9;for(let sv=-L;sv<=SEG.torso+34;sv+=2) lo=Math.min(lo,B(sv).y-6);
+        const off=18.4*BK.s,dn=vm(j.l,-1),L=SEG.shin+SEG.thigh+14,B=sv=>va(va(j.Hc,vm(j.u,sv)),vm(dn,off));let lo=1e9;for(let sv=-L;sv<=SEG.torso+34;sv+=2) lo=Math.min(lo,B(sv).y-6);
         const sh=v3(40,2-lo,0),mv=p=>va(p,sh);pts.forEach(k=>j[k]=mv(j[k]));arr.forEach(k=>{if(j[k]) j[k]=j[k].map(mv);});j.board={a:B(-L),b:B(SEG.torso+34),dn,sh};j.legf=j.u;return j;},
       scene(j,t,ph,bad,o){const mode=o.mode||"db",m=this.M[mode],pts=[];for(let i=0;i<=10;i++){const q=this.pose(i/10,0,false,o);pts.push(PJ(q.wr[mode==="lying"?1:0]));}
         let back=mode==="lying"?"":ground(-90,90),front="";const P=m.P?v3(m.P[0],m.P[1],m.P[2]):null;
@@ -1472,14 +1472,14 @@ const FIG=(function(){
     kneel:{vb:"-60 -200 180 206", tempo:[2.2,.4,1.2,.8], glow:t=>t, stretch:["Hamstrings"], caps:[0,1,2,-1],
       cues:["Hips locked, body straight from the knees.","Lower as slowly as you can.","Pull back up with the hamstrings."], badText:"Don’t bend at the hips to shorten the lever.",
       M:{nordic:{a0:0,a1:65,h:0},ghr:{a0:90,a1:0,h:92},rev:{a0:0,a1:-45,h:0}},
-      pose(t,ph,bad,o){o=o||{};const m=this.M[o.mode||"nordic"],h=m.h*BK.s,K={x:0,y:-h-6*BK.s},A={x:-SEG.shin,y:K.y+1*BK.s},th=lerp(m.a0,m.a1,t),pk=bad?(m.a1<0?-1:1)*30*smooth01(Math.sin(Math.PI*Math.min(1,t*1.4))):0;
+      pose(t,ph,bad,o){o=o||{};const m=this.M[o.mode||"nordic"],h=m.h*BK.s,K={x:0,y:-h-(m.h?6:9.5)*BK.s},A={x:-SEG.shin,y:K.y+1*BK.s},th=lerp(m.a0,m.a1,t),pk=bad?(m.a1<0?-1:1)*30*smooth01(Math.sin(Math.PI*Math.min(1,t*1.4))):0;
         const H=seg(K,SEG.thigh,th),tb=th+pk,S=seg(H,SEG.torso,tb),u={x:Math.sin(tb*R),y:-Math.cos(tb*R)},fw={x:-u.y,y:u.x},Wr={x:S.x+fw.x*16*BK.s-u.x*12*BK.s,y:S.y+fw.y*16*BK.s-u.y*12*BK.s};
         const toe=m.h?{x:A.x-4,y:A.y+14}:o.mode==="rev"?{x:A.x-15,y:A.y+3}:{x:A.x-13,y:A.y+5};
         return {Ak:A,toe,K,H,S,tb,E:elbowOf(S,Wr),Wr,tc:Math.abs(pk)>3?BAD:0};},
       scene(j,t,ph,bad,o){const m=this.M[o.mode||"nordic"],K=j.K,A=j.Ak;let back=ground(-55,120);
         if(m.h) back+='<rect x="'+f1(K.x+2)+'" y="'+f1(K.y+7*BK.s)+'" width="16" height="8" rx="4" fill="var(--fill)"/><rect x="'+f1(K.x+6)+'" y="'+f1(K.y+15*BK.s)+'" width="4" height="'+f1(-K.y-15*BK.s)+'" fill="var(--fill)"/>'
           +'<rect x="'+f1(A.x-14)+'" y="'+f1(A.y+8)+'" width="6" height="'+f1(-A.y-8)+'" fill="var(--fill)"/><rect x="'+f1(A.x-16)+'" y="'+f1(A.y-4)+'" width="10" height="16" rx="3" fill="var(--fill)"/>';
-        else back+='<rect x="-14" y="-4" width="'+f1(SEG.shin+8)+'" height="4" rx="2" fill="var(--fill)"/>'+(o.mode==="nordic"?'<rect x="'+f1(A.x-9)+'" y="'+f1(A.y-10)+'" width="12" height="7" rx="3.5" fill="var(--l3)"/>':"");
+        else back+='<rect x="'+f1(8-SEG.shin)+'" y="-4" width="'+f1(SEG.shin+8)+'" height="4" rx="2" fill="var(--fill)"/>'+(o.mode==="nordic"?'<rect x="'+f1(A.x-9)+'" y="'+f1(A.y-10)+'" width="12" height="7" rx="3.5" fill="var(--l3)"/>':"");
         const pts=[];for(let i=0;i<=8;i++) pts.push(this.pose(i/8,0,false,o).S);
         return {back, front:bad?"":trace(pts,ph<2?.6:.3)};}},
     // Hamstring curls from a bridge, lying on the back: the shoulders on the floor, the hips held up so shoulder, hip and
@@ -1832,7 +1832,7 @@ const FIG=(function(){
           return {Ak:A,toe:seg(A,14,th+lerp(0,95,q)-90),K,H,S,tb:-4,E,Wr,curve:bad?-6:0,tc:bad&&t>.2?BAD:0};}
         if(m.dragon){const S={x:0,y:-48*BK.s},L=SEG.torso+SEG.thigh+SEG.shin,a0=lerp(12,56,1-ease(t)),a=a0*R,d={x:Math.cos(a),y:-Math.sin(a)},H={x:S.x+d.x*SEG.torso,y:S.y+d.y*SEG.torso-(bad?7*Math.sin(Math.PI*t):0)},A0={x:S.x+d.x*L,y:S.y+d.y*L},lA=Math.hypot(A0.x-H.x,A0.y-H.y),e={x:(A0.x-H.x)/lA,y:(A0.y-H.y)/lA},K={x:H.x+e.x*SEG.thigh,y:H.y+e.y*SEG.thigh},A={x:H.x+e.x*(SEG.thigh+SEG.shin),y:H.y+e.y*(SEG.thigh+SEG.shin)};   // (the legs straight from wherever the hips are)
 
-          const tb=Math.atan2(S.x-H.x,-(S.y-H.y))/R,W={x:S.x-21*BK.s,y:S.y+6*BK.s};return {nk:Math.min(48,a0-4),Ak:A,toe:{x:A.x+d.x*3-d.y*12,y:A.y+d.y*3+d.x*12},K,H,S,tb,E:elbowOf(S,W),Wr:W,tc:bad&&t>.2?BAD:0,line:[S,A]};}
+          const tb=Math.atan2(S.x-H.x,-(S.y-H.y))/R,W={x:S.x-21*BK.s,y:S.y+6*BK.s};return {nk:Math.min(48,a0-4),Ak:A,toe:{x:A.x+e.x*11+e.y*6,y:A.y+e.y*11-e.x*6},K,H,S,tb,E:elbowOf(S,W),Wr:W,tc:bad&&t>.2?BAD:0,line:[S,A]};}
         // L-sit: the legs rise from the heels resting on the floor to level
         if(m.lsit){const Wr={x:0,y:-22*BK.s},q=ease(t),mk=tb=>{const S={x:Wr.x,y:Wr.y-(SEG.ua+ARM)*.985},H=seg(S,SEG.torso,180+tb),rest=180-Math.acos(Math.max(-1,Math.min(1,(-H.y-SEG.ankle-3)/(SEG.thigh+SEG.shin))))/R,th=lerp(rest,90,q),K=seg(H,SEG.thigh,th),A=seg(K,SEG.shin,th);return {Ak:A,toe:seg(A,14,th-90),K,H,S,tb,E:{x:S.x+(Wr.x-S.x)*SEG.ua/(SEG.ua+ARM),y:S.y+(Wr.y-S.y)*SEG.ua/(SEG.ua+ARM)},Wr};};
           let lo=-30,hi=30;const e=tb=>com(mk(tb),0).x-Wr.x,fa=e(lo);for(let i=0;i<34;i++){const md=(lo+hi)/2;if((e(md)<0)===(fa<0)) lo=md;else hi=md;}const j=mk((lo+hi)/2);if(bad){j.curve=8;j.tc=t>.2?BAD:0;}return j;}
@@ -1893,7 +1893,7 @@ const FIG=(function(){
         if(m.taps){j.E2=j.E;j.Wr2=j.Wr;j.palm2=0;const tap={x:S2.x+4*BK.s,y:S2.y+6*BK.s},lift=(1-Math.cos(2*Math.PI*q))/2;j.tapLift=q>.02?lift:0;if(q>.02){j.Wr={x:lerp(S2.x,tap.x,lift),y:lerp(-HFL*BK.s,tap.y,lift)};j.palmN=1-smooth01(lift/.4);if(j.palmN<=0){delete j.palm;delete j.palmN;}{const eb=elbowOf(S2,j.Wr),v=smooth01(lift/.12);j.E={x:lerp(j.E.x,eb.x,v),y:lerp(j.E.y,eb.y,v)};}}}
         if(m.climb){j.K2=j.K;j.A2=j.Ak;j.toe2=j.toe;// (the feet a little nearer the hands than in a plank, the hips level with the shoulders: the knee passes under them clear of the floor)
           const Hy=-56*BK.s,Hx=S2.x-Math.sqrt(Math.max(0,SEG.torso*SEG.torso-(Hy-S2.y)*(Hy-S2.y))),Lg=(SEG.shin+SEG.thigh)*.997,nA={x:Hx-Math.sqrt(Math.max(0,Lg*Lg-(Hy-j.A2.y)*(Hy-j.A2.y))),y:j.A2.y};H={x:Hx,y:Hy};j.H=H;j.A2=j.Ak=nA;j.toe2={x:nA.x+(ft.toe.x-ft.A.x),y:nA.y+(ft.toe.y-ft.A.y)};j.K2=kneeOf(nA,H);
-          const A1={x:H.x-14*BK.s,y:-22*BK.s},Af={x:lerp(j.Ak.x,A1.x,q),y:lerp(j.Ak.y,A1.y,q)-15*BK.s*Math.sin(Math.PI*q)};
+          const A1={x:H.x-17.5*BK.s,y:-20.5*BK.s},Af={x:lerp(j.Ak.x,A1.x,q),y:lerp(j.Ak.y,A1.y,q)-15*BK.s*Math.sin(Math.PI*q)};
           j.Ak=Af;j.K=kneeOf(Af,j.H);j.toe={x:Af.x+lerp(ft.toe.x-ft.A.x,3,q),y:Af.y+lerp(ft.toe.y-ft.A.y,14,q)};j.tb=Math.atan2(S2.x-j.H.x,-(S2.y-j.H.y))/R;}
         return j;},
       scene(j,t,ph,bad,o){const m=this.M[o.mode||"plank"];let back=ground(-175,118),front="";
@@ -3386,7 +3386,7 @@ const FIG=(function(){
     // a belt squat: the feet on two blocks, the weight on a pin hanging from the belt between them, the hands on a rail
     if(o.f==="machsquat"&&o.mode==="belt"){const gs=props.filter(q=>q.grip),W=hands[0].at,h=J.hip;props.length=0;props.push(...gripBar(W[1],W[2],sw*g+10,0,1));[-1,1].forEach(e=>box3([e*(sw*g+10),W[1]/2,W[2]],[2,W[1]/2,2],"pad"));
       ["L","R"].forEach(sd=>{const a=J[sd].leg.an,e=Math.sign(a[0])||1,H2=20*BK.s;box3([a[0]+e*4,H2/2,a[2]+5],[11.5,H2/2,17],"pad");});
-      const T=[0,h[1]-19,h[2]+15],B=[0,h[1]-36*BK.s,h[2]+13],ut=vn(vsub(J.sh,h)),ft=[0,-ut[2],ut[1]],bp=a=>[Math.sin(a)*18.4*BK.hips,h[1]+ut[1]*7+ft[1]*(Math.cos(a)*15.5+1.5),h[2]+ut[2]*7+ft[2]*(Math.cos(a)*15.5+1.5)];for(let i=0;i<20;i++){const a=bp(i*Math.PI/10),b=bp((i+1)*Math.PI/10),w=vn(vsub(b,a)),v=ut,u=[v[1]*w[2]-v[2]*w[1],v[2]*w[0]-v[0]*w[2],v[0]*w[1]-v[1]*w[0]];box3(a.map((x,k)=>(x+b[k])/2),[.5,3.6,Math.hypot(...vsub(b,a))/2+.25],"rub",u,v,w);}[-1,1].forEach(e=>props.push({k:"cyl",a:bp(e*.55),b:T,r:.7,col:"bar"}));props.push({k:"cyl",a:T,b:B,r:1.1,col:"bar"},{k:"cyl",a:B,b:[0,B[1]-3.6,B[2]],r:11,col:"plate"},{k:"cyl",a:[0,B[1]-4,B[2]],b:[0,B[1]-7.6,B[2]],r:11,col:"plate"});}
+      const T=[0,h[1]-19,h[2]+15],B=[0,h[1]-36*BK.s,h[2]+13],ut=vn(vsub(J.sh,h)),ft=[0,-ut[2],ut[1]],bp=a=>[Math.sin(a)*18.4*BK.hips,h[1]+ut[1]*11+ft[1]*(Math.cos(a)*15.5+1.5),h[2]+ut[2]*11+ft[2]*(Math.cos(a)*15.5+1.5)];for(let i=0;i<20;i++){const a=bp(i*Math.PI/10),b=bp((i+1)*Math.PI/10),w=vn(vsub(b,a)),v=ut,u=[v[1]*w[2]-v[2]*w[1],v[2]*w[0]-v[0]*w[2],v[0]*w[1]-v[1]*w[0]];box3(a.map((x,k)=>(x+b[k])/2),[.5,3.6,Math.hypot(...vsub(b,a))/2+.25],"rub",u,v,w);}[-1,1].forEach(e=>props.push({k:"cyl",a:bp(e*.55),b:T,r:.7,col:"bar"}));props.push({k:"cyl",a:T,b:B,r:1.1,col:"bar"},{k:"cyl",a:B,b:[0,B[1]-3.6,B[2]],r:11,col:"plate"},{k:"cyl",a:[0,B[1]-4,B[2]],b:[0,B[1]-7.6,B[2]],r:11,col:"plate"});}
     // a neck curl or extension: the plate lies on the head, wherever this body's head is, and the hands hold it there (the 3D view sets both)
     if(o.f==="neck"){for(let i=props.length-1;i>=0;i--) if(props[i].col!=="pad") props.splice(i,1);J.headPlate=o.mode==="ext"?-1:1;["L","R"].forEach(sd=>{J[sd]=Object.assign({},J[sd],{flat:{F:[0,0,1],N:[0,-1,0],free:1}});});J.pole=o.mode==="ext"?[1,.1,-.35]:[1,-.6,.2];}
     if(o.f==="walls"){const z=-14.5*BK.s;box3([0,118,z-2],[92,118,2],"pad");["L","R"].forEach(sd=>{const g=J[sd];J[sd]=Object.assign({},g,{flat:{F:vn(vsub(g.wr,g.el)),N:[0,0,1],free:1}});});}
@@ -3753,11 +3753,11 @@ const FIG=(function(){
       fig:{vb:v,yaw:v.yaw,at:()=>cur===me?pose3(name,(me.run?performance.now()-me.t0:me.held)/1000,me.bad):null,sample:c=>pose3(name,c,me.bad)}})
       .then(()=>{if(cur===me&&me.d3){svg.style.visibility="hidden";host.classList.add("is3d");}}).catch(()=>{if(cur===me) set3d(false);});}
   // a person's body: lengths from height, sitting height, knee height and arm span, depths from girths, each against the
-  // ANSUR II medians (US Army, 2012; 4,082 men and 1,986 women). Without measurements a woman gets the women's medians
+  // medians of the fit adults in ANSUR II (US Army, 2012; how they were chosen: AV_REF in app.js). Without measurements a woman gets the women's medians
   // (a slimmer neck and arms, a deeper chest, fuller hips and thighs for her height) and a man the reference at 180 cm.
   // The mid-thigh reference is the mean of the upper and lower thigh, the relaxed arm 0.92 of the flexed one.
-  const REF={m:{H:175.5,sit:91.8,knee:55.3,span:181.2,neck:39.5,chest:105.6,waist:93.7,hips:101.7,thigh:51.6,calf:39.2,arm:32.8,cd:25.3,wd:23.4,bd:24.6},
-             f:{H:162.6,sit:85.7,knee:51,span:165.7,neck:32.8,chest:94,waist:85.2,hips:101.8,thigh:50.6,calf:37.2,arm:28,cd:24.5,wd:20.9,bd:23.1}};
+  const REF={m:{H:175.5,sit:91.9,knee:55.2,span:182.1,neck:39.5,chest:101.4,waist:82.5,hips:97.7,thigh:50.1,calf:38.6,arm:33,cd:24,wd:20.6,bd:23},
+             f:{H:162.6,sit:85.7,knee:50.8,span:165.4,neck:31.9,chest:87.9,waist:75.8,hips:95.3,thigh:47.5,calf:36,arm:26.1,cd:22.5,wd:18.4,bd:21.4}};
   let own=false;   // true when the figure is drawn to the person's own height or measurements; with no data it is a standard body
   function setBody(b){b=b||{};own=!!(b.H||b.sit||b.knee||b.span||b.waist||b.chest||b.hips||b.neck||b.arm||b.thigh||b.calf);   // sex alone picks the standard woman: not the person's own body
     const M=REF.m,sx=b.sex==="f"?"f":"m",F=REF[sx],H=b.H||(sx==="f"?F.H:180),s=H/180,r=H/F.H,cl=(v,a,c)=>Math.max(a,Math.min(c,v));

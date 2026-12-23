@@ -41,7 +41,7 @@ const r=await pg.evaluate(async()=>{ const c=$("meBody").querySelector('canvas')
   out.taped={waist:!!$("bva_waist")&&$("bva_waist").disabled, chest:!!$("bva_chest")&&$("bva_chest").disabled, props:document.querySelectorAll('#bvAdj input.rng').length};
   document.querySelector('#bvParts [data-p="face"]').click(); out.taped.face=document.querySelectorAll('#bvAdj input[data-k^="f_"]').length; out.taped.faceN=BODY_FACE.length;
   closeBodyView(); return out; });
-for(const sex of ['male','female']){ const bad=r['fit_'+sex].filter(([k,t,m])=>Math.abs(t-m)>Math.max(1,t*.025)); ok(sex+': with no tape the body fits the ANSUR II median of its height (shoulder breadths, forearm, arm, chest, waist, hips, neck within 2.5%)', !bad.length, bad.length?bad:undefined); }
+for(const sex of ['male','female']){ const bad=r['fit_'+sex].filter(([k,t,m])=>Math.abs(t-m)>Math.max(1,t*.025)); ok(sex+': with no tape the body fits the standard fit adult of its height (shoulder breadths, forearm, arm, chest, waist, hips, neck within 2.5%)', !bad.length, bad.length?bad:undefined); }
 { const bad=Object.entries(r.dir).filter(([k,[d,b,u]])=>!(d<b-.3&&u>b+.3)); ok('each proportion slider moves its own part the right way (smaller at −1, bigger at +1)', !bad.length, bad.length?bad:r.dir); }
 ok("Head size changes the head (its height above the head joint: smaller, standard, bigger)", r.size[0]<r.size[1]-.3&&r.size[2]>r.size[1]+.3, r.size);
 ok('at the heaviest build the arms open out to clear the body', r.armx>.2, r.armx);

@@ -42,9 +42,16 @@ await pg.screenshot({path:'bodyedit-'+(process.argv[3]||'light')+'.png'});
 await pg.locator('#bvReset').click(); await pg.waitForTimeout(400);
 ok('resetting the muscles leaves the bones', await pg.evaluate(()=>settings.bodyAdj.b_thigh===.5&&settings.bodyAdj.m_Soleus==null), await pg.evaluate(()=>settings.bodyAdj));
 await pg.locator('#bvViews button[data-y="0"]').click(); await pg.waitForTimeout(1200);
-const jump=await pg.evaluate(async()=>{ const c=$('bvCanvas'),b=c.getBoundingClientRect(); let hit=null; for(let y=.2;y<.4&&!hit;y+=.01) for(let x=.4;x<.6&&!hit;x+=.02){ const g=AV3._pickAt(b.width*x,b.height*y); if(g>0&&AV3.NAMES[g]==='Chest') hit=[b.left+b.width*x,b.top+b.height*y]; } return hit; });
+const jump=await pg.evaluate(async()=>{ const c=$('bvCanvas'),b=c.getBoundingClientRect(); let hit=null; for(let y=.2;y<.4&&!hit;y+=.01) for(let x=.4;x<.6&&!hit;x+=.02){ const g=AV3._pickAt(b.width*x,b.height*y); const in2=AV3._pickAt(b.width*x,b.height*(y-.02)); if(g>0&&AV3.NAMES[g]==='Chest'&&in2>0&&AV3.NAMES[in2]==='Chest') hit=   // (inside the muscle, 2% from its edge: the body breathes between the look-up and the tap)
+      [b.left+b.width*x,b.top+b.height*y]; } return hit; });
 if(jump) await pg.mouse.click(jump[0],jump[1]); await pg.waitForTimeout(500);
 ok('a tap on the chest jumps to a chest slider', !!jump&&await pg.evaluate(()=>/^m_(Upper|Lower)_Chest$/.test((document.querySelector('#bvAdj .arow.at input')||{dataset:{}}).dataset.k||'')), jump);
 { const off=await pg.evaluate(()=>{ const c=$('bvCanvas'),b=c.getBoundingClientRect(),all=BODY_MUS.flatMap(([,ms])=>ms),bad=[]; let n=0; for(let y=.05;y<.98;y+=.01) for(let x=.2;x<.8;x+=.02){ const g=AV3._pickAt(b.width*x,b.height*y),G=g>0&&AV3.NAMES[g]; if(!G||!all.some(m=>m[3]===G)) continue; n++; const id=bvHead(G),m=all.find(m=>m[0]===id); if(!m||m[3]!==G) bad.push([G,id]); } return {n,bad}; });
   ok('every tap leads to a muscle of the group under the finger, at its edges too', off.n>200&&!off.bad.length, off); }
+// a slider dragged while the body stands, shifts its weight or poses: the hips, knees and feet never jump
+const jumps=await pg.evaluate(async()=>{ const bi=AV3._info().bi,J=['pelvis','thigh_l','calf_l','calf_r','foot_l','foot_r','ball_l','ball_r'],X=()=>{ const o=AV3._sim(1/60,1/60)[0].X; return J.map(j=>o[bi[j]].slice()); },far=(a,b)=>Math.max(...a.map((p,i)=>Math.hypot(...p.map((v,c)=>v-b[i][c])))),out={}; AV3._freeze(true);
+  for(const key of ['b_torso','b_thigh']) for(const start of ['stand','weight on one leg','pose']){ settings.bodyAdj={}; if(start!=='stand'){ await AV3.show($('bvCanvas'),avatarBody(),{},()=>{},()=>{},{}); if(start==='pose'){ AV3._startPose('frontDoubleBiceps'); AV3._sim(2.2,1/30); } else for(let i=0;i<200&&Math.abs(AV3._idle().w)<.9;i++) AV3._sim(.1,1/30); }
+    await bvDraw(); let a=X(),mx=0; for(let v=.05;v<=1.001;v+=.05){ settings.bodyAdj={[key]:+v.toFixed(2)}; await bvDraw(); const b=X(); mx=Math.max(mx,far(a,b)); a=b; } AV3._sim(5,1/30); out[key+', '+start]=[+mx.toFixed(2),+Math.abs(AV3._idle().w).toFixed(2),!!AV3._idle().pose]; }
+  settings.bodyAdj={}; AV3._freeze(false); await bvDraw(); return out; });
+ok('dragging a length slider never makes the legs jump (under 1.5 cm a step), and the body then stands evenly', Object.values(jumps).every(([m,w,p])=>m<1.5&&w<.02&&!p), jumps);
 ok('no page errors', s.errs.length===0, s.errs); await s.close();
