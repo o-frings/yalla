@@ -1326,14 +1326,16 @@ let avPick=null, av3Failed=false;
 // high). acro and delt: the biacromial and bideltoid breadths; thighU, thighL: the thigh under the buttock and above the
 // kneecap, thigh the mean of the two; arm: .92 of the flexed one, forearm: 1.5 cm under the flexed one (the figure's arms
 // hang relaxed). nat: the natural waist, .974 (men) and .916 (women) of the waist at the navel (the 1988 survey, DOD-HDBK-743A,
-// tables 190 and 191); uafa: the upper arm's length over the forearm's, joint to joint (de Leva 1996); elbow and kneeg,
+// tables 190 and 191); uafa: the upper arm's length over the forearm's, joint to joint (between de Leva 1996, 1.048 and 1.042, and ANSUR's elbow height); elbow and kneeg,
 // the girths at the elbow (hanging) and the knee: the 1988 survey, tables 54 and 106;
+// armL: the arm from shoulder joint to wrist, which puts the wrist and the elbow of a hanging arm near ANSUR's heights (83.6 and 109.7,
+// 79.1 and 102.2; de Leva's segments give 56.0 and 50.5); the arm span alone left the arms 3 to 4 cm short, as the mesh's shoulders do not narrow when the arms go out;
 // abv: the crown above the shoulder joints, which puts the points of the shoulders at ANSUR's acromial height (143.3, 133.0)
 // the face: head height, chin to crown (the 1988 survey, table 121), head breadth and circumference, menton–sellion length and interpupillary breadth (ANSUR II medians, cm); jaw: the
 // bigonial over the bizygomatic breadth (an adult CT sample: men 106.0 / 137.6 mm, women 97.7 / 128.3 mm)
 const AV_FACE={m:{hh:23.2,hb:15.5,circ:57.4,msl:12.3,ipd:6.4,jaw:.77},f:{hh:21.8,hb:14.7,circ:56,msl:11.3,ipd:6.2,jaw:.76}};
-const AV_REF={m:{H:175.5,sit:91.9,knee:55.2,span:182.1,abv:34.9,neck:39.5,chest:101.4,waist:82.5,nat:80.4,hips:97.7,thighU:60.2,thigh:50.1,thighL:40,kneeg:38.6,calf:38.6,ankle:22.8,arm:33,elbow:27.7,acro:41.8,delt:50.2,forearm:29.8,wrist:17.5,hand:19.4,foot:27.3,uafa:1.048},
-              f:{H:162.6,sit:85.7,knee:50.8,span:165.4,abv:33.2,neck:31.9,chest:87.9,waist:75.8,nat:69.4,hips:95.3,thighU:57,thigh:47.5,thighL:37.9,kneeg:36,calf:36,ankle:21.1,arm:26.1,elbow:23.4,acro:36.4,delt:42.8,forearm:23.9,wrist:15.3,hand:18,foot:24.5,uafa:1.042}};
+const AV_REF={m:{H:175.5,sit:91.9,knee:55.2,span:182.1,abv:34.9,neck:39.5,chest:101.4,waist:82.5,nat:80.4,hips:97.7,thighU:60.2,thigh:50.1,thighL:40,kneeg:38.6,calf:38.6,ankle:22.8,arm:33,elbow:27.7,acro:41.8,delt:50.2,forearm:29.8,wrist:17.5,hand:19.4,foot:27.3,uafa:1.06,armL:55.8},
+              f:{H:162.6,sit:85.7,knee:50.8,span:165.4,abv:33.2,neck:31.9,chest:87.9,waist:75.8,nat:69.4,hips:95.3,thighU:57,thigh:47.5,thighL:37.9,kneeg:36,calf:36,ankle:21.1,arm:26.1,elbow:23.4,acro:36.4,delt:42.8,forearm:23.9,wrist:15.3,hand:18,foot:24.5,uafa:1.055,armL:50.3}};
 // the 3D body's inputs: targets in cm that AV3 fits the body to. Without tape, the standard fit adult of that sex and height
 // (AV_REF), its girths moved by weight (the fat-mass index when body fat is known, else the BMI) and muscle (the
 // fat-free mass index, else the stated experience), or by the person's own settings in the Adjust sheet (build, muscle,
@@ -1357,13 +1359,14 @@ const BODY_BONE=[["Lengths",[["torso","Torso","Shorter","Longer",.08],["neck","N
 const bKey=k=>k==="shoulders"?k:"b_"+k;
 const MUS_TAPE={Chest:"chest",Biceps:"arm",Triceps:"arm",Core:"waist",Glutes:"hips",Quads:"thigh",Hamstrings:"thigh",Adductors:"thigh",Calves:"calf",Neck:"neck"};
 const mKey=g=>"m_"+g.replace(/ /g,"_");
-const BODY_ADJ_KEYS=["build","muscle","shoulders","chest","waist","hips","arms","forearms","thighs","calves","neck","legs","armlen"].concat(BODY_FACE.map(f=>"f_"+f[0])).concat(BODY_GRP.map(mKey)).concat(BODY_MUS.flatMap(([,ms])=>ms.map(m=>mKey(m[0]))).filter(k=>!BODY_GRP.some(g=>mKey(g)===k))).concat(BODY_BONE.flatMap(([,bs])=>bs.map(b=>bKey(b[0]))).filter(k=>k!=="shoulders"));
+const BODY_ADJ_KEYS=["build","fat","muscle","shoulders","chest","waist","hips","arms","forearms","thighs","calves","neck","legs","armlen"].concat(BODY_FACE.map(f=>"f_"+f[0])).concat(BODY_GRP.map(mKey)).concat(BODY_MUS.flatMap(([,ms])=>ms.map(m=>mKey(m[0]))).filter(k=>!BODY_GRP.some(g=>mKey(g)===k))).concat(BODY_BONE.flatMap(([,bs])=>bs.map(b=>bKey(b[0]))).filter(k=>k!=="shoulders"));
 // a muscle's setting: its own, else its group's; a bone's: its own, else what the old "Legs" and "Arm length" sliders said
 const musAdj=(adj,m)=>{ const v=adj[mKey(m[0])]; return v!=null?v:(m[3]&&adj[mKey(m[3])])||0; };
 const boneAdj=(adj,k)=>{ const v=adj[bKey(k)]; return v!=null?v:k==="thigh"||k==="shin"?(adj.legs||0)*.5:k==="uarm"||k==="farm"?(adj.armlen||0)*.65:0; };
 // each proportion's reach either way (a share of its target), and the tape site that overrides it
 const BODY_PROP={shoulders:{k:.08,tape:null},chest:{k:.12,tape:"chest"},waist:{k:.18,tape:"waist"},hips:{k:.12,tape:"hips"},arms:{k:.15,tape:"arm"},forearms:{k:.12,tape:null},
   thighs:{k:.15,tape:"thigh"},calves:{k:.12,tape:"calf"},neck:{k:.10,tape:"neck"},legs:{k:0,tape:"knee"},armlen:{k:.03,tape:"span"}};
+const BODY_FAT={m:[4,33],f:[18,50]};   // the body-fat slider's ends (%)
 function bodyAdj(){ const a=settings.bodyAdj||{}, o={}; BODY_ADJ_KEYS.forEach(k=>{ o[k]=typeof a[k]==="number"?a[k]:null; }); return o; }
 function avatarBody(){ const pb=personalBody(),sx=pb.sex,R=AV_REF[sx],H=pb.H||(sx==="f"?162.6:175.5),k=H/R.H,m2=(H/100)*(H/100),adj=bodyAdj(),A=x=>adj[x]||0;
   // build (wt) runs in BMI from the standard's: −1 at BMI 18.6 (men) or 17.4 (women), +1 at 40 or 36.4, fat and lean mass
@@ -1373,9 +1376,16 @@ function avatarBody(){ const pb=personalBody(),sx=pb.sex,R=AV_REF[sx],H=pb.H||(s
   let wt=0, lift=0;
   if(kg && bf>2 && bf<60){ const df=kg*bf/100/m2-(fw?6.5:3.6), dl=kg*(1-bf/100)/m2-(fw?16:22), pf=df>=0?(fw?.83:.6):(fw?.65:.45), d=df/pf; wt=un(d); lift=(dl-(1-pf)*d)/5; }
   else { if(kg) wt=un(kg/m2-ref); lift={intermediate:.05,advanced:.2}[settings.exp]||0; }
-  const est0={build:+cl(wt,-1,1).toFixed(2), muscle:+cl(lift,-1,1).toFixed(2)};
-  if(adj.build!=null) wt=adj.build; if(adj.muscle!=null) lift=adj.muscle;
-  wt=cl(wt,-1,1); lift=cl(lift,-1,1);
+  const est0={muscle:+cl(lift,-1,1).toFixed(2)}, FT=BODY_FAT[sx];
+  if(adj.muscle!=null) lift=adj.muscle; wt=cl(wt,-1,1); lift=cl(lift,-1,1); est0.build=+wt.toFixed(2);
+  // the body-fat percentage of a build w at muscle l, by the same lines; a set percentage finds its build from the
+  // person's own, a man's added weight then three quarters fat (the soldiers' .6 needed a BMI of 47 for 35%); where the
+  // leanest or heaviest build is not enough, the muscle that gives it
+  const fatOf=(w,l)=>{ const d=w*(w>=0?up:dn),p=w>=0?(fw?.83:.6):(fw?.65:.45),f=(fw?6.5:3.6)+p*d,m=(fw?16:22)+(1-p)*d+5*l; return 100*f/(f+m); };
+  const seek=(f,t,rise)=>{ let a=-1,c=1; for(let i=0;i<24;i++){ const m=(a+c)/2; if((f(m)<t)===rise) a=m; else c=m; } return (a+c)/2; };
+  if(adj.fat!=null){ const t=cl(adj.fat,FT[0],FT[1]); const w0=Math.max(0,wt),l0=lift,L=w=>l0-(fw?0:.6)*Math.max(0,w-w0); wt=seek(w=>fatOf(w,L(w)),t,true); lift=cl(L(wt),-1,1); est0.build=+wt.toFixed(2); if(Math.abs(fatOf(wt,lift)-t)>.2) lift=seek(l=>fatOf(wt,l),t,false); }
+  else if(adj.build!=null) wt=cl(adj.build,-1,1);
+  est0.fat=Math.round(cl(adj.fat!=null?adj.fat:fatOf(wt,lift),FT[0],FT[1]));
   // each girth's change at build −1 and +1, and with muscle ±1: least squares over ANSUR II's 4,082 men and 1,986 women, on
   // the fat-mass and fat-free mass indices; the bones' breadth stays
   const K=fw?{neck:[.05,.18],chest:[.085,.32],waist:[.14,.44],hips:[.10,.27],thigh:[.13,.32],calf:[.12,.22],arm:[.135,.37],forearm:[.085,.22],delt:[.065,.22],acro:[0,0],wrist:[.05,.10],ankle:[.08,.14]}
@@ -1392,6 +1402,7 @@ function avatarBody(){ const pb=personalBody(),sx=pb.sex,R=AV_REF[sx],H=pb.H||(s
   const sit0=pb.sit||R.sit*k,knee0=pb.knee||R.knee*k,seg={a:sit0-.05*H,t:1.08*H-sit0-knee0,s:knee0-.03*H},fr={a:pb.sit?0:.66*bone.torso+.10*bone.neck+.24,t:bone.thigh,s:pb.knee?0:bone.shin};
   const held=(fr.a?0:seg.a)+(fr.s?0:seg.s),free=seg.a*fr.a+seg.t*fr.t+seg.s*fr.s,fill=(H-held)/free,A1=fr.a?seg.a*fr.a*fill:seg.a,S1=fr.s?seg.s*fr.s*fill:seg.s;
   cm.sit=+(A1+.05*H).toFixed(1); cm.knee=+(S1+.03*H).toFixed(1); cm.span=+(pb.span||R.span*k*(1+.273*(bone.uarm-1)+.264*(bone.farm-1)+.233*(bone.hand-1)+.23*.07*A("shoulders"))).toFixed(1);
+  cm.armL=+(R.armL*k*(1+.514*(bone.uarm-1)+.486*(bone.farm-1))+(pb.span?(pb.span-R.span*k)/2:0)).toFixed(1);
   if(!pb.chest) cm.chest=+(cm.chest*(1+.5*(bone.ribs-1))).toFixed(1); if(!pb.hips) cm.hips=+(cm.hips*(1+.5*(bone.pelvis-1))).toFixed(1);
   // the parts that follow another: the natural waist less marked on a heavier body, the thigh's two ends with its middle
   const nr=R.nat/R.waist, tm=cm.thigh/R.thigh, B1=v=>+v.toFixed(1); cm.nat=B1(cm.waist*(nr+(1-nr)*.8*Math.max(0,wt))); cm.thighU=B1(R.thighU*tm); cm.thighL=B1(R.thighL*tm*bone.knee);
@@ -1486,7 +1497,7 @@ function renderBodyMus(){ const box=$("bvMus"); if(!box) return; const det=avTin
 // the Adjust tab: each slider shows its end labels; build and muscle start where weight and training put them ("Auto")
 // hairstyles: the faded undercut is the "Peaky Blinders" cut (long on top, combed back; the sides faded to the skin)
 const BV_HAIR=[["","None"],["buzz","Buzz cut"],["short","Short"],["undercut","Faded undercut"],["long","Long"],["buns","Buns"]];
-const BV_OVERALL=[["build","Build","Slimmer","Heavier",-1,1],["muscle","Muscle","Less","More",-1,1]];
+const BV_FAT=["Body fat","Leaner","More"], BV_OVERALL=[["build","Build","Slimmer","Heavier",-1,1],["muscle","Muscle","Less","More",-1,1]];
 const BV_GIRTHS=[["chest","Chest","Smaller","Bigger"],["waist","Waist","Narrower","Wider"],["hips","Hips","Narrower","Wider"],["arms","Upper arms","Thinner","Thicker"],["forearms","Forearms","Thinner","Thicker"],
   ["thighs","Thighs","Thinner","Thicker"],["calves","Calves","Thinner","Thicker"],["neck","Neck","Thinner","Thicker"]];
 // the Adjust tab, in four parts, each with its own reset. Overall: body, height, build, muscle, then the girths; Muscles:
@@ -1495,7 +1506,13 @@ const BV_GIRTHS=[["chest","Chest","Smaller","Bigger"],["waist","Waist","Narrower
 // that muscle's slider.
 const BV_PARTS=[["all","Overall"],["mus","Muscles"],["bone","Bones"],["face","Face & hair"]];
 let bvPart="all", bvLit=null;
-const bvKeys=part=>part==="all"?["build","muscle"].concat(BV_GIRTHS.map(g=>g[0])):part==="mus"?BODY_ADJ_KEYS.filter(k=>/^m_/.test(k)):part==="bone"?["shoulders","legs","armlen"].concat(BODY_ADJ_KEYS.filter(k=>/^b_/.test(k))):BODY_ADJ_KEYS.filter(k=>/^f_/.test(k));
+const bvKeys=part=>part==="all"?["build","fat","muscle"].concat(BV_GIRTHS.map(g=>g[0])):part==="mus"?BODY_ADJ_KEYS.filter(k=>/^m_/.test(k)):part==="bone"?["shoulders","legs","armlen"].concat(BODY_ADJ_KEYS.filter(k=>/^b_/.test(k))):BODY_ADJ_KEYS.filter(k=>/^f_/.test(k));
+// where the body-fat slider's own value comes from, and the sliders that follow one another: body fat sets the build
+// (the muscle stays), the build or the muscle sets the body fat
+const bvFatNote=()=>+settings.bodyfatPct>2&&bw&&bw.length&&settings.heightCm&&bodyAdj().build==null&&bodyAdj().muscle==null?"Auto":"Estimate";
+function bvFollow(k){ if(k!=="fat"&&k!=="build"&&k!=="muscle"&&k!=="height") return; const est=avatarBody().est, adj=bodyAdj(), put=(x,v,note)=>{ const r=$("bva_"+x); if(!r) return; r.value=v; r.style.cssText=bvFill(+r.min,+r.max,+r.value); const s=r.closest(".arow").querySelector("small"); if(s) s.textContent=note; };
+  if(k!=="fat"){ put("fat",est.fat,adj.fat!=null?"":bvFatNote()); } if(k!=="build"&&adj.build==null) put("build",est.build,"Auto");
+  const f=$("bvFt"); if(f) f.textContent=est.fat+"%"; }
 function renderBodyAdj(){ const box=$("bvAdj"); if(!box) return; const adj=bodyAdj(), est=avatarBody().est, pb=personalBody(), sx=settings.sex==="female"?"female":"male", H=settings.heightCm||(sx==="female"?162.6:175.5);
   const row=(k,lab,a,b,lo,hi,val,note,step,off,where)=>'<div class="arow'+(off?' off':'')+'"><div class="ah"><label for="bva_'+k+'">'+lab+(where?' <i>'+esc(where)+'</i>':'')+'</label><small>'+(note||'')+'</small></div>'
     +'<input class="rng" type="range" id="bva_'+k+'" data-k="'+k+'" min="'+lo+'" max="'+hi+'" step="'+(step||.05)+'" value="'+val+'"'+(off?' disabled':'')+' style="'+bvFill(lo,hi,val)+'"><div class="ends"><span>'+a+'</span><span>'+b+'</span></div></div>';
@@ -1503,10 +1520,11 @@ function renderBodyAdj(){ const box=$("bvAdj"); if(!box) return; const adj=bodyA
   let h='<div class="seg bvparts" id="bvParts" role="tablist" aria-label="What to adjust">'+BV_PARTS.map(([p,l])=>'<div class="s'+(p===bvPart?' active':'')+'" data-p="'+p+'" role="tab" tabindex="0" aria-selected="'+(p===bvPart)+'">'+l+'</div>').join('')+'</div>', hint='';
   if(bvPart==="all"){ h+='<div class="arow"><div class="ah"><span>Body</span></div><div class="seg" id="bvSex"><div class="s'+(sx==="male"?' active':'')+'" data-sex="male" role="button" tabindex="0">Man</div><div class="s'+(sx==="female"?' active':'')+'" data-sex="female" role="button" tabindex="0">Woman</div></div></div>';
     h+=row("height","Height <b id=\"bvHt\">"+Math.round(H)+" cm</b>","140","210",140,210,Math.round(H),settings.heightCm?"":"Standard",1);
+    { const [lo,hi]=BODY_FAT[sx==="female"?"f":"m"]; h+=row("fat",BV_FAT[0]+' <b id="bvFt">'+est.fat+'%</b>',BV_FAT[1],BV_FAT[2],lo,hi,est.fat,adj.fat!=null?"":bvFatNote(),1); }
     BV_OVERALL.forEach(([k,lab,a,b,lo,hi])=>{ const v=adj[k]!=null?adj[k]:est[k]; h+=row(k,lab,a,b,lo,hi,(+v).toFixed(2),adj[k]==null?"Auto":"",.05); });
     h+='<div class="bvsec">Girths</div>';
     BV_GIRTHS.forEach(([k,lab,a,b])=>{ const t=BODY_PROP[k].tape,taped=t&&pb[t]!=null; h+=row(k,lab,a,b,-1,1,(adj[k]||0).toFixed(2),taped?"Tape":(adj[k]?"":"Standard"),.05,taped); });
-    hint='Each part starts at the standard for a fit adult of your height (the medians of the fit people in ANSUR II, a survey of 6,068 US soldiers). Tape measurements, where you have taken them, set those parts exactly. Height and body are also used for your body stats.'; }
+    hint='Each part starts at the standard for a fit adult of your height (the medians of the fit people in ANSUR II, a survey of 6,068 US soldiers). Tape measurements, where you have taken them, set those parts exactly. Height and body are also used for your body stats. Body fat here changes only the mannequin and keeps its muscle; the number in your profile stays as it is.'; }
   else if(bvPart==="mus"){ h+='<p class="bvhint">Tap a muscle on the body to jump to it.</p>';
     BODY_MUS.forEach(([sec,ms])=>{ h+='<div class="bvsec">'+sec+'</div>'; ms.forEach(m=>{ const v=musAdj(adj,m),t=MUS_TAPE[m[3]]; h+=row(mKey(m[0]),m[1],"Smaller","Bigger",-1,1,v.toFixed(2),t&&pb[t]!=null?"Girth from tape":(v?"":"Standard"),.05,false,m[2]); }); });
     hint='Where a tape measurement sets a girth, that girth stays as measured and the muscle changes its shape.'; }
@@ -1547,7 +1565,8 @@ function bvJump(id){ if(!id) return; if(bvPart!=="mus"){ bvPart="mus"; renderBod
   const adj=$("bvAdj"), redraw=()=>{ if(!bvRaf) bvRaf=requestAnimationFrame(()=>{ bvRaf=0; bvDraw(); }); };
   adj.addEventListener("input",e=>{ const r=e.target.closest("input.rng"); if(!r) return; const k=r.dataset.k,v=+r.value; AV3.focusFace(/^f_/.test(k)); bvLight(k); r.style.cssText=bvFill(+r.min,+r.max,v);
     if(k==="height"){ settings.heightCm=v; const l=$("bvHt"); if(l) l.textContent=v+" cm"; }
-    else { settings.bodyAdj=Object.assign({},settings.bodyAdj||{},{[k]:v}); const sm=r.closest(".arow").querySelector("small"); if(sm) sm.textContent=""; $("bvReset").disabled=false; }
+    else { settings.bodyAdj=Object.assign({},settings.bodyAdj||{},{[k]:v}); if(k==="fat") delete settings.bodyAdj.build; if(k==="build") delete settings.bodyAdj.fat; const sm=r.closest(".arow").querySelector("small"); if(sm) sm.textContent=""; $("bvReset").disabled=false; }
+    bvFollow(k);
     redraw(); });
   adj.addEventListener("change",async e=>{ if(e.target.closest("input.rng")){ await sset("settings",settings); if(e.target.dataset.k==="height") renderDash(); } });
   adj.addEventListener("click",async e=>{ const hs=e.target.closest("#bvHair .s,#bvBeard .s,#bvTone .s");

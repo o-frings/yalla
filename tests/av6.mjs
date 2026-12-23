@@ -4,10 +4,10 @@ const s=await boot(process.argv[2],{theme:process.argv[3]||'light'}); const pg=s
 await pg.evaluate(()=>{ showTab('me'); });
 await pg.waitForFunction(()=>document.querySelector('#meBody .avfig.ready'),null,{timeout:20000}).catch(()=>{});
 const r=await pg.evaluate(async()=>{ const c=$("meBody").querySelector('canvas'),out={};
-  const at=async(sex,adj)=>{ settings.sex=sex; settings.bodyAdj=adj; const b=avatarBody(); await AV3.show(c,b,{},()=>{}); const m=AV3._measure(); return {b,m:{...m,acro:2*m.shx+2,delt:2*(m.shx+m.dth)}}; };
+  const at=async(sex,adj)=>{ settings.sex=sex; settings.bodyAdj=adj; const b=avatarBody(); await AV3.show(c,b,{},()=>{}); const m=AV3._measure(); return {b,m:{...m,acro:2*m.shx+(sex==='female'?3:3.4),delt:2*(m.shx+m.dth)-2.6}}; };
   for(const sex of ['male','female']){ const {b,m}=await at(sex,{}); out['fit_'+sex]=['acro','delt','forearm','arm','chest','waist','hips','neck'].map(k=>[k,b.cm[k],+m[k].toFixed(1)]); }
   const base=(await at('male',{})).m, dir={};
-  const MAP={shoulders:'delt',chest:'chest',waist:'waist',hips:'hips',arms:'arm',forearms:'forearm',thighs:'thigh',calves:'calf',neck:'neck',armlen:'span'};
+  const MAP={shoulders:'delt',chest:'chest',waist:'waist',hips:'hips',arms:'arm',forearms:'forearm',thighs:'thigh',calves:'calf',neck:'neck',armlen:'armL'};
   for(const [k,site] of Object.entries(MAP)){ const up=(await at('male',{[k]:1})).m[site],dn=(await at('male',{[k]:-1})).m[site]; dir[k]=[+dn.toFixed(1),+base[site].toFixed(1),+up.toFixed(1)]; }
   { const up=(await at('male',{legs:1})).m,dn=(await at('male',{legs:-1})).m; dir.legs=[+dn.knee.toFixed(1),+base.knee.toFixed(1),+up.knee.toFixed(1)]; }
   out.dir=dir;
@@ -27,7 +27,7 @@ const r=await pg.evaluate(async()=>{ const c=$("meBody").querySelector('canvas')
   settings.avatarHair={}; await AV3.show(c,avatarBody(),{},()=>{}); out.hair.none=AV3._state().n;
   // flexing: holding the double-biceps pose swells the upper arm
   { const I=AV3._info(),bi=I.bi,armR=()=>{ const st=AV3._pose(AV3._info().clock),X=st.X,P=st.P,a=X[bi.upperarm_l],e=X[bi.lowerarm_l],d=[e[0]-a[0],e[1]-a[1],e[2]-a[2]],L=Math.hypot(...d);let s=0,k=0;
-      for(let v=0;v<I.n;v++){ if(I.wi[4*v]!==bi.upperarm_l) continue; const q=[P[3*v]-a[0],P[3*v+1]-a[1],P[3*v+2]-a[2]],u=(q[0]*d[0]+q[1]*d[1]+q[2]*d[2])/(L*L); if(Math.abs(u-.55)>.08) continue; s+=Math.hypot(q[0]-d[0]*u,q[1]-d[1]*u,q[2]-d[2]*u); k++; } return s/k; };
+      for(let v=0;v<I.n;v++){ if(I.wi[4*v]!==bi.upperarm_l) continue; const q=[P[3*v]-a[0],P[3*v+1]-a[1],P[3*v+2]-a[2]],u=(q[0]*d[0]+q[1]*d[1]+q[2]*d[2])/(L*L); if(Math.abs(u-.55)>.15) continue; s+=Math.hypot(q[0]-d[0]*u,q[1]-d[1]*u,q[2]-d[2]*u); k++; } return s/k; };
     const r0=armR(); AV3._startPose("frontDoubleBiceps"); AV3._sim(3.2,1/30); const r1=armR(); AV3._sim(6,1/30); out.flex=[+r0.toFixed(2),+r1.toFixed(2),+armR().toFixed(2)]; }
   // sizing one muscle: it grows its own measure and leaves the others; a taped group's slider rests
   { const mm=async adj=>{ settings.sex='male'; settings.bodyAdj=adj; settings.avatarHair={}; await AV3.show(c,avatarBody(),{},()=>{}); const x=AV3._measure(); return {arm:x.arm,chest:x.chest,calf:x.calf,hips:x.hips,waist:x.waist}; };

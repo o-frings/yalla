@@ -5,7 +5,7 @@ import { boot } from './lib.mjs';
 const ok=(n,c,x)=>console.log((c?'PASS ':'FAIL ')+n+(c||x===undefined?'':' :: '+JSON.stringify(x).slice(0,700)));
 const s=await boot(process.argv[2],{});
 const r=await s.pg.evaluate(async()=>{ measures.length=0; bw.length=0; settings.avatarHair={}; showTab('me'); openBodyView(null,'adj'); await new Promise(r=>setTimeout(r,900)); AV3._freeze(true);
-  const off=[], face=[], sec={}, KEYS=['neck','chest','nat','waist','hips','thighU','thigh','thighL','kneeg','calf','ankle','arm','elbow','forearm','wrist','hand','foot','uafa','span'];
+  const off=[], face=[], sec={}, KEYS=['neck','chest','nat','waist','hips','thighU','thigh','thighL','kneeg','calf','ankle','arm','elbow','forearm','wrist','hand','foot','uafa','armL'];
   for(const [n,sex,h,kg,adj] of [['man','male',175.5],['woman','female',162.6],['slim man','male',165,55],['heavy man','male',190,105],['slim woman','female',160,48],['heavy woman','female',175,85],['muscular man','male',180,0,{muscle:1}],['long torso','female',170,0,{b_torso:1}]]){
     settings.sex=sex; settings.heightCm=h; settings.bodyAdj=adj||{}; settings.bodyfatPct=null; settings.exp='beginner'; bw.length=0; if(kg) bw.push({d:Date.now(),kg}); await bvDraw();
     const T=avatarBody().cm, m=AV3._measure(), f=AV3._face(); KEYS.forEach(k=>{ const e=m[k]/T[k]-1; if(!(Math.abs(e)<=.02)) off.push(n+' '+k+' '+T[k]+' -> '+(m[k]||0).toFixed(1)); });

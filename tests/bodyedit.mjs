@@ -42,7 +42,7 @@ await pg.screenshot({path:'bodyedit-'+(process.argv[3]||'light')+'.png'});
 await pg.locator('#bvReset').click(); await pg.waitForTimeout(400);
 ok('resetting the muscles leaves the bones', await pg.evaluate(()=>settings.bodyAdj.b_thigh===.5&&settings.bodyAdj.m_Soleus==null), await pg.evaluate(()=>settings.bodyAdj));
 await pg.locator('#bvViews button[data-y="0"]').click(); await pg.waitForTimeout(1200);
-const jump=await pg.evaluate(async()=>{ const c=$('bvCanvas'),b=c.getBoundingClientRect(); let hit=null; for(let y=.2;y<.4&&!hit;y+=.01) for(let x=.4;x<.6&&!hit;x+=.02){ const g=AV3._pickAt(b.width*x,b.height*y); const in2=AV3._pickAt(b.width*x,b.height*(y-.02)); if(g>0&&AV3.NAMES[g]==='Chest'&&in2>0&&AV3.NAMES[in2]==='Chest') hit=   // (inside the muscle, 2% from its edge: the body breathes between the look-up and the tap)
+const jump=await pg.evaluate(async()=>{ const c=$('bvCanvas'),b=c.getBoundingClientRect(); let hit=null; for(let y=.2;y<.4&&!hit;y+=.01) for(let x=.4;x<.6&&!hit;x+=.02){ const g=AV3._pickAt(b.width*x,b.height*y); const in2=[[0,-.02],[0,.02],[-.02,0],[.02,0]].every(([p,q])=>{ const k=AV3._pickAt(b.width*(x+p),b.height*(y+q)); return k>0&&AV3.NAMES[k]==='Chest'; }); if(g>0&&AV3.NAMES[g]==='Chest'&&in2) hit=   // (inside the muscle, 2% from its edge on every side: the body breathes and sways between the look-up and the tap)
       [b.left+b.width*x,b.top+b.height*y]; } return hit; });
 if(jump) await pg.mouse.click(jump[0],jump[1]); await pg.waitForTimeout(500);
 ok('a tap on the chest jumps to a chest slider', !!jump&&await pg.evaluate(()=>/^m_(Upper|Lower)_Chest$/.test((document.querySelector('#bvAdj .arow.at input')||{dataset:{}}).dataset.k||'')), jump);
