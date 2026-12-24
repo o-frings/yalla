@@ -1480,13 +1480,13 @@ function openBodyView(sel,tab){ if(av3Failed||!AV3.supported()){ openMuscles(); 
   bvOpen=true; bvSel=sel||null; bvTab=tab||"mus"; openSheet("Body"); card&&card.classList.add("expanded"); bvDraw(); renderBodyTabs();
   const cv=$("bvCanvas"); if(cv&&r0&&!bvReduce()) bvFlip(cv,r0,false,460);
   bvMark(0); if(bvSel) setTimeout(()=>bvTurn(BV_FACE[bvSel]||0),400); }
-function closeBodyView(){ if(!bvOpen) return; AV3.focusFace(false); bvLight(null); const card=$("meBody"),src=card&&card.querySelector("canvas"),cv=$("bvCanvas");
+function closeBodyView(){ if(!bvOpen) return; AV3.focusFace(false); AV3.zoom(1); bvLight(null); const card=$("meBody"),src=card&&card.querySelector("canvas"),cv=$("bvCanvas");
   const done=()=>{ bvOpen=false; closeSheet("Body"); if(cv){ cv.style.transition="none"; cv.style.transform=""; } AV3.clear(); card&&card.classList.remove("expanded"); renderAvatar(); };
   if(cv&&src&&!bvReduce()){ bvFlip(cv,src.getBoundingClientRect(),true,320); $("sheetBody").classList.add("closing"); setTimeout(()=>{ $("sheetBody").classList.remove("closing"); done(); },300); }
   else done(); }
 // (re)draws the body in the sheet: a change of shape reshapes it, else only the colours and the selection update
 function bvDraw(){ const cv=$("bvCanvas"); if(!cv) return; const {tint}=avTints();
-  return AV3.show(cv, avatarBody(), bvTab==="adj"?{}:tint, g=>{ if(bvTab==="adj"){ const id=bvHead(g); AV3.select(null); if(g) bvJump(id); return; } bvSel=g; if(bvTab!=="mus"){ bvTab="mus"; renderBodyTabs(); } else renderBodyMus(); }, ()=>bvDraw(), {calm:bvTab==="adj"})
+  return AV3.show(cv, avatarBody(), bvTab==="adj"?{}:tint, g=>{ if(bvTab==="adj"){ const id=bvHead(g); AV3.select(null); if(g) bvJump(id); return; } bvSel=g; if(bvTab!=="mus"){ bvTab="mus"; renderBodyTabs(); } else renderBodyMus(); }, ()=>bvDraw(), {calm:bvTab==="adj",zoom:$("bvZoom")})
     .then(()=>{ AV3.select(bvTab==="adj"?null:bvSel); }).catch(()=>{ av3Failed=true; closeBodyView(); }); }
 function bvGo(t){ if(t===bvTab) return; bvTab=t; bvLight(null); AV3.focusFace(t==="adj"&&bvPart==="face"); renderBodyTabs(); bvDraw(); }   // the shape is judged on a plain body, without the week's colours
 function renderBodyTabs(){ document.querySelectorAll("#bvTabs .s").forEach(x=>{ const on=x.dataset.t===bvTab; x.classList.toggle("active",on); x.setAttribute("aria-selected",on?"true":"false"); });

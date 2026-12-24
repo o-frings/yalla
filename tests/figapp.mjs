@@ -142,12 +142,13 @@ ok('closing the sheet stops the animation', a===b);
 const st=await s.pg.evaluate(()=>{ const F=FIG._fam, out=[]; for(const t of [0,.5,1]){ const j=F.cablerow.pose(t,0,false), j0=F.cablerow.pose(0,0,false), d=Math.hypot(j.Wr.x-j.pul.x,j.Wr.y-j.pul.y)-Math.hypot(j0.Wr.x-j0.pul.x,j0.Wr.y-j0.pul.y);
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'); svg.innerHTML=FIG._frame('Seated Row',t,1,false); const r=svg.querySelector('.figstack'); out.push([+d.toFixed(1), +r.getAttribute('data-rise'), +r.getAttribute('y')]); } return out; });
 ok('cable: the weight stack rises by the handle travel (rope length kept)', st.every(([d,rise,y])=>Math.abs(d-rise)<0.15 && Math.abs(y-(-17-rise))<0.15) && st[2][1]>30, st);
-// peek: press and hold a row in the Add list
+// peek: press and hold a row in the Add list. The finger lifts once the preview is up, however slow the machine draws
+const hold=async(x,y)=>{ await s.pg.mouse.move(x,y); await s.pg.mouse.down(); await s.pg.waitForFunction(()=>{ const p=document.querySelector('.peek'); return p&&!p.hidden; },null,{timeout:15000}).catch(()=>{}); await s.pg.mouse.up(); await s.pg.waitForTimeout(400); };
 await s.pg.evaluate(()=>{ closeSheet('Info'); showTab('workout'); openAdd('plan'); }); await s.pg.waitForTimeout(500);
 await s.pg.locator('#addSearch').fill('romanian'); await s.pg.waitForTimeout(250);
 const row=s.pg.locator('#addList .exrow[data-ex="Romanian Deadlift"] .info'); const bb=await row.boundingBox();
 const before=await s.pg.evaluate(()=>activePlan().workouts[curWk].ex.length);
-await s.pg.mouse.move(bb.x+40,bb.y+bb.height/2); await s.pg.mouse.down(); await s.pg.waitForTimeout(650); await s.pg.mouse.up(); await s.pg.waitForTimeout(400);
+await hold(bb.x+40,bb.y+bb.height/2);
 const pk=await s.pg.evaluate(()=>{ const p=document.querySelector('.peek'); return {open:!!p&&!p.hidden, name:p&&p.querySelector('#peekName').textContent, fig:p&&!p.querySelector('#peekFig').hidden}; });
 const after=await s.pg.evaluate(()=>activePlan().workouts[curWk].ex.length);
 ok('peek: holding a row opens the preview with the figure, and does not add the exercise', pk.open && pk.name==='Romanian Deadlift' && pk.fig && after===before, {pk,before,after});
@@ -155,11 +156,13 @@ await s.pg.screenshot({path:'peek-'+theme+'.png'});
 await s.pg.mouse.click(10,10); await s.pg.waitForTimeout(300);
 ok('peek: a tap outside closes it', await s.pg.evaluate(()=>document.querySelector('.peek').hidden));
 const bb2=await s.pg.locator('#addList .exrow[data-ex="Romanian Deadlift"] .info').boundingBox();
-await s.pg.mouse.move(bb2.x+40,bb2.y+bb2.height/2); await s.pg.mouse.down(); await s.pg.waitForTimeout(150); await s.pg.mouse.move(bb2.x+40,bb2.y+bb2.height/2+30); await s.pg.waitForTimeout(500); await s.pg.mouse.up(); await s.pg.waitForTimeout(200);
-ok('peek: a press that moves (a scroll) is not a hold', await s.pg.evaluate(()=>{const p=document.querySelector('.peek');return p.hidden;}));
+// (the page itself moves the finger 100 ms after the press: a move sent from outside can reach a busy page after the hold time)
+const mv=await s.pg.evaluate(async([x,y])=>{ const t=document.elementFromPoint(x,y),ev=(k,dy)=>t.dispatchEvent(new PointerEvent(k,{bubbles:true,cancelable:true,clientX:x,clientY:y+dy,button:k==='pointermove'?-1:0,pointerType:'touch'}));
+  ev('pointerdown',0); const held=!!document.querySelector('.peeking'); await new Promise(r=>setTimeout(r,100)); ev('pointermove',30); await new Promise(r=>setTimeout(r,700)); const hidden=document.querySelector('.peek').hidden; ev('pointerup',30); return {held,hidden}; },[bb2.x+40,bb2.y+bb2.height/2]);
+ok('peek: a press that moves (a scroll) is not a hold', mv.held&&mv.hidden, mv);
 await s.pg.evaluate(()=>{ closeSheet('Add'); }); await s.pg.waitForTimeout(300);
 const hb=await s.pg.locator('#exlist .group[data-ex] .exhead .nm').first().boundingBox();
-await s.pg.mouse.move(hb.x+10,hb.y+hb.height/2); await s.pg.mouse.down(); await s.pg.waitForTimeout(650); await s.pg.mouse.up(); await s.pg.waitForTimeout(400);
+await hold(hb.x+10,hb.y+hb.height/2);
 const pk2=await s.pg.evaluate(()=>{ const p=document.querySelector('.peek'); return {open:!p.hidden, name:p.querySelector('#peekName').textContent, map:!!p.querySelector('#peekMap .bodymap'), fig:!p.querySelector('#peekFig').hidden}; });
 ok('peek: holding a workout card header works too (muscle map when there is no figure yet)', pk2.open && (pk2.fig || pk2.map), pk2);
 await s.pg.screenshot({path:'peek2-'+theme+'.png'});

@@ -19,4 +19,5 @@ What the suites cover:
 - `joints`, `spine`, `mussize`: every exercise's 3D joints within their ranges (av3.js JOINT_RANGE) and its elbows folding on their hinge, the low back neither rounded nor hyper-arched in any exercise, each muscle sized on its own.
 - `hangsmooth`: hanging lifts, presses, a pulldown and the burpee sampled about every drawn frame; the 3D shoulder, elbow and hand never step much further than the flat figure's own joints do.
 - `bodyedit`: the Adjust menu (Muscles, Body fat, Frame): every muscle and every bone has exactly one slider at any split, no part moves another's, settings from earlier versions keep their shape.
+- `zoom`: two fingers, the button and a double tap zoom the 3D body and the exercise figures (3D and flat); taps still find the muscle under them, and the enlarged body stands still.
 - `figsmooth`: every exercise's flat figure sampled every 0.01 s; no elbow pops past its hand and shoulder, and no shoulder, hip, hand or foot leaps.

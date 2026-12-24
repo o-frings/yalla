@@ -12,7 +12,7 @@ const SUITES = [
   ['av7',1],['av8',1],['av9',1],['coverage',0],
   ['batchB',1],['batchC',1],['batchD',1],['batchE',1],['batchF',1],['batchG',1],['batchH',1],['batchI',1],['batchJ',1],['batchK',1],['batchL',1],['batchM',1],['batchN',1],['batchO',1],
   ['figapp',1],
-  ['av6',0],['av5',0],['av3app',0],['avatar',0],['neck',0],['av4phys',0],['swkeep',0],['meas',0],['mmap',0],['own',0],['step4',0],['std',0],['final',0],['newex',0],['cardio2',0],['copyset',0],['sessbody',0],['suggest',0],['joints',0],['spine',0],['mussize',0],['bodyedit',0],['hangsmooth',0],['figsmooth',0],['floor',0],['shoulder',0],['proportions',0],['clip',0],['fibres',0],['poses',0],['selfhit',0],['backbar',0],
+  ['av6',0],['av5',0],['av3app',0],['avatar',0],['neck',0],['av4phys',0],['swkeep',0],['meas',0],['mmap',0],['own',0],['step4',0],['std',0],['final',0],['newex',0],['cardio2',0],['copyset',0],['sessbody',0],['suggest',0],['joints',0],['spine',0],['mussize',0],['bodyedit',0],['hangsmooth',0],['figsmooth',0],['floor',0],['zoom',0],['shoulder',0],['proportions',0],['clip',0],['fibres',0],['poses',0],['selfhit',0],['backbar',0],
   // the research models and their parity with the app's compact mirrors (no browser): judged by their exit code
   ['research/growth-model.test',2],['research/ledger.test',2],
 ];
@@ -21,7 +21,7 @@ const SUITES = [
 const PARTS = { figapp: 4 };
 // about how long a run takes, in seconds on GitHub's Macs, for those over half a minute: the long ones start first, and
 // the shards get equal shares. A guess that is off only costs time: every run is in exactly one shard whatever it says
-const SECS = { figapp: 260, spine: 360, clip: 270, av8: 260, floor: 230, selfhit: 230, joints: 190, bodyedit: 130, av7: 120, av3app: 100, fibres: 90, figsmooth: 80, poses: 80, av5: 60, av6: 55, hangsmooth: 50, coverage: 40, av9: 40, shoulder: 40, batchC: 40, batchB: 40 };
+const SECS = { figapp: 260, spine: 360, clip: 270, av8: 260, floor: 230, selfhit: 230, joints: 190, bodyedit: 130, av7: 120, av3app: 100, fibres: 90, figsmooth: 80, poses: 80, av5: 60, av6: 55, hangsmooth: 50, coverage: 40, av9: 40, shoulder: 40, zoom: 45, batchC: 40, batchB: 40 };
 
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(k); if (i < 0) return d; const v = args[i + 1]; args.splice(i, 2); return v; };
 const app = path.resolve(opt('--app', path.join(here, '..'))), jobs = +opt('--jobs', process.env.JOBS || 4), [shard, shards] = opt('--shard', '1/1').split('/').map(Number);

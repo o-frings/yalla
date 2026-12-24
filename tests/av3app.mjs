@@ -26,7 +26,8 @@ const ec=await pg.evaluate(()=>{ const c=$("meBody").querySelector('canvas').get
 await pg.evaluate(()=>AV3._freeze(0)); await pg.mouse.click(ec.x,ec.y); await pg.waitForTimeout(700);
 ok('a tap on empty space beside the figure opens the body view', await pg.evaluate(()=>bvOpen && $("sheetBody").classList.contains('show')));
 await pg.evaluate(()=>closeBodyView()); await pg.waitForTimeout(900);
-const k0=await pg.evaluate(()=>AV3._info().clock); await pg.waitForTimeout(1200); const k1=await pg.evaluate(()=>AV3._info().clock);
+// (the clock adds at most .1 s for each picture drawn, so a slow machine needs longer for the same movement)
+const k0=await pg.evaluate(()=>AV3._info().clock); await pg.waitForFunction(k=>AV3._info().clock-k>.8,k0,{timeout:20000}).catch(()=>{}); const k1=await pg.evaluate(()=>AV3._info().clock);
 ok('after the view closes, the card body keeps moving (idle and poses run)', k1-k0>.8, [k0,k1]);
 await pg.evaluate(()=>{ AV3._freeze(1); AV3._setYaw(0); }); await pg.waitForTimeout(150);
 // a tap on the card's chest opens the body view with the chest picked

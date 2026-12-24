@@ -493,10 +493,10 @@ const AV3=(function(){
   function idleKeep(o){ const s=seed; idleReset(); seed=s; const nb=idl.base,mv=(p,i)=>p&&p.map((x,c)=>x+nb[i].p[c]-o.base[i].p[c]),P=o.pose;
     idl=Object.assign({},o,{base:nb,feet:o.feet.map((f,i)=>Object.assign({},f,{p:mv(f.p,i),from:mv(f.from,i),to:mv(f.to,i)})),
       pose:P?Object.assign({},P,{from:P.from.map((f,i)=>Object.assign({},f,{p:mv(f.p,i)})),to:P.to.map((f,i)=>Object.assign({},f,{p:mv(f.p,i)}))}):P}); }
-  let calm=false;   // standing still to be looked at (the Adjust page): the weight settles on both feet, no steps and no poses
+  let calm=false;   // standing still to be looked at (the Adjust page, and whenever the picture is enlarged): the weight settles on both feet, no steps and no poses
   const ss=x=>{ x=Math.max(0,Math.min(1,x)); return x*x*(3-2*x); };
   function idleStep(dt){ const I=idl;
-    if(calm){ const p=I.pose; I.nextPose=Math.max(I.nextPose,4); if(p)letGo(p);   // a pose under way is let go of
+    if(calm||vz.z>1.01){ const p=I.pose; I.nextPose=Math.max(I.nextPose,4); if(p)letGo(p);   // a pose under way is let go of
       else if(I.wt>=1&&I.step<0){ I.hold=1.5; if(Math.abs(I.w)>.01){ I.wFrom=I.w; I.wTo=0; I.wt=0; I.wDur=1; } } }
     if(I.pose) posing(dt);
     else if(I.step<0&&I.wt>=1&&!react&&(I.nextPose-=dt)<=0) nextPose();
@@ -1148,7 +1148,30 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
   function view(){ const w=cv.clientWidth||300,h=cv.clientHeight||300,asp=w/h,tf=Math.tan(14*Math.PI/180),f=1/tf,fit=figVB&&FITP&&FITP.src===figSrc?fitView(asp,f):null,dist=fit?fit.D:figVB?Math.max(figVB.h[1]*1.1/tf,Math.hypot(figVB.h[0],figVB.h[2])*1.08/(tf*asp))*figK:Math.max(H*.585/tf,RW*1.08/(tf*asp))*zm,n=dist*.3,fa=dist*2;
     const P4=[f/asp,0,0,0, 0,f,0,0, 0,0,(fa+n)/(n-fa),-1, 0,0,2*fa*n/(n-fa),0], M=new Array(16);
     for(let c=0;c<4;c++) for(let r=0;r<4;r++) M[c*4+r]=P4[c*4+r]+(c===3?-dist*P4[8+r]-(fit?fit.ox*P4[r]+fit.oy*P4[4+r]:0):0);
+    for(let c=0;c<4;c++){ M[4*c]=vz.z*M[4*c]+vz.x*M[4*c+3]; M[4*c+1]=vz.z*M[4*c+1]+vz.y*M[4*c+3]; }
     return {PV:M,eye:[fit?fit.ox:0,fit?fit.oy:0,dist],dist,f,asp}; }
+  // the person's zoom: the picture enlarged z times (1 to ZMAX) and moved by x, y (half cards, so the card is always filled);
+  // the eye stays where it is, as with a longer lens. zbtn is the button that shows it: 1× > 2× > 4× and back
+  const ZMAX=4; let vz={z:1,x:0,y:0},vzTo=null,zbtn=null;
+  const zfit=v=>{ const z=Math.max(1,Math.min(ZMAX,v.z)),m=z-1; return {z,x:Math.max(-m,Math.min(m,v.x)),y:Math.max(-m,Math.min(m,v.y))}; };
+  const zlabel=(b,z)=>{ if(!b) return; const t=(Math.round(z*10)/10)+"×"; if(b.textContent===t) return; b.textContent=t; b.classList.toggle("on",z>1.01); b.setAttribute("aria-label","Zoom "+t+". Tap for "+znext(z)+"×"); };
+  const znext=z=>z<1.01?2:Math.abs(z-2)<.01?ZMAX:1;
+  function zset(v,ease){ v=zfit(v); if(ease&&!reduce()) vzTo=v; else { vz=v; vzTo=null; } if(cv&&zoomed.has(cv)) cv.style.touchAction=v.z>1?"none":""; zlabel(zbtn,v.z); kick(); }
+  const zoomed=new WeakSet();   // the canvases that can be zoomed
+  // two fingers on el (or a trackpad's pinch, or the wheel with Ctrl) zoom about the point between them and move the picture
+  // with them. o: get() and set(view), on() whether it may; returns whether a pinch has just been going on
+  function pinch(el,o){ const pts=new Map(); let s0=null,t1=-1e9,g0=null;
+    const at=e=>{ const r=el.getBoundingClientRect(); return [2*(e.clientX-r.left)/r.width-1,1-2*(e.clientY-r.top)/r.height,e.clientX,e.clientY]; };
+    const pair=()=>{ const [a,b]=[...pts.values()]; return {x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,d:Math.max(20,Math.hypot(a[2]-b[2],a[3]-b[3]))}; };
+    const about=(v,z,p,q)=>{ z=Math.max(1,Math.min(ZMAX,z)); return zfit({z,x:q.x-(p.x-v.x)/v.z*z,y:q.y-(p.y-v.y)/v.z*z}); };
+    el.addEventListener("pointerdown",e=>{ if(!o.on()) return; if(e.isPrimary) pts.clear(); pts.set(e.pointerId,at(e)); if(pts.size===2){ s0={p:pair(),v:o.get()}; pts.forEach((_,id)=>{ try{ el.setPointerCapture(id); }catch(_){} }); } });
+    el.addEventListener("pointermove",e=>{ if(!pts.has(e.pointerId)) return; pts.set(e.pointerId,at(e)); if(s0&&pts.size===2){ const q=pair(); t1=performance.now(); o.set(about(s0.v,s0.v.z*q.d/s0.p.d,s0.p,q)); } });
+    const up=e=>{ pts.delete(e.pointerId); if(s0){ s0=null; t1=performance.now(); } }; el.addEventListener("pointerup",up); el.addEventListener("pointercancel",up);
+    el.addEventListener("touchmove",e=>{ if(e.cancelable&&o.on()&&(e.touches.length>1||o.get().z>1)) e.preventDefault(); },{passive:false});   // the page must not scroll along
+    el.addEventListener("wheel",e=>{ if(!e.ctrlKey||!o.on()) return; e.preventDefault(); const p=at(e),q={x:p[0],y:p[1]},v=o.get(); o.set(about(v,v.z*Math.exp(-Math.max(-40,Math.min(40,e.deltaY))*.012),q,q)); },{passive:false});
+    el.addEventListener("gesturestart",e=>{ g0=!pts.size&&o.on()?o.get():null; });   // Safari's own event for a trackpad's pinch (fingers on glass come as pointers)
+    el.addEventListener("gesturechange",e=>{ if(!g0||pts.size) return; const p=at(e),q={x:p[0],y:p[1]}; o.set(about(g0,g0.z*e.scale,q,q)); });
+    return ()=>s0!==null||performance.now()-t1<350; }
   // a movement's camera: far enough back, and centred, so that everything the rep puts on screen (FITP: the body's joints
   // and the equipment at points round the rep, each with its radius) stays inside the card from the side it is seen from
   let FITP=null,fitK="",fitV=null;
@@ -1170,6 +1193,7 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
     if(Math.abs(vyaw)>.0005){ yaw+=vyaw; vyaw*=.92; more=true; }
     if(Math.abs(zmTo-zm)>.002){ zm+=(zmTo-zm)*(reduce()?1:.16); more=true; } else if(zm!==zmTo){ zm=zmTo; }
     if(yawTo!=null){ let d=yawTo-yaw; d=Math.atan2(Math.sin(d),Math.cos(d)); if(Math.abs(d)<.003||reduce()){ yaw=yawTo; yawTo=null; } else { yaw+=d*.18; more=true; } }
+    if(vzTo){ const d=Math.max(Math.abs(vzTo.z-vz.z),Math.abs(vzTo.x-vz.x),Math.abs(vzTo.y-vz.y)); if(d<.004){ vz=vzTo; vzTo=null; } else { ["z","x","y"].forEach(k=>{ vz[k]+=(vzTo[k]-vz[k])*.2; }); more=true; } }
     const live=visible&&!document.hidden&&!reduce()&&!frozen;
     if(live&&now-lastPose>=1000/FPS-2){ const dt=Math.min(.1,(now-(lastPose||now))/1000); clock+=dt; idleStep(dt); lastPose=now; pose(clock); }
     if(!live) lastPose=0;
@@ -1184,7 +1208,7 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
   let lastMus=null;
   // a tap that lands between two muscles (on the breastbone, along the midline) takes the one right beside it
   function pickAt(x,y){ const g=pickOne(x,y); if(g!==0) return g; const t0=lastTri,m0=lastMus; for(const d of [3,-3]){ const q=pickOne(x+d,y); if(q>0&&q!==HEAD) return q; } lastTri=t0; lastMus=m0; return g; }
-  function pickOne(x,y){ lastTri=-1; lastMus=null; let lu=0,lv=0; const v=view(),w=cv.clientWidth,h=cv.clientHeight,dx=(2*x/w-1)*v.asp/v.f,dy=(1-2*y/h)/v.f,Rm=rot(),W=new Float32Array(3*nDraw);
+  function pickOne(x,y){ lastTri=-1; lastMus=null; let lu=0,lv=0; const v=view(),w=cv.clientWidth,h=cv.clientHeight,dx=(2*x/w-1-vz.x)/vz.z*v.asp/v.f,dy=(1-2*y/h-vz.y)/vz.z/v.f,Rm=rot(),W=new Float32Array(3*nDraw);
     const C0=ctrNow(); for(let i=0;i<nDraw;i++){ const q=3*mdl.tri[i],a=P[q]-C0[0],b=P[q+1]-C0[1],c=P[q+2]-C0[2]; W[3*i]=Rm[0]*a+Rm[3]*b+Rm[6]*c; W[3*i+1]=Rm[1]*a+Rm[4]*b+Rm[7]*c; W[3*i+2]=Rm[2]*a+Rm[5]*b+Rm[8]*c; }
     const oz=v.dist; let best=1e9,hit=-1;
     for(let i=0;i<nDraw;i+=3){ const a=3*i,b=3*i+3,c=3*i+6,e1x=W[b]-W[a],e1y=W[b+1]-W[a+1],e1z=W[b+2]-W[a+2],e2x=W[c]-W[a],e2y=W[c+1]-W[a+1],e2z=W[c+2]-W[a+2];
@@ -1215,16 +1239,20 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
     const k=h.kind==="arm"?bi["upperarm_"+h.side]:h.kind==="head"?bi.Head:bi.spine_02,A=h.kind==="arm"?16:h.kind==="head"?12:7,c=S.X[k],p=[P[3*h.v],P[3*h.v+1],P[3*h.v+2]],r=sub(p,c);
     let ax=[r[1]*h.d[2]-r[2]*h.d[1],r[2]*h.d[0]-r[0]*h.d[2],r[0]*h.d[1]-r[1]*h.d[0]];const l=len(ax);if(l<1e-6) return 0;ax=ax.map(x=>x/l);
     turn(S,k,qaa(ax,A*w),c); return 0; }
+  // the button's steps: a standing body is enlarged about the chest, a movement about the middle of the card
+  function zstep(){ const v=vzTo||vz,z=znext(v.z),k=v.z>1?z/v.z:1; zset(z===1?{z:1,x:0,y:0}:v.z>1?{z,x:v.x*k,y:v.y*k}:{z,x:0,y:figVB||zm<.999?0:-.4*z},true); }
   function setPick(r){ pick=r; C=colors(); upC(); kick(); onPick&&onPick(pick?NAMES[pick]:null); }
   function bind(canvas){ let down=null,last=null,moved=false,lastTap=0;
-    canvas.addEventListener("pointerdown",e=>{ down={x:e.clientX,y:e.clientY}; last={x:e.clientX,y:e.clientY,t:performance.now()}; moved=false; vyaw=0; t0=0; });
+    pinch(canvas,{on:()=>canvas===cv&&zoomed.has(canvas),get:()=>vzTo||vz,set:v=>zset(v)});
+    canvas.addEventListener("pointerdown",e=>{ if(e.pointerType==="touch"&&!e.isPrimary){ down=null; vyaw=0; return; }   // a second finger: a pinch, neither a turn nor a tap
+      down={x:e.clientX,y:e.clientY}; last={x:e.clientX,y:e.clientY,t:performance.now()}; moved=false; vyaw=0; t0=0; });
     canvas.addEventListener("pointermove",e=>{ if(!down||!gl) return;
       if(!moved && Math.hypot(e.clientX-down.x,e.clientY-down.y)>6){ moved=true; try{ canvas.setPointerCapture(e.pointerId); }catch(_){} }
-      if(moved){ const dx=e.clientX-last.x,dy=e.clientY-last.y,now=performance.now(); yaw+=dx*.012; pitch=Math.max(-.3,Math.min(.4,pitch+dy*.004)); vyaw=dx*.012*Math.min(1,16/Math.max(1,now-last.t)); last={x:e.clientX,y:e.clientY,t:now}; kick(); } });
+      if(moved){ const dx=e.clientX-last.x,dy=e.clientY-last.y,now=performance.now(); yaw+=dx*.012; if(vz.z>1) zset({z:vz.z,x:vz.x,y:vz.y-2*dy/(canvas.clientHeight||300)}); else pitch=Math.max(-.3,Math.min(.4,pitch+dy*.004)); vyaw=dx*.012*Math.min(1,16/Math.max(1,now-last.t)); last={x:e.clientX,y:e.clientY,t:now}; kick(); } });
     canvas.addEventListener("pointerup",e=>{ if(!down||!gl) return; down=null; if(moved){ if(reduce()) vyaw=0; return; }
       const r=canvas.getBoundingClientRect(),hit=pickAt(e.clientX-r.left,e.clientY-r.top),now=performance.now();
       const th=taps.get(canvas); if(th){ th(hit>0&&hit!==HEAD?NAMES[hit]:null); return; }   // a canvas that hands taps on (the Me card: a tap anywhere opens the body view)
-      if(hit<0){ if(now-lastTap<350){ yaw=Y0; pitch=.05; vyaw=0; kick(); } lastTap=now; if(pick) setPick(0); return; }
+      if(hit<0){ if(now-lastTap<350){ yaw=Y0; pitch=.05; vyaw=0; zset({z:1,x:0,y:0},true); kick(); } lastTap=now; if(pick) setPick(0); return; }
       lastTap=0; poke(hit); setPick(hit>0&&hit!==HEAD&&pick!==hit?hit:0); });
     canvas.addEventListener("pointercancel",()=>{ down=null; });
     canvas.addEventListener("click",e=>e.stopPropagation());
@@ -1241,7 +1269,9 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
   // draws the body on a canvas; later calls reshape, re-dress or recolour only what changed. body: see shape(); tints:
   // {group: share of the weekly target}
   // opts.onTap(group or null): taps on this canvas go there instead of poking (drags still turn the body)
-  async function show(canvas,body,tints,cb,lost,opts){ onPick=cb; onLost=lost; if(opts&&opts.onTap) taps.set(canvas,opts.onTap); else taps.delete(canvas); await load();
+  // opts.zoom: the button that shows and changes the zoom; with it the canvas can be zoomed
+  async function show(canvas,body,tints,cb,lost,opts){ onPick=cb; onLost=lost; if(opts&&opts.onTap) taps.set(canvas,opts.onTap); else taps.delete(canvas); const zb=opts&&opts.zoom||null; if(zb){ zoomed.add(canvas); zb.onclick=e=>{ e.stopPropagation(); if(cv===canvas) zstep(); }; } else zoomed.delete(canvas); await load();
+    if(cv!==canvas||zbtn!==zb){ zbtn=zb; vz={z:1,x:0,y:0}; vzTo=null; canvas.style.touchAction=""; zlabel(zb,1); }
     if(cv!==canvas||!gl){ if(!init(canvas)) throw new Error("webgl"); if(!bound.has(canvas)){ bind(canvas); bound.add(canvas); } shapeKey=""; lookKey=""; pick=0; yaw=Y0; visible=true; if(!reduce()) t0=performance.now(); }
     const fig=opts&&opts.fig||null; if(fig!==figSrc){ figSrc=fig; figProps=[]; figFault=""; figVB=fig?fig.vb:null; if(fig){ yaw=fig.yaw; pitch=.08; t0=0; vyaw=0; zm=zmTo=1; } }
     look={sex:body.sex,tone:(body.hair||{}).tone}; const key=JSON.stringify(body); calm=!!(opts&&opts.calm);
@@ -1979,7 +2009,8 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
     return {ankle:p("foot_l")[1]/lg,ua:d("upperarm_l","lowerarm_l")/lg,fa:d("lowerarm_l","hand_l")/lg,torso:len(sub(midp(p("upperarm_l"),p("upperarm_r")),midp(p("thigh_l"),p("thigh_r"))))/lg}; }
   return {supported, show, load, NAMES, armRatio, clear:()=>{ if(pick&&gl) setPick(0); },
     // select: highlights a group quietly (no callback); turnTo: eases the body round to a yaw
-    focusFace:on=>{ const z=on?.2:1; if(zmTo!==z){ zmTo=z; if(on){ yawTo=0; } kick(); } },
+    pinch, zlabel, znext, zoom:z=>{ zset({z,x:0,y:0},true); },
+    focusFace:on=>{ const z=on?.2:1; if(zmTo!==z){ zmTo=z; zset({z:1,x:0,y:0},true); if(on){ yawTo=0; } kick(); } },
     // light: a single muscle (or part of the skeleton) lit alone, nothing else coloured; headAt: the single muscle last tapped, among the tapped group's when given (at a group's edge the neighbour's share can be larger)
     _rest:()=>Float32Array.from(Q), light:id=>{ if(spot===(id||null)) return; spot=id||null; if(gl&&part){ C=colors(); upC(); kick(); } }, HEADS, headAt:among=>{ if(lastTri<0||!mdl) return null; if(lastMus&&(!among||among.includes(lastMus.id))) return lastMus.id; const hw=headShares(),t=[0,1,2].map(i=>mdl.tri[3*lastTri+i]); let b=0,id=among&&among[0]||null; (among||Object.keys(hw)).forEach(k=>{ if(!hw[k]) return; const s=t.reduce((a,v)=>a+(hw[k][v]||0),0); if(s>b){ b=s; id=k; } }); return id; },
     select:name=>{ const r=NAMES.indexOf(name); if(gl&&part){ pick=r>0?r:0; C=colors(); upC(); kick(); } }, turnTo:y=>{ yawTo=y; t0=0; vyaw=0; kick(); }, redraw:()=>{ if(gl&&part){ C=colors(); upC(); kick(); } },
@@ -1988,7 +2019,7 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
     // the muscle bellies as drawn: how high each stands over the bed it lies in, and over the skin as measured (cm)
     _bellies:()=>{ const F=fineOf(mdl); if(!layerOn()) return []; const K=packsOf(F),k0=leanCm(); return F.sheet.ms.map((e,k)=>{ const [,n,o0,nc,nl]=K.runs[k]; if(!n) return {name:e.m.name,n:0}; const kk=leanCm(e.m); let top=0,net=0,c=0,far=0; for(let o=o0;o<o0+(nc+1)*(nl+1);o++){ if(K.al[o]<.5) continue; const q=3*o,m=(K.tb[q]*K.mean[K.tv[q]]+K.tb[q+1]*K.mean[K.tv[q+1]]+K.tb[q+2]*K.mean[K.tv[q+2]])*k0,h=K.off[o]*kk; top=Math.max(top,h); net+=h-m; far=Math.max(far,h-m); c++; } return {name:e.m.name,grp:e.m.grp,ten:!!e.m.ten,n:c,top,net:c?net/c:0,far}; }); },
     _pickAt:(x,y)=>pickAt(x,y), _poke:h=>poke(h), _react:(clip,flexOn)=>{ react={clip,flex:!!flexOn,start:clock,dur:flexOn?2.6:(data.clips[clip].dur+.25)}; return react; }, _sim:(sec,dtt)=>{ const out=[]; dtt=dtt||1/30; for(let t=0;t<sec;t+=dtt){ clock+=dtt; idleStep(dtt); const S=poseAt(clock); out.push({X:S.X.map(x=>x.slice()),step:idl.step,w:idl.w,feet:idl.feet.map(f=>f.p.slice()),pb:idl.pose?idl.pose.b:0,pose:idl.pose?idl.pose.name:null,psi:idl.pose?idl.pose.psi:0,heel:idl.feet.map(f=>f.heel||0),fyaw:idl.feet.map(f=>f.yaw),tg:Object.fromEntries(Object.entries(lastTargets).map(([k,v])=>[k,v.slice()]))}); } return out; }, _idle:()=>idl, _startPose:(n,a)=>{ startPose(n,a); return idl.pose; }, _targets:()=>lastTargets, POSES:Object.keys(POSES), _shb:v=>{ SHB=v; }, _clb:v=>{ CLB=v; },  _freeze:v=>{ frozen=!!v; if(!v) kick(); }, _cat:v=>{ catMode=!!v; if(gl&&part){ C=colors(); upC(); kick(); } }, _pose:t=>{ pose(t); return {R:S0.R,X:S0.X,P,nR:data.nR}; }, _info:()=>({tri:mdl.tri,bi:data.bi,par:data.par,skel:data.names,J0,wi:mdl.wi,n:mdl.n,clips:Object.keys(data.clips).map(k=>[k,data.clips[k].dur]),react,clock,hit:hitL&&{kind:hitL.kind,side:hitL.side},lookTo:idl&&idl.lookTo,armx:ARMX}),
-    _state:()=>({yaw,pitch,pick,H,n:mdl&&mdl.n,anim:!!(t0||raf),nDraw,sex:look.sex}), _names:()=>data&&data.names, _clear:(time,a,b,re)=>{ if(!figSrc||!data) return null; skin(figPose(time)); const rx=new RegExp(re||'^(Head|neck_01)$'),ax=sub(b,a),L=len(ax),u=ax.map(x=>x/L); let mn=1e9; for(let v=0;v<mdl.n;v++){ if(!rx.test(data.names[mdl.wi[4*v]])) continue; const d=[P[3*v]-a[0],P[3*v+1]-a[1],P[3*v+2]-a[2]],t=Math.max(0,Math.min(L,dot(d,u))),e=[d[0]-u[0]*t,d[1]-u[1]*t,d[2]-u[2]*t]; mn=Math.min(mn,len(e)); } return mn; }, _skinY:time=>{ skin(figPose(time)); const o=new Float32Array(mdl.n); for(let v=0;v<mdl.n;v++) o[v]=P[3*v+1]; return o; }, _skinP:time=>{ const S=figPose(time); skin(S); return {P:P.slice(),X:S.X,R:S.R}; }, _on:c=>cv===c, _armx:()=>ARMX, _armPts:time=>{ if(!figSrc||!data) return null; const S=figPose(time),bi=data.bi; return Object.fromEntries(["l","r"].map(q=>[q,["upperarm_","lowerarm_","hand_"].map(n=>S.X[bi[n+q]].slice())])); }, _elbows:time=>{ if(!figSrc||!data) return null; const S=figPose(time),bi=data.bi; return Object.fromEntries(["l","r"].map(s=>{ const Sh=S.X[bi["upperarm_"+s]],E=S.X[bi["lowerarm_"+s]],W=S.X[bi["hand_"+s]],a2=nrm(sub(E,Sh)),f=nrm(sub(W,E)),bend=Math.acos(Math.max(-1,Math.min(1,dot(a2,f))))/R3,nd=cross(a2,f),h=qrot(S.R[bi["upperarm_"+s]],hingeAxis(s));
+    _state:()=>({zoom:Object.assign({},vzTo||vz),yaw,pitch,pick,H,n:mdl&&mdl.n,anim:!!(t0||raf),nDraw,sex:look.sex}), _names:()=>data&&data.names, _clear:(time,a,b,re)=>{ if(!figSrc||!data) return null; skin(figPose(time)); const rx=new RegExp(re||'^(Head|neck_01)$'),ax=sub(b,a),L=len(ax),u=ax.map(x=>x/L); let mn=1e9; for(let v=0;v<mdl.n;v++){ if(!rx.test(data.names[mdl.wi[4*v]])) continue; const d=[P[3*v]-a[0],P[3*v+1]-a[1],P[3*v+2]-a[2]],t=Math.max(0,Math.min(L,dot(d,u))),e=[d[0]-u[0]*t,d[1]-u[1]*t,d[2]-u[2]*t]; mn=Math.min(mn,len(e)); } return mn; }, _skinY:time=>{ skin(figPose(time)); const o=new Float32Array(mdl.n); for(let v=0;v<mdl.n;v++) o[v]=P[3*v+1]; return o; }, _skinP:time=>{ const S=figPose(time); skin(S); return {P:P.slice(),X:S.X,R:S.R}; }, _on:c=>cv===c, _armx:()=>ARMX, _armPts:time=>{ if(!figSrc||!data) return null; const S=figPose(time),bi=data.bi; return Object.fromEntries(["l","r"].map(q=>[q,["upperarm_","lowerarm_","hand_"].map(n=>S.X[bi[n+q]].slice())])); }, _elbows:time=>{ if(!figSrc||!data) return null; const S=figPose(time),bi=data.bi; return Object.fromEntries(["l","r"].map(s=>{ const Sh=S.X[bi["upperarm_"+s]],E=S.X[bi["lowerarm_"+s]],W=S.X[bi["hand_"+s]],a2=nrm(sub(E,Sh)),f=nrm(sub(W,E)),bend=Math.acos(Math.max(-1,Math.min(1,dot(a2,f))))/R3,nd=cross(a2,f),h=qrot(S.R[bi["upperarm_"+s]],hingeAxis(s));
     const off=len(nd)<.05?0:Math.acos(Math.max(-1,Math.min(1,dot(nrm(nd),nrm(sub(h,a2.map(x=>x*dot(h,a2))))))))/R3; return [s,{bend:Math.round(bend),off:Math.round(off),E:E.slice(),Sh:Sh.slice(),W:W.slice()}]; })); }, _joints:time=>{ if(!figSrc||!data) return null; const S=figPose(time),o={}; Object.keys(JOINT_RANGE).forEach(n=>{ const j=jointAngles(S,data.bi[n]); if(j) o[n]=[Math.round(j.swing),Math.round(j.twist)]; }); return o; }, _range:()=>JOINT_RANGE, _figView:(c,h)=>{ if(figVB){ figVB=Object.assign({},figVB,{c,h}); kick(); } }, _fig:time=>{ if(!figSrc||!data) return null; const S=figPose(time),bi=data.bi,g=n=>S.X[bi[n]].slice(); return {k:figK,hr:handRest(),rot:Object.fromEntries(data.names.map((n,i)=>[n,S.R[i].slice()])),gripErr:Object.assign({},gripErr),all:Object.fromEntries(data.names.map((n,i)=>[n,S.X[i].slice()])),props:figProps,X:{hand_l:g('hand_l'),hand_r:g('hand_r'),foot_l:g('foot_l'),foot_r:g('foot_r'),thigh_l:g('thigh_l'),upperarm_l:g('upperarm_l'),lowerarm_l:g('lowerarm_l')}}; }, _setYaw:v=>{ yaw=v; t0=0; vyaw=0; kick(); }, _span:()=>Q?span(Q):null, _hip:()=>HIP, _measure:()=>Q?measure(Q,J0,H):null, _face:()=>Q?faceMeasure(Q):null, _fdisp:fc=>{ if(!mdl) return 0; const a=faceShape({}),b=faceShape(fc); let m=0; for(let i=0;i<a.length;i+=3) m=Math.max(m,Math.hypot(b[i]-a[i],b[i+1]-a[i+1],b[i+2]-a[i+2])); return m; }, _width:(y0,y1)=>{ let lo=1e9,hi=-1e9; for(let i=0;i<Q.length;i+=3){ if(Q[i+1]<y0||Q[i+1]>y1) continue; lo=Math.min(lo,Q[i]); hi=Math.max(hi,Q[i]); } return hi-lo; }, _joint:n=>J0?jp(J0,data.bi[n]):null, _lm:()=>{ const y=n=>J0[3*data.bi[n]+1],k=H/(mdl?1:1); return {hips:y("pelvis"),waist:(y("spine_01")+y("spine_02"))/2}; }};
 })();
 

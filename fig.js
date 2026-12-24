@@ -3732,14 +3732,20 @@ const FIG=(function(){
   // has no assessed figure yet
   function show(name,host){stop();if(!host) return;if(!OF[name]){host.hidden=true;host.innerHTML="";return;}
     const F=FAM[OF[name].f],hasBad=showsBad(name),d3ok=(host.id==="infoFig"||host.id==="peekFig")&&AV3.supported();host.hidden=false;   // 3D in the exercise sheet and the press-and-hold preview
-    host.innerHTML='<button class="exfig-fig" type="button" aria-label="'+esc(name)+': how it moves. Tap to pause.">'
-      +'<svg viewBox="'+(OF[name].vb||F.vb)+'" aria-hidden="true"><defs><linearGradient id="figGear" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--accent)"/><stop offset="1" style="stop-color:var(--accent-b)"/></linearGradient></defs><g></g></svg></button>'
+    host.innerHTML='<button class="exfig-fig" type="button" aria-label="'+esc(name)+': how it moves. Tap to pause, pinch to zoom.">'
+      +'<svg viewBox="'+(OF[name].vb||F.vb)+'" aria-hidden="true"><defs><linearGradient id="figGear" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--accent)"/><stop offset="1" style="stop-color:var(--accent-b)"/></linearGradient></defs><g></g></svg></button><button class="zoombtn" type="button"></button>'
       +'<div class="exfig-row"><span class="exfig-cap" aria-live="polite"></span>'+(d3ok?'<button class="exfig-3d" type="button" aria-pressed="false" aria-label="Show it on your 3D body">3D</button>':'')+(hasBad?'<button class="exfig-bad" type="button" aria-pressed="false">Common mistake</button>':'')+'</div>'
       +(tip(name)?'<div class="exfig-tip">'+esc(tip(name))+'</div>':'')+(own?'<div class="exfig-own">Drawn to your height and measurements.</div>':'');
     if(d3ok){if(!CV3){CV3=document.createElement("canvas");CV3.className="exfig-cv";CV3.setAttribute("aria-hidden","true");}CV3.hidden=true;host.querySelector(".exfig-fig").appendChild(CV3);}
     cur={name,host,el:host.querySelector("g"),cap:host.querySelector(".exfig-cap"),btn:host.querySelector(".exfig-bad"),raf:0,t0:performance.now(),held:0,run:!still(),bad:false,key:null,d3:false};
     const b3=host.querySelector(".exfig-3d");if(b3) b3.onclick=()=>set3d(!cur.d3);
-    host.querySelector(".exfig-fig").onclick=()=>{if(!cur||still()) return;
+    // the flat figure zooms by enlarging its drawing; one finger moves it once it is enlarged
+    const box=host.querySelector(".exfig-fig"),svg=box.querySelector("svg"),zb=host.querySelector(".zoombtn");let vz={z:1,x:0,y:0},drag=null,slid=0;
+    const flat=()=>!!cur&&cur.host===host&&!cur.d3,zset=v=>{vz=v;box.style.touchAction=v.z>1?"none":"";svg.style.transform=v.z>1?"translate("+f1(v.x*box.clientWidth/2)+"px,"+f1(-v.y*box.clientHeight/2)+"px) scale("+v.z.toFixed(3)+")":"";AV3.zlabel(zb,v.z);};
+    const pinching=AV3.pinch(box,{on:flat,get:()=>vz,set:v=>{drag=null;zset(v);}});cur.flatZoom=()=>{zset({z:1,x:0,y:0});zb.onclick=()=>{const z=AV3.znext(vz.z);zset({z,x:0,y:0});};};cur.flatZoom();
+    box.onpointerdown=e=>{slid=0;drag=flat()&&vz.z>1&&e.isPrimary?{x:e.clientX,y:e.clientY,v:vz}:null;};box.onpointerup=box.onpointercancel=()=>{drag=null;};
+    box.onpointermove=e=>{if(!drag||!e.isPrimary||pinching()) return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y,m=vz.z-1,cl=a=>Math.max(-m,Math.min(m,a));if(Math.hypot(dx,dy)>6) slid=1;if(slid) zset({z:vz.z,x:cl(drag.v.x+2*dx/box.clientWidth),y:cl(drag.v.y-2*dy/box.clientHeight)});};
+    box.onclick=()=>{if(!cur||still()||flat()&&(slid||pinching())) return;
       if(cur.run){cur.held=performance.now()-cur.t0;cur.run=false;cancelAnimationFrame(cur.raf);}else{cur.t0=performance.now()-cur.held;cur.run=true;cur.raf=requestAnimationFrame(paint);}};
     if(cur.btn) cur.btn.onclick=()=>{cur.bad=!cur.bad;cur.btn.setAttribute("aria-pressed",String(cur.bad));cur.btn.textContent=cur.bad?"Show it done right":"Common mistake";cur.t0=performance.now();cur.held=0;if(!cur.run) paint(performance.now());};
     paint(performance.now());if(b3&&use3d) set3d(true);}
@@ -3748,9 +3754,9 @@ const FIG=(function(){
   function set3d(on){if(!cur) return;const me=cur,host=me.host,cv=host.querySelector(".exfig-cv"),svg=host.querySelector(".exfig-fig svg"),b=host.querySelector(".exfig-3d");
     me.d3=on;use3d=on;try{localStorage.setItem("yallaFig3d",on?"1":"0");}catch(_){}
     if(b){b.setAttribute("aria-pressed",String(on));b.setAttribute("aria-label",on?"Show the flat figure":"Show it on your 3D body");b.textContent=on?"2D":"3D";}
-    if(!on){cv.hidden=true;svg.style.visibility="";host.classList.remove("is3d");return;}
-    cv.hidden=false;const name=me.name,v=view3(name);
-    AV3.show(cv,avatarBody(),tints3(name),()=>{},()=>{if(cur===me&&me.d3) set3d(true);},{onTap:()=>host.querySelector(".exfig-fig").click(),
+    if(!on){me.flatZoom();cv.hidden=true;svg.style.visibility="";host.classList.remove("is3d");return;}
+    cv.hidden=false;const name=me.name,v=view3(name);me.flatZoom();
+    AV3.show(cv,avatarBody(),tints3(name),()=>{},()=>{if(cur===me&&me.d3) set3d(true);},{zoom:host.querySelector(".zoombtn"),onTap:()=>host.querySelector(".exfig-fig").click(),
       fig:{vb:v,yaw:v.yaw,at:()=>cur===me?pose3(name,(me.run?performance.now()-me.t0:me.held)/1000,me.bad):null,sample:c=>pose3(name,c,me.bad)}})
       .then(()=>{if(cur===me&&me.d3){svg.style.visibility="hidden";host.classList.add("is3d");}}).catch(()=>{if(cur===me) set3d(false);});}
   // a person's body: lengths from height, sitting height, knee height and arm span, depths from girths, each against the

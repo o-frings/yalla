@@ -1290,7 +1290,7 @@
   /* exercise figure (FIG), top of the info sheet: the looping figure on a tinted panel (tap pauses it), then the cue
      caption and the common-mistake toggle. Figure ink is a neutral a step lighter than text; gear follows the accent */
   :root{ --fig-base:#e9e9ee; --fig-tendon:#f6f6f8; --fig-outline:#c8c8ce; --av-base:#bdbec7; --av-line:#83848e; --av-bar:#94959d; --av-plate:#54555e; --av-pad:#45464e; --av-frame:#b6b7bf; --av-block:#a4a5ad; --av-stack:#5b5c65; --av-rub:#303137; } html.dark{ --fig-base:#3a3a40; --fig-tendon:#2d2d32; --fig-outline:#5a5a61; --av-base:#a6a7b1; --av-line:#64656f; --av-bar:#7c7d86; --av-plate:#50515a; --av-pad:#3d3e46; --av-frame:#85868f; --av-block:#5b5c65; --av-stack:#4c4d56; --av-rub:#26272c; }   /* the figure's body, drawn like the muscle map */
-  .exfig{ margin:0 0 var(--s4); }
+  .exfig{ position:relative; margin:0 0 var(--s4); }
   .exfig-fig{ display:block; width:100%; padding:var(--s2) 0; border:0; border-radius:var(--r-lg); background:var(--sheetbg); box-shadow:inset 0 0 0 1px var(--sep); cursor:pointer; -webkit-tap-highlight-color:transparent; }   /* plain sheet colour: the body's outline gap is painted in it */
   .exfig-fig svg{ display:block; height:210px; width:auto; margin:0 auto; overflow:visible; }
   .exfig-row{ display:flex; align-items:flex-start; gap:var(--s2); margin-top:var(--s2); min-height:40px; }
@@ -1298,7 +1298,7 @@
   .exfig-cap.on{ opacity:1; }
   .exfig-cap.bad{ color:var(--red-page); }
   .exfig-bad{ position:relative; flex:0 0 auto; height:36px; padding:0 14px; border:0; border-radius:var(--r-pill); background:var(--tint), var(--surface); color:var(--ink); font:inherit; font-size:var(--t-sm); font-weight:var(--w-semi); letter-spacing:0; cursor:pointer; -webkit-tap-highlight-color:transparent; }
-  .exfig-fig{ position:relative; }
+  .exfig-fig{ position:relative; overflow:hidden; }
   .exfig-cv{ position:absolute; inset:0; width:100%; height:100%; margin:0; border-radius:var(--r-lg); touch-action:none; }   /* the 3D avatar over the flat figure, which keeps its size (margin 0: the global canvas rule's top margin pushed it past the card's bottom edge) */
   .exfig-cv[hidden]{ display:none; }   /* the global canvas rule's display:block beats the hidden attribute */
   .exfig-3d{ position:relative; flex:0 0 auto; height:36px; min-width:48px; padding:0 12px; border:0; border-radius:var(--r-pill); background:var(--tint), var(--surface); color:var(--ink); font:inherit; font-size:var(--t-sm); font-weight:var(--w-semi); }
@@ -1421,6 +1421,11 @@
   .bvstage{ position:sticky; top:0; z-index:2; height:min(52vh,500px); margin:0 calc(-1 * var(--s4)); background:var(--sheetbg); }
   .detailsheet .sheetbody .bvstage canvas{ margin:0; }
   #bvCanvas{ position:absolute; top:0; left:0; width:100%; height:calc(100% - 50px); touch-action:pan-y; cursor:grab; }
+  .zoombtn{ position:absolute; z-index:1; right:var(--s2); top:var(--s2); min-width:44px; height:32px; padding:0 10px; border:0; border-radius:var(--r-pill); background:var(--fill); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); color:var(--l2); font:inherit; font-size:var(--t-sm); font-weight:var(--w-semi); font-variant-numeric:tabular-nums; cursor:pointer; -webkit-tap-highlight-color:transparent; }   /* the zoom of a 3D body or an exercise figure */
+  .zoombtn::before{ content:""; position:absolute; inset:-6px 0; }   /* 44px tap box */
+  .zoombtn.on{ color:var(--ink); }
+  .zoombtn:focus-visible{ outline:2px solid var(--disc-ink); outline-offset:1px; }
+  .bvstage .zoombtn{ top:auto; bottom:9px; right:var(--s4); }
   .bvviews{ position:absolute; left:50%; bottom:6px; transform:translateX(-50%); display:flex; gap:2px; padding:3px; border-radius:var(--r-pill); background:var(--fill); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); }
   .bvviews button{ min-height:32px; min-width:56px; padding:0 12px; border:0; border-radius:var(--r-pill); background:none; color:var(--l2); font:inherit; font-size:var(--t-sm); font-weight:var(--w-semi); cursor:pointer; }
   .bvviews button.on{ background:var(--card); color:var(--ink); box-shadow:0 1px 3px rgba(0,0,0,.12); }
