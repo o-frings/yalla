@@ -1,8 +1,11 @@
 import { boot } from './lib.mjs';
 const ok=(n,c,x)=>console.log((c?'PASS ':'FAIL ')+n+(c||x===undefined?'':' :: '+JSON.stringify(x)));
 const theme=process.argv[3]||'light';
+// part k/n (run.mjs gives it): the exercises' sheets shared out over n runs side by side; the first also does all the rest
+const [part,parts]=(process.argv[4]||'1/1').split('/').map(Number);
 const s=await boot(process.argv[2],{theme});
 // 1) the rules, measured on the app's engine across 41 frames of each rep
+if(part===1){
 const r=await s.pg.evaluate(()=>{ FIG.setBody(null); const F=FIG._fam, MID=FIG._mid, D=Math.PI/180, deg=v=>v/D;
   const ang=(a,b)=>deg(Math.atan2(b.x-a.x,-(b.y-a.y))), inc=(a,b,c)=>{const u={x:a.x-b.x,y:a.y-b.y},v={x:c.x-b.x,y:c.y-b.y};return deg(Math.acos((u.x*v.x+u.y*v.y)/Math.hypot(u.x,u.y)/Math.hypot(v.x,v.y)));};
   const T=[...Array(41)].map((_,i)=>i/40), out={};
@@ -111,14 +114,16 @@ ok('every mapped exercise has cues and a mistake (its own or its family\'s)', rA
 // the mistake button never plays the good form in red: these eight have only the mistake's text
 const same=await s.pg.evaluate(()=>Object.keys(FIG._of).filter(n=>!FIG._showsBad(n)).sort());
 ok('all but eight exercises show their mistake as a movement', same.join()===["Dead Hang","Donkey Calf Raise","Heel Touches","Mountain Climbers","Seated Calf Raise","Seated Dumbbell Calf Raise","Step-Up","Tibialis Raise"].join(), same);
+}
 // 2) the sheet, for each mapped exercise
 const names=await s.pg.evaluate(()=>Object.keys(FIG._of));
-for(const n of names){
+for(const n of names.filter((_,i)=>i%parts===part-1)){
   await s.pg.evaluate(n=>{ closeSheet('Info'); openInfo(n); }, n); await s.pg.waitForTimeout(1400);
   const st=await s.pg.evaluate(()=>{ const h=document.getElementById('infoFig'); return {hidden:h.hidden, paths:h.querySelectorAll('svg g *').length, cap:h.querySelector('.exfig-cap').textContent, bad:!!h.querySelector('.exfig-bad')}; });
   const mis=await s.pg.evaluate(n=>FIG._showsBad(n), n);
   ok(n+': figure, caption, and the mistake toggle where the mistake moves differently', !st.hidden && st.paths>8 && st.bad===mis, st);
 }
+if(part===1){
 await s.pg.evaluate(()=>{ closeSheet('Info'); openInfo('Romanian Deadlift'); }); await s.pg.waitForTimeout(300);
 await s.pg.locator('#infoFig .exfig-bad').tap(); await s.pg.waitForTimeout(1500);
 const bad=await s.pg.evaluate(()=>({cap:document.querySelector('#infoFig .exfig-cap').textContent, red:document.querySelector('#infoFig .exfig-cap').classList.contains('bad'), pressed:document.querySelector('#infoFig .exfig-bad').getAttribute('aria-pressed')}));
@@ -160,5 +165,6 @@ ok('peek: holding a workout card header works too (muscle map when there is no f
 await s.pg.screenshot({path:'peek2-'+theme+'.png'});
 await s.pg.locator('#peekMore').click(); await s.pg.waitForTimeout(500);
 ok('peek: Details opens the info sheet', await s.pg.evaluate(()=>document.getElementById('sheetInfo').classList.contains('show') && document.querySelector('.peek').hidden));
+}
 ok('no page errors', s.errs.length===0, s.errs);
 await s.close();

@@ -18,6 +18,11 @@ jobs:
   test:
     runs-on: macos-latest
     timeout-minutes: 45
+    # the suites are shared out over two Macs side by side; the site is deployed only when both have passed
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,12 +31,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install webkit
-      - run: npm test
+      - run: npm test -- --shard ${{ matrix.shard }}/2
       - name: Keep the screenshots when something failed
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: test-screenshots
+          name: test-screenshots-${{ matrix.shard }}
           path: tests/out/
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

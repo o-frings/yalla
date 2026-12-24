@@ -1,6 +1,7 @@
 // Runs the test suites against the app in this repo (or the folder given with --app) and reports every PASS and FAIL.
 // Each suite is a Node script that boots the app in WebKit (lib.mjs) and prints one PASS or FAIL line per check. The
 // figure and 3D suites run in both themes. Usage: node tests/run.mjs [suite …] [--app dir] [--jobs n]
+// --shard 1/2 runs one of two halves (the release tests share the suites out over two machines, see .github/workflows); --list only names the runs.
 // Exits with 1 when any check fails, any suite crashes, or a suite passes nothing.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
@@ -16,29 +17,43 @@ const SUITES = [
   ['research/growth-model.test',2],['research/ledger.test',2],
 ];
 
+// a suite of many small steps is shared out over several runs side by side (it gets its part as k/n)
+const PARTS = { figapp: 4 };
+// about how long a run takes, in seconds on GitHub's Macs, for those over half a minute: the long ones start first, and
+// the shards get equal shares. A guess that is off only costs time: every run is in exactly one shard whatever it says
+const SECS = { figapp: 260, spine: 360, clip: 270, av8: 260, floor: 230, selfhit: 230, joints: 190, bodyedit: 130, av7: 120, av3app: 100, fibres: 90, figsmooth: 80, poses: 80, av5: 60, av6: 55, hangsmooth: 50, coverage: 40, av9: 40, shoulder: 40, batchC: 40, batchB: 40 };
+
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(k); if (i < 0) return d; const v = args[i + 1]; args.splice(i, 2); return v; };
-const app = path.resolve(opt('--app', path.join(here, '..'))), jobs = +opt('--jobs', process.env.JOBS || 4);
+const app = path.resolve(opt('--app', path.join(here, '..'))), jobs = +opt('--jobs', process.env.JOBS || 4), [shard, shards] = opt('--shard', '1/1').split('/').map(Number);
+if (!(shards >= 1 && shard >= 1 && shard <= shards)) { console.error('--shard wants k/n, such as 1/2'); process.exit(2); }
+const list = args.includes('--list'); if (list) args.splice(args.indexOf('--list'), 1);   // only names the runs
 const pick = args.length ? SUITES.filter(([n]) => args.includes(n)) : SUITES;
 if (args.length && pick.length !== args.length) { console.error('unknown suite(s):', args.filter(a => !SUITES.some(([n]) => n === a)).join(' ')); process.exit(2); }
-const runs = pick.flatMap(([n, kind]) => kind === 1 ? [[n, 'light'], [n, 'dark']] : [[n, kind === 2 ? 'node' : null]]);
+const secs = ([n]) => SECS[n] || 25;
+const every = pick.flatMap(([n, kind]) => kind === 1 ? [[n, 'light'], [n, 'dark']] : [[n, kind === 2 ? 'node' : null]])
+  .flatMap(([n, t]) => PARTS[n] ? Array.from({ length: PARTS[n] }, (_, i) => [n, t, (i + 1) + '/' + PARTS[n]]) : [[n, t]])
+  .sort((a, b) => secs(b) - secs(a));
+// each run goes to the shard with the least to do so far: the same split on every machine
+const load = Array(shards).fill(0), runs = every.filter(r => { const i = load.indexOf(Math.min(...load)); load[i] += secs(r); return i === shard - 1; });
+if (list) { runs.forEach(r => console.log(r.filter(Boolean).join(' '))); process.exit(0); }
 const out = path.join(here, 'out'); fs.mkdirSync(out, { recursive: true });   // screenshots land here (ignored by git)
 
-const runOne = ([n, theme]) => new Promise(res => {
+const runOne = ([n, theme, part]) => new Promise(res => {
   const research = theme === 'node', file = research ? path.join(here, '..', n + '.mjs') : path.join(here, n + '.mjs');
-  const t0 = Date.now(), p = spawn(process.execPath, research ? [file] : [file, app, ...(theme ? [theme] : [])], { cwd: out });
+  const t0 = Date.now(), p = spawn(process.execPath, research ? [file] : [file, app, ...(theme ? [theme] : []), ...(part ? [part] : [])], { cwd: out });
   let text = ''; p.stdout.on('data', d => text += d); p.stderr.on('data', d => text += d);
   p.on('close', code => {
     const lines = text.split('\n'), m = research && /(\d+)(?:\/\d+)? passed/.exec(text);
     const pass = research ? (m ? +m[1] : 0) : lines.filter(l => l.startsWith('PASS')).length, fails = lines.filter(l => /^\s*(FAIL|not ok)\b/.test(l));
     const bad = fails.length > 0 || code !== 0 || pass === 0;
-    res({ label: n.replace('research/', '') + (theme && !research ? ' ' + theme : ''), pass, fails, bad, crash: code !== 0 || pass === 0 ? text.trim().split('\n').slice(-6).join('\n') : '', secs: (Date.now() - t0) / 1000 });
+    res({ label: n.replace('research/', '') + (theme && !research ? ' ' + theme : '') + (part ? ' ' + part : ''), pass, fails, bad, crash: code !== 0 || pass === 0 ? text.trim().split('\n').slice(-6).join('\n') : '', secs: (Date.now() - t0) / 1000 });
   });
 });
 
 const results = []; let next = 0;
 await Promise.all(Array.from({ length: Math.min(jobs, runs.length) }, async () => {
   while (next < runs.length) { const r = await runOne(runs[next++]); results.push(r);
-    console.log((r.bad ? 'FAIL ' : 'ok   ') + r.label.padEnd(16) + String(r.pass).padStart(4) + ' pass' + (r.fails.length ? ', ' + r.fails.length + ' fail' : '') + '  (' + r.secs.toFixed(0) + ' s)');
+    console.log((r.bad ? 'FAIL ' : 'ok   ') + r.label.padEnd(18) + String(r.pass).padStart(4) + ' pass' + (r.fails.length ? ', ' + r.fails.length + ' fail' : '') + '  (' + r.secs.toFixed(0) + ' s)');
     r.fails.forEach(f => console.log('       ' + f.slice(0, 400)));
     if (r.crash && !r.fails.length) console.log('       crashed or passed nothing:\n' + r.crash.split('\n').map(l => '       ' + l).join('\n')); }
 }));

@@ -4,6 +4,7 @@
 
 - `npm install` once (installs Playwright); `npx playwright install webkit` if the browser is missing.
 - `node tests/run.mjs batchK av7` runs only those suites; `--jobs 8` runs more at once; `--app path` tests another copy of the app.
+- On GitHub two Macs share the work (`--shard 1/2` and `--shard 2/2`); the site goes live only when both pass. `--list` names the runs of a shard. A new suite that takes over half a minute gets a line in `SECS` in `run.mjs`, so that both Macs stay equally busy.
 - `npm run test:perf` prints how long a 3D frame takes per exercise family (informational).
 - Screenshots some suites take land in `tests/out/` (ignored by git).
 
