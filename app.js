@@ -1419,7 +1419,7 @@ function avatarBody(){ const pb=personalBody(),sx=pb.sex,R=AV_REF[sx],H=pb.H||(s
   const hr=settings.avatarHair||{};
   const msz={}; BODY_MUS.forEach(([,ms])=>ms.forEach(m=>{ const v=musAdj(adj,m)-all; if(Math.abs(v)>.001) msz[m[0]]=+v.toFixed(2); }));
   const boned=Object.keys(bone).some(x=>bone[x]!==1), hold=Object.keys(est).filter(x=>pb[x]!=null);
-  return {sex:sx, H:Math.round(H*10)/10, est:est0, cm, face, msz, hold, bone:boned?bone:null, hair:{style:hr.style||"",beard:!!hr.beard,tone:hr.tone||"dark"}, dlen:{torso:+ds.toFixed(1), thigh:+(-ds-dk).toFixed(1), shin:+dk.toFixed(1), arm:+da.toFixed(1)}, kg:kgs}; }
+  return {sex:sx, H:Math.round(H*10)/10, est:est0, cm, face, msz, hold, bone:boned?bone:null, skin:avatarSkin()/100, hair:{style:hr.style||"",beard:!!hr.beard,tone:hr.tone||"dark"}, dlen:{torso:+ds.toFixed(1), thigh:+(-ds-dk).toFixed(1), shin:+dk.toFixed(1), arm:+da.toFixed(1)}, kg:kgs}; }
 function avTints(){ const det=expandLegacyMtot(weeklyEquiv(muscleVolume(7,"sets","total").totals,7)||{}), tint={};
   // per muscle-map group, as the 3D body shows them; the broad groups too, for the flat figure
   MGROUPS.forEach(g=>{ const v=det[g]||0; if(v>0) tint[g]=v/WEEKLY_SET_TARGET; });
@@ -1503,7 +1503,7 @@ const BV_HAIR=[["","None"],["buzz","Buzz cut"],["short","Short"],["undercut","Fa
 // be split into its single muscles), Body fat (one slider) and Frame (the skeleton). Where a slider is split its parts take
 // its place, so each muscle and each bone always has exactly one slider on the page. Face & hair is a page behind a button.
 // The part a slider shapes lights up on the body, and a tap on the body goes to that muscle's slider.
-const BV_PARTS=[["mus","Muscles"],["fat","Body fat"],["frame","Frame"]];
+const BV_PARTS=[["mus","Muscles"],["fat","Fat & skin"],["frame","Frame"]];
 const BV_MUS=[["Chest",["Chest"]],["Shoulders",["Front Delts","Side Delts","Rear Delts"]],["Back",["Upper Back","Lats","Lower Back"]],["Neck",["Neck"]],["Biceps",["Biceps"]],["Triceps",["Triceps"]],["Forearms",["Forearms"]],["Core",["Core"]],
   ["Glutes",["Glutes","Glute Med"]],["Quads",["Quads"]],["Hamstrings",["Hamstrings"]],["Inner thighs",["Adductors"]],["Lower legs",["Calves",""]]]
   .map(([lab,gs])=>{ const ms=BODY_MUS.flatMap(([,l])=>l).filter(m=>gs.includes(m[3])); return {lab,a:"Smaller",b:"Bigger",yaw:BV_FACE[gs[0]]||0,tape:MUS_TAPE[gs[0]],subs:ms.map(m=>({k:mKey(m[0]),lab:m[1],where:m[2],id:m[0]}))}; });
@@ -1525,10 +1525,12 @@ function bvTidy(){ const a=settings.bodyAdj; if(!a||typeof a.b_torso!=="number")
   ["thigh","shin"].forEach(k=>{ b[bKey(k)]=+Math.max(-1,Math.min(1,(r(boneAdj(adj,k))*f-1)/.08)).toFixed(3); }); settings.bodyAdj=b; sset("settings",settings); }
 // where the body-fat slider's own value comes from; it follows the height until it is set
 const bvFatNote=()=>+settings.bodyfatPct>2&&bw&&bw.length&&settings.heightCm&&bodyAdj().build==null&&bodyAdj().muscle==null?"From your profile":"Estimate";
+// how transparent the mannequin's skin is, in percent: 0 solid, 60 as designed (av3.js SKIN.std), 100 the bare muscles
+const avatarSkin=()=>settings.avatarSkin!=null&&settings.avatarSkin>=0&&settings.avatarSkin<=100?+settings.avatarSkin:60;
 function renderBodyAdj(){ const box=$("bvAdj"); if(!box) return; bvTidy(); const adj=bodyAdj(), est=avatarBody().est, pb=personalBody(), sx=settings.sex==="female"?"female":"male", H=settings.heightCm||(sx==="female"?162.6:175.5);
   const row=(k,lab,a,b,lo,hi,val,note,step,off,where,btn)=>'<div class="arow'+(off?' off':'')+'"><div class="ah"><label for="bva_'+k+'">'+lab+(where?' <i>'+esc(where)+'</i>':'')+'</label><span class="ar"><small>'+(note||'')+'</small>'+(btn||'')+'</span></div>'
     +'<input class="rng" type="range" id="bva_'+k+'" data-k="'+k+'" min="'+lo+'" max="'+hi+'" step="'+(step||.05)+'" value="'+val+'"'+(off?' disabled':'')+' style="'+bvFill(lo,hi,val)+'"><div class="ends"><span>'+a+'</span><span>'+b+'</span></div></div>';
-  const chip=(v,l,on)=>'<div class="s'+(on?' active':'')+'" data-v="'+v+'" role="button" tabindex="0">'+l+'</div>', changed=bvKeys(bvPart).some(k=>adj[k]!=null)||(bvPart==="face"&&Object.keys(settings.avatarHair||{}).length>0);
+  const chip=(v,l,on)=>'<div class="s'+(on?' active':'')+'" data-v="'+v+'" role="button" tabindex="0">'+l+'</div>', changed=bvKeys(bvPart).some(k=>adj[k]!=null)||(bvPart==="face"&&Object.keys(settings.avatarHair||{}).length>0)||(bvPart==="fat"&&settings.avatarSkin!=null);
   // a group: one slider, or its parts in its place (always so while they differ: the way back is there when they are alike)
   const tp=s=>s.bone==="thigh"?pb.sit!=null&&pb.knee!=null:s.bone==="shin"&&pb.knee!=null, split=(g,l,on)=>'<button type="button" class="asplit" data-split="'+g.id+'" aria-expanded="'+on+'" aria-label="'+esc(g.lab+": "+l)+'">'+l+'</button>';
   const group=g=>{ const v=g.subs.map(s=>bvVal(adj,s)), even=bvEven(adj,g), note=t=>v.some(x=>x)?"":t, one=(s,i,sub)=>row(s.k,sub?s.lab:g.lab,s.a||g.a,s.b||g.b,-1,1,v[i].toFixed(2),tp(s)?"Tape":"",.05,tp(s),sub?s.where:"");
@@ -1541,7 +1543,8 @@ function renderBodyAdj(){ const box=$("bvAdj"); if(!box) return; bvTidy(); const
     else h+=(even?'<div class="ah aall"><span class="bvhint">Or tap a muscle on the body.</span>'+split(BV_ALL,"One slider for all",true)+'</div>':'<p class="bvhint">Or tap a muscle on the body.</p>')+BV_MUS.map(group).join('');
     if(BV_MUS.some(g=>g.tape&&pb[g.tape]!=null)) hint='Girths you have measured with a tape stay as measured.'; }
   else if(bvPart==="fat"){ const [lo,hi]=BODY_FAT[sx==="female"?"f":"m"]; h+=row("fat",'Body fat <b id="bvFt">'+est.fat+'%</b>',"Leaner","More",lo,hi,est.fat,adj.fat!=null?"":bvFatNote(),1);
-    hint='Changes only the mannequin. The number in your profile stays as it is.'; }
+    h+=row("skin",'Skin transparency <b id="bvSk">'+avatarSkin()+'%</b>',"Solid skin","Muscles only",0,100,avatarSkin(),"",5);
+    hint='Both change only the mannequin. The body fat in your profile stays as it is.'; }
   else if(bvPart==="frame"){ h+='<div class="seg" id="bvSex"><div class="s'+(sx==="male"?' active':'')+'" data-sex="male" role="button" tabindex="0">Man</div><div class="s'+(sx==="female"?' active':'')+'" data-sex="female" role="button" tabindex="0">Woman</div></div>'
       +row("height","Height <b id=\"bvHt\">"+Math.round(H)+" cm</b>","140","210",140,210,Math.round(H),settings.heightCm?"":"Standard",1)+BV_FRAME.map(group).join('');
     hint='Man or woman and the height are also used for your body stats.'; }
@@ -1581,6 +1584,7 @@ function bvJump(id){ if(!id) return; bvPart="mus"; bvEach=true; renderBodyAdj();
     const r=e.target.closest(".bvrow"); if(!r) return; const g=r.dataset.g; bvSel=bvSel===g?null:g; AV3.select(bvSel); if(bvSel) bvTurn(BV_FACE[g]||0); renderBodyMus(); });
   const adj=$("bvAdj"), redraw=()=>{ if(!bvRaf) bvRaf=requestAnimationFrame(()=>{ bvRaf=0; bvDraw(); }); };
   adj.addEventListener("input",e=>{ const r=e.target.closest("input.rng"); if(!r) return; const k=r.dataset.k,v=+r.value; AV3.focusFace(/^f_/.test(k)); bvLight(k); r.style.cssText=bvFill(+r.min,+r.max,v);
+    if(k==="skin"){ settings.avatarSkin=v; $("bvSk").textContent=v+"%"; $("bvReset").hidden=false; AV3.skin(v/100); return; }
     if(k==="height"){ settings.heightCm=v; const l=$("bvHt"); if(l) l.textContent=v+" cm"; }
     else { const a=Object.assign({},settings.bodyAdj||{}),it=bvItem(k); (it?it.subs.map(s=>s.k):[k]).forEach(x=>{ a[x]=v; }); if(k==="fat"){ delete a.build; $("bvFt").textContent=v+"%"; } settings.bodyAdj=a; const sm=r.closest(".arow").querySelector("small"); if(sm) sm.textContent=""; $("bvReset").hidden=false; }
     redraw(); });
@@ -1594,7 +1598,7 @@ function bvJump(id){ if(!id) return; bvPart="mus"; bvEach=true; renderBodyAdj();
     const pt=e.target.closest("#bvParts .s"); if(pt){ if(pt.dataset.p!==bvPart){ bvPart=pt.dataset.p; bvLight(null); AV3.focusFace(bvPart==="face"); renderBodyAdj(); } return; }
     const sp=e.target.closest(".asplit"); if(sp){ const id=sp.dataset.split; if(id===BV_ALL.id) bvEach=!bvEach; else if(!bvSplit.delete(id)) bvSplit.add(id); bvLight(null); renderBodyAdj(); const b=adj.querySelector('.asplit[data-split="'+id+'"]'); if(b) b.focus({preventScroll:true}); return; }
     if(e.target.closest("#bvFaceBtn")){ bvPart="face"; bvLight(null); AV3.focusFace(true); renderBodyAdj(); document.querySelector("#sheetBody .sheetbody").scrollTop=0; return; }
-    if(e.target.closest("#bvReset")){ const a=Object.assign({},settings.bodyAdj||{}); bvKeys(bvPart).forEach(k=>{ delete a[k]; }); settings.bodyAdj=a; if(bvPart==="face") settings.avatarHair={}; await sset("settings",settings); bvLight(null); renderBodyAdj(); redraw(); toast("Back to standard"); return; }
+    if(e.target.closest("#bvReset")){ const a=Object.assign({},settings.bodyAdj||{}); bvKeys(bvPart).forEach(k=>{ delete a[k]; }); settings.bodyAdj=a; if(bvPart==="face") settings.avatarHair={}; if(bvPart==="fat") delete settings.avatarSkin; await sset("settings",settings); bvLight(null); renderBodyAdj(); redraw(); toast("Back to standard"); return; }
     if(e.target.closest("#bvTape")){ closeBodyView(); openMeasure(); } }); })();
 // ---- weekly progress bars (Me sheet) ----
 const PROG_WEEKS=10;

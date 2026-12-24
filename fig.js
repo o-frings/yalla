@@ -3727,17 +3727,29 @@ const FIG=(function(){
     const text=caption(cur.name,p.ph,cur.bad),key=(cur.bad?"!":"")+text;
     if(key!==cur.key){cur.key=key;cur.cap.classList.toggle("bad",cur.bad);if(text){cur.cap.textContent=text;cur.cap.classList.add("on");}else cur.cap.classList.remove("on");}
     if(cur.run) cur.raf=requestAnimationFrame(paint);}
-  function stop(){const d=!!(cur&&cur.d3);if(cur&&cur.raf) cancelAnimationFrame(cur.raf);cur=null;return d;}   // true when the 3D view had the avatar
+  // full screen: the figure's own card, with its buttons, moves into a page over everything and back again, so the movement,
+  // the 3D body and the mistake toggle simply go on
+  let FS=null;
+  function full(on){if(on===!!FS||on&&!cur) return;const host=on?cur.host:FS.host;
+    if(on){const el=document.createElement("div"),mark=document.createComment("figure");el.className="figfull";el.setAttribute("role","dialog");el.setAttribute("aria-modal","true");el.setAttribute("aria-label",cur.name+", full screen");
+      el.innerHTML='<div class="ff-hd"></div>';el.firstChild.textContent=cur.name;
+      host.replaceWith(mark);el.appendChild(host);document.body.appendChild(el);FS={host,mark,el};}
+    else{FS.mark.replaceWith(host);FS.el.remove();FS=null;}
+    const b=host.querySelector(".fsbtn");if(b){b.setAttribute("aria-label",on?"Leave full screen":"Full screen");b.classList.toggle("on",on);b.focus({preventScroll:true});}
+    if(cur&&cur.host===host){if(cur.d3){AV3.zoom(1);AV3.redraw();}else cur.flatZoom();}}
+  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&FS){e.preventDefault();e.stopPropagation();full(false);}},true);
+  function stop(){full(false);const d=!!(cur&&cur.d3);if(cur&&cur.raf) cancelAnimationFrame(cur.raf);cur=null;return d;}   // true when the 3D view had the avatar
   // fills the host with the figure, its caption and the mistake toggle, and starts it; hides the host when the exercise
   // has no assessed figure yet
   function show(name,host){stop();if(!host) return;if(!OF[name]){host.hidden=true;host.innerHTML="";return;}
     const F=FAM[OF[name].f],hasBad=showsBad(name),d3ok=(host.id==="infoFig"||host.id==="peekFig")&&AV3.supported();host.hidden=false;   // 3D in the exercise sheet and the press-and-hold preview
     host.innerHTML='<button class="exfig-fig" type="button" aria-label="'+esc(name)+': how it moves. Tap to pause, pinch to zoom.">'
-      +'<svg viewBox="'+(OF[name].vb||F.vb)+'" aria-hidden="true"><defs><linearGradient id="figGear" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--accent)"/><stop offset="1" style="stop-color:var(--accent-b)"/></linearGradient></defs><g></g></svg></button><button class="zoombtn" type="button"></button>'
+      +'<svg viewBox="'+(OF[name].vb||F.vb)+'" aria-hidden="true"><defs><linearGradient id="figGear" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--accent)"/><stop offset="1" style="stop-color:var(--accent-b)"/></linearGradient></defs><g></g></svg></button><button class="zoombtn" type="button"></button><button class="fsbtn" type="button" aria-label="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i" d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/><path class="o" d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5"/></svg></button>'
       +'<div class="exfig-row"><span class="exfig-cap" aria-live="polite"></span>'+(d3ok?'<button class="exfig-3d" type="button" aria-pressed="false" aria-label="Show it on your 3D body">3D</button>':'')+(hasBad?'<button class="exfig-bad" type="button" aria-pressed="false">Common mistake</button>':'')+'</div>'
       +(tip(name)?'<div class="exfig-tip">'+esc(tip(name))+'</div>':'')+(own?'<div class="exfig-own">Drawn to your height and measurements.</div>':'');
     if(d3ok){if(!CV3){CV3=document.createElement("canvas");CV3.className="exfig-cv";CV3.setAttribute("aria-hidden","true");}CV3.hidden=true;host.querySelector(".exfig-fig").appendChild(CV3);}
     cur={name,host,el:host.querySelector("g"),cap:host.querySelector(".exfig-cap"),btn:host.querySelector(".exfig-bad"),raf:0,t0:performance.now(),held:0,run:!still(),bad:false,key:null,d3:false};
+    host.querySelector(".fsbtn").onclick=e=>{e.stopPropagation();full(!FS);};   // (the card moves away under the tap: further up it would read as a tap beside the preview, and close it)
     const b3=host.querySelector(".exfig-3d");if(b3) b3.onclick=()=>set3d(!cur.d3);
     // the flat figure zooms by enlarging its drawing; one finger moves it once it is enlarged
     const box=host.querySelector(".exfig-fig"),svg=box.querySelector("svg"),zb=host.querySelector(".zoombtn");let vz={z:1,x:0,y:0},drag=null,slid=0;
@@ -3784,7 +3796,7 @@ const FIG=(function(){
   function avatarSVG(tint){const j=FAM.curl.pose(0,3,false,{}),bands=Object.keys(tint||{}).filter(g=>tint[g]>0).map(g=>({m:g,op:1,alpha:+(.22+.78*Math.min(1,tint[g])).toFixed(2)}));
     const top=j.S.y-(33*BK.s+4),h=-top+4;
     return '<svg viewBox="'+f1(-34*BK.s-4)+' '+f1(top)+' '+f1(68*BK.s+8)+' '+f1(h)+'" role="img" aria-label="Your body">'+anat(j,bands)+'</svg>';}
-  return {show, stop, setBody, tip, avatar:avatarSVG, pose3, _view3:view3, _bad:badFor, _showsBad:showsBad, _cues:cuesFor, get own(){return own;}, has:n=>!!OF[n], _fam:FAM, _of:OF, get _mid(){return MID;}, _frame:frameSVG, _com:com, _cop:cop, _head:headAt, _fv:{com3,cop3,headC,PJ,v3,vs,vl,vd,pull}, _stack:stackR, _seg:SEG, _surf:SURF, _bk:BK};
+  return {show, stop, full, setBody, tip, avatar:avatarSVG, pose3, _view3:view3, _bad:badFor, _showsBad:showsBad, _cues:cuesFor, get own(){return own;}, has:n=>!!OF[n], _fam:FAM, _of:OF, get _mid(){return MID;}, _frame:frameSVG, _com:com, _cop:cop, _head:headAt, _fv:{com3,cop3,headC,PJ,v3,vs,vl,vd,pull}, _stack:stackR, _seg:SEG, _surf:SURF, _bk:BK};
 })();
 
 // what the other files use from this one

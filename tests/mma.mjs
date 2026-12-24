@@ -1,0 +1,57 @@
+import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { boot } from './lib.mjs';
+// Shadowboxing: the figure's rounds of mixed martial arts. On five different bodies, over every technique, every round and
+// the way into and out of the stance turned to either side: no arm or leg goes into the rest of the body, a foot on the
+// floor stays where it stands, wrists stay straight, nothing jumps; each technique does what its name says, the other hand
+// guarding; a round and a bodybuilding pose come by turns, and a round cut short ends soon and without a jump
+const ok=(n,c,x)=>console.log((c?'PASS ':'FAIL ')+n+(c||x===undefined?'':' :: '+JSON.stringify(x)));
+// (how deep a limb is inside the rest of the body: the measure of poses.mjs)
+const src=fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)),'poses.mjs'),'utf8'),measure=(0,eval)('('+src.slice(src.indexOf('const measure=')+14,src.indexOf('const BODIES=')).trim().replace(/;$/,'')+')');
+const BODIES=[['man','male',{}],['woman','female',{}],['heavy man','male',{fat:30}],['muscular man','male',{muscle:.9}],['heavy woman','female',{build:.8}]];
+const runs=await Promise.all(BODIES.map(async([name,sex,adj],bodyNo)=>{ const s=await boot(process.argv[2],{w:400,h:600}),pg=s.pg; await pg.evaluate(measure);
+  const r=await pg.evaluate(async([sex,adj,first])=>{ measures.length=0; if(window.bw) bw.length=0; settings.bodyfatPct=0; settings.sex=sex; settings.heightCm=sex==='male'?175.5:162.6; settings.avatarHair={}; settings.bodyAdj=adj; openInfo('Back Squat'); const c=document.createElement('canvas'); c.style.cssText='position:fixed;left:0;top:0;width:200px;height:300px;z-index:99999'; document.body.appendChild(c);
+    const show=o=>AV3.show(c,avatarBody(),{},()=>{},()=>{},o||{}); await show(); AV3._freeze(true);
+    const bi=AV3._info().bi,D=1/40,sub=(a,b)=>a.map((x,i)=>x-b[i]),len=v=>Math.hypot(...v),ang=(a,b,c)=>{ const u=sub(a,b),v=sub(c,b); return Math.acos(Math.max(-1,Math.min(1,(u[0]*v[0]+u[1]*v[1]+u[2]*v[2])/len(u)/len(v))))*57.3; };
+    const PARTS=['Head','pelvis','hand_l','hand_r','foot_l','foot_r','lowerarm_l','lowerarm_r','calf_l','calf_r'],floor={}; { const f=AV3._sim(D,D)[0]; for(const q of ['l','r']) floor[q]=f.X[bi['ball_'+q]][1]; }
+    // the centre of mass (Winter's segment masses) and how far it lies outside the outline of the soles that stand
+    const SEG=[['pelvis','neck_01',.497,.5],...['l','r'].flatMap(q=>[['upperarm_'+q,'lowerarm_'+q,.028,.436],['lowerarm_'+q,'hand_'+q,.016,.43],['thigh_'+q,'calf_'+q,.1,.433],['calf_'+q,'foot_'+q,.0465,.433]])],com=X=>{ let m=0,x=0,z=0; const put=(p,w)=>{ m+=w; x+=p[0]*w; z+=p[2]*w; }; SEG.forEach(([a,b,w,f])=>{ const A=X[bi[a]],B=X[bi[b]]; put(A.map((v,k)=>v+(B[k]-v)*f),w); }); put(X[bi.Head],.081); for(const q of ['l','r']){ put(X[bi['hand_'+q]],.006); put(X[bi['foot_'+q]],.0145); } return [x/m,z/m]; };
+    const sole=(X,q)=>{ const A=X[bi['foot_'+q]],B=X[bi['ball_'+q]],l=Math.hypot(B[0]-A[0],B[2]-A[2])||1,u=[(B[0]-A[0])/l,(B[2]-A[2])/l],up=A[1]>floor[q]+9; return [[-4.5,up?-4:-l-5],[4.5,up?-4:-l-5],[4.5,6],[-4.5,6]].map(([s,f])=>[B[0]+u[1]*s+u[0]*f,B[2]-u[0]*s+u[1]*f]); };
+    const outside=(pts,p)=>{ pts=pts.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]); const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]),h=L=>{ const o=[]; for(const a of L){ while(o.length>1&&cr(o[o.length-2],o[o.length-1],a)<=0) o.pop(); o.push(a); } o.pop(); return o; },H=h(pts).concat(h(pts.slice().reverse())); let m=-1e9; H.forEach((a,i)=>{ const b=H[(i+1)%H.length]; m=Math.max(m,-cr(a,b,p)/Math.hypot(b[0]-a[0],b[1]-a[1])); }); return m; };
+    const rest=()=>{ for(let g=0;g<400&&AV3._idle().pose;g++) AV3._sim(.25,1/20); },out={tech:{},rounds:{},turns:{},cut:{}};
+    // one run, watched: deepest entry, fastest part, furthest slide of a planted foot in a frame, most bent wrist, lowest toe
+    const watch=async(p,skip,act,at)=>{ const o={off:[0],up:[0],pen:[0],fast:[0],slide:[0],wrist:[180],low:0,end:p.end,F:[]}; let F=null,did=false,k=0; if(skip) AV3._sim(p.inn);
+      for(let i=0;i<1200&&(skip?AV3._idle().pose===p&&p.e<p.out:AV3._idle().pose||k++<12);i++){ if(act&&!did&&p.e>=at){ did=true; await act(p); } const f=AV3._sim(D-1e-9,D)[0],X=f.X,e=+p.e.toFixed(2);
+        if(F){ for(const b of PARTS){ const v=len(sub(X[bi[b]],F[bi[b]]))/D/100; if(v>o.fast[0]) o.fast=[+v.toFixed(1),b,e]; } for(const q of ['l','r']){ const a=F[bi['ball_'+q]],b=X[bi['ball_'+q]]; if(Math.max(a[1],b[1])<floor[q]+.3){ const d=Math.hypot(a[0]-b[0],a[2]-b[2]); if(d>o.slide[0]) o.slide=[+d.toFixed(1),q,e]; } } }
+        if(f.pb>.98) for(const q of ['l','r']){ const w=ang(X[bi['lowerarm_'+q]],X[bi['hand_'+q]],X[bi['middle_01_'+q]]); if(w<o.wrist[0]) o.wrist=[Math.round(w),q,e]; } for(const q of ['l','r']) o.low=Math.min(o.low,X[bi['ball_'+q]][1]-floor[q]); F=X;
+        { const st=['l','r'].filter(q=>X[bi['ball_'+q]][1]<floor[q]+1.5),x=st.length?outside(st.flatMap(q=>sole(X,q)),com(X)):99; if(x>o.off[0]) o.off=[+x.toFixed(1),st.join(''),e]; if(Math.max(X[bi.foot_l][1],X[bi.foot_r][1])>40&&x>o.up[0]) o.up=[+x.toFixed(1),st.join(''),e]; }
+        if(skip&&first) o.F.push({e,X:Object.fromEntries([...PARTS,'upperarm_l','upperarm_r','neck_01','thigh_l','thigh_r'].map(b=>[b,X[bi[b]].map(x=>+x.toFixed(1))]))});
+        if(i%4===0){ const d=PEN(AV3._pose(AV3._info().clock).P); for(const q in d) if(d[q][0]>o.pen[0]) o.pen=[d[q][0],q,d[q][2],e]; } } o.end=p.end; return o; };
+    for(const q of AV3.TECHNIQUES){ rest(); out.tech[q]=await watch(AV3._startFight('x',0,[q]),true); }
+    for(const n of Object.keys(AV3.ROUNDS)){ rest(); const p=AV3._startFight(n,0); out.rounds[n]=await watch(p,false); }
+    for(const t of [-90,-45,45,90]){ rest(); out.turns[t]=await watch(AV3._startFight('x',t,['jab']),false); }
+    // the Adjust page opened (standing still) in the middle of a kick, and there the body reshaped
+    rest(); { const p=AV3._startFight('x',0,['kick','jab','cross','hook']),e0=p.end; out.cut=await watch(p,false,()=>show({calm:true}),2.2); out.cut.before=e0; await show(); }
+    rest(); { const p=AV3._startFight('x',0,['cross']); AV3._sim(2); const a=AV3._idle().pose===p; settings.bodyAdj=Object.assign({},adj,{fat:22}); let err=''; try{ await show({calm:true}); AV3._sim(8,1/20); }catch(e){ err=String(e); } out.reshape={a,err,left:!!AV3._idle().pose}; settings.bodyAdj=adj; await show(); }
+    // by turns: what the figure does on its own, for four and a half minutes
+    const seen=[]; let last=null; for(let i=0;i<270*5;i++){ AV3._sim(.2,1/15); const p=AV3._idle().pose; if(p&&p!==last) seen.push((p.fight?'round ':'pose ')+p.name); last=p; } out.seen=seen; out.list=AV3.TECHNIQUES; out.used=Object.values(AV3.ROUNDS).flat(); return out; },[sex,adj,bodyNo===0]);
+  const errs=s.errs.slice(); await s.close(); return {name,r,errs}; }));
+for(const {name,r,errs} of runs){ const all=[...Object.entries(r.tech),...Object.entries(r.rounds),...Object.entries(r.turns).map(([k,v])=>['turned '+k,v]),['cut short',r.cut]],bad=(f,k)=>all.filter(([n,o])=>f(o)).map(([n,o])=>[n,k?o[k]:0]);
+  ok(name+': no arm or leg goes into the body, in any technique, any round, turned either way', !bad(o=>o.pen[0]>1.6).length, bad(o=>o.pen[0]>1.6,'pen'));
+  ok(name+': a foot on the floor stays where it stands, and never goes through it', !bad(o=>o.slide[0]>2.5||o.low<-.6).length, bad(o=>o.slide[0]>2.5||o.low<-.6,'slide'));
+  // (a foot leaving the floor or landing: the body is still on its way over the other one; a jab with a step is a fall caught by the front foot)
+  { const lim=n=>/stepJab|boxing/.test(n)?30:10,off=all.filter(([n,o])=>o.up[0]>2||o.off[0]>lim(n)).map(([n,o])=>[n,o.up,o.off]); ok(name+': balanced: with a leg in the air the centre of mass is over the foot that stands', !off.length, off); }
+  ok(name+': fists stay in line with their forearms', !bad(o=>o.wrist[0]<155).length, bad(o=>o.wrist[0]<155,'wrist'));
+  ok(name+': nothing jumps: hands and feet no faster than a fighter\'s', !bad(o=>o.fast[0]>11).length, bad(o=>o.fast[0]>11,'fast'));
+  ok(name+': cut short, the technique under way is finished and the round ends', r.cut.end<r.cut.before-1.5&&r.cut.end<6, [r.cut.end,r.cut.before]);
+  ok(name+': the body can be reshaped in the middle of a round', r.reshape.a&&!r.reshape.err&&!r.reshape.left, r.reshape);
+  ok(name+': no page errors', !errs.length, errs); }
+{ const {r}=runs[0],T=r.tech,most=(n,f)=>Math.max(...T[n].F.map(f)),d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]),far=(n,q)=>T[n].F.reduce((a,x)=>x.X['hand_'+q][2]-x.X.neck_01[2]>a.v?{v:x.X['hand_'+q][2]-x.X.neck_01[2],X:x.X}:a,{v:-1e9});
+  ok('fifteen techniques and more, every one of them in a round', r.list.length>=15&&r.list.every(n=>r.used.includes(n)), [r.list.length,r.list.filter(n=>!r.used.includes(n))]);
+  for(const [n,q] of [['jab','l'],['stepJab','l'],['cross','r'],['overhand','r']]){ const g=far(n,q),o=q==='l'?'r':'l',arm=d(g.X['upperarm_'+q],g.X['lowerarm_'+q])+d(g.X['lowerarm_'+q],g.X['hand_'+q]); ok(n+': the arm goes out nearly straight at the height of the chin, the other fist guards the face', g.v>45&&d(g.X['upperarm_'+q],g.X['hand_'+q])>arm*.93&&Math.abs(g.X['hand_'+q][1]-g.X.Head[1])<14&&d(g.X['hand_'+o],g.X.Head)<26, [g.v,d(g.X['upperarm_'+q],g.X['hand_'+q])/arm,g.X['hand_'+q],g.X.Head,d(g.X['hand_'+o],g.X.Head)]); }
+  ok('hook: the elbow comes up level with the shoulder and the fist crosses in front of the face', T.hook.F.some(({X})=>Math.abs(X.lowerarm_l[1]-X.upperarm_l[1])<9&&X.hand_l[0]<X.Head[0]+8&&X.hand_l[2]>X.Head[2]+20), 0);
+  ok('uppercut: the fist rises from the chest to the chin', (h=>Math.max(...h)-Math.min(...h))(T.uppercut.F.map(({X})=>X.hand_r[1]-X.neck_01[1]))>16, 0);
+  ok('elbow: the point of the elbow leads, ahead of the fist', T.elbow.F.some(({X})=>X.lowerarm_r[2]>X.hand_r[2]+6&&Math.abs(X.lowerarm_r[1]-X.upperarm_r[1])<12), 0);
+  ok('round kick: the foot at the height of the ribs, all the way ahead; low kick: at the knee', most('kick',({X})=>X.foot_r[1]-X.pelvis[1])>4&&most('kick',({X})=>X.foot_r[2]-X.pelvis[2])>65&&most('lowkick',({X})=>X.foot_r[1]-X.pelvis[1])<-22&&most('lowkick',({X})=>X.foot_r[2]-X.pelvis[2])>55, [most('kick',({X})=>X.foot_r[1]-X.pelvis[1]),most('lowkick',({X})=>X.foot_r[1]-X.pelvis[1])]);
+  ok('push kick: the leg straight ahead at the height of the waist', most('teep',({X})=>X.foot_l[1]-X.pelvis[1])>-4&&most('teep',({X})=>X.foot_l[2]-X.pelvis[2])>75, [most('teep',({X})=>X.foot_l[1]-X.pelvis[1]),most('teep',({X})=>X.foot_l[2]-X.pelvis[2])]);
+  ok('knee: over the height of the hips; check: the shin up, the knee at the height of the hips', most('knee',({X})=>X.calf_r[1]-X.thigh_r[1])>4&&most('check',({X})=>X.calf_l[1]-X.thigh_l[1])>-6, [most('knee',({X})=>X.calf_r[1]-X.thigh_r[1]),most('check',({X})=>X.calf_l[1]-X.thigh_l[1])]);
+  const h0=T.jab.F[0].X.Head,side=n=>T[n].F.map(({X})=>X.Head[0]-h0[0]); ok('slips take the head off the line to either side; a change of level drops it by a head', Math.min(...side('slipR'))<-9&&Math.max(...side('slipL'))>9&&h0[1]-Math.min(...T.level.F.map(({X})=>X.Head[1]))>22, [Math.min(...side('slipR')),Math.max(...side('slipL')),h0[1]-Math.min(...T.level.F.map(({X})=>X.Head[1]))]);
+  const s=r.seen; ok('left alone, a pose and a round come by turns, and every round has its turn', s.length>8&&s.every((x,i)=>!i||x.split(' ')[0]!==s[i-1].split(' ')[0])&&Object.keys(r.rounds).every(n=>s.includes('round '+n)), s); }

@@ -16,7 +16,8 @@ const r=await pg.evaluate(()=>{ AV3._freeze(1); const I=AV3._info(),b=n=>I.bi[n]
   const R3=Math.PI/180,HH=AV3._state().H,fwd=(fr,i)=>{ const a=((fr.psi||0)+(fr.fyaw?fr.fyaw[i]-(i===0?7:-7):0))/2*R3; return [Math.sin(a),0,Math.cos(a)]; };
   const sole=(fr,i,A)=>{ const a=(fr.fyaw?fr.fyaw[i]:0)*R3,z=[Math.sin(a),Math.cos(a)],x=[Math.cos(a),-Math.sin(a)]; return [[-4.5,-5],[4.5,-5],[4.5,18],[-4.5,18]].map(([u,v])=>[A[0]+x[0]*u+z[0]*v,A[2]+x[1]*u+z[1]*v]); };
   const outside=(pts,p)=>{ pts=pts.slice().sort((q,w)=>q[0]-w[0]||q[1]-w[1]); const cr=(o,q,w)=>(q[0]-o[0])*(w[1]-o[1])-(q[1]-o[1])*(w[0]-o[0]),h=L=>{ const o=[]; for(const q of L){ while(o.length>1&&cr(o[o.length-2],o[o.length-1],q)<=0) o.pop(); o.push(q); } o.pop(); return o; },H=h(pts).concat(h(pts.slice().reverse())); let m=-1e9; H.forEach((q,i)=>{ const w=H[(i+1)%H.length]; m=Math.max(m,-cr(q,w,p)/Math.hypot(w[0]-q[0],w[1]-q[1])); }); return m; };
-  const check=(fr,prev,base)=>{ const X=fr.X; res.frames++;
+  // (the shadowboxing rounds have a test of their own, mma: there a foot turns on its ball, and a knee is drawn up to strike)
+  const POSES=new Set(AV3.POSES),check=(fr,prev,base)=>{ if(fr.pose&&!POSES.has(fr.pose)){ res.round=(res.round||0)+1; return; } if(prev&&prev.pose&&!POSES.has(prev.pose)) prev=null; const X=fr.X; res.frames++;
     ["l","r"].forEach((sd,i)=>{ const H=X[b("thigh_"+sd)],K=X[b("calf_"+sd)],A=X[b("foot_"+sd)];
       if(fr.step!==i&&prev&&prev.step!==i) res.slide=Math.max(res.slide,len(sub(A,prev.X[b("foot_"+sd)])));
       const up=(fr.heel?fr.heel[i]:0)*HH/170; if(fr.step!==i&&Math.abs(A[1]-base-up)>res.ankleY){ res.ankleY=Math.abs(A[1]-base-up); res.ayAt=[res.frames,fr.pose,fr.pb,i,fr.step,fr.free,fr.react?1:0]; }

@@ -1422,6 +1422,24 @@
   .detailsheet .sheetbody .bvstage canvas{ margin:0; }
   #bvCanvas{ position:absolute; top:0; left:0; width:100%; height:calc(100% - 50px); touch-action:pan-y; cursor:grab; }
   .zoombtn{ position:absolute; z-index:1; right:var(--s2); top:var(--s2); min-width:44px; height:32px; padding:0 10px; border:0; border-radius:var(--r-pill); background:var(--fill); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); color:var(--l2); font:inherit; font-size:var(--t-sm); font-weight:var(--w-semi); font-variant-numeric:tabular-nums; cursor:pointer; -webkit-tap-highlight-color:transparent; }   /* the zoom of a 3D body or an exercise figure */
+  .exfig .zoombtn{ right:calc(var(--s2) + 50px); }
+  .fsbtn{ position:absolute; z-index:1; right:var(--s2); top:var(--s2); width:44px; height:32px; padding:0; display:flex; align-items:center; justify-content:center; border:0; border-radius:var(--r-pill); background:var(--fill); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); color:var(--ink); cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  .fsbtn svg{ width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .fsbtn .o, .fsbtn.on .i{ display:none; }
+  .fsbtn.on .o{ display:inline; }
+  .fsbtn::before{ content:""; position:absolute; inset:-6px 0; }   /* 44px tap box */
+  .fsbtn:focus-visible{ outline:2px solid var(--disc-ink); outline-offset:1px; }
+  /* an exercise in full screen: its card fills the page (fig.js full) */
+  .figfull{ --surface:var(--row); position:fixed; inset:0; z-index:310; display:flex; flex-direction:column; background:var(--sheetbg); color:var(--ink); padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .ff-hd{ flex:none; height:56px; line-height:56px; padding:0 124px 0 var(--s4); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:var(--t-lg); font-weight:var(--w-semi); letter-spacing:-.3px; }
+  .figfull .zoombtn, .figfull .fsbtn{ top:-44px; }   /* up into the title's row */
+  .figfull .exfig{ flex:1; min-height:0; display:flex; flex-direction:column; margin:0; }
+  .figfull .exfig-fig{ flex:1; min-height:0; padding:0; border-radius:0; box-shadow:none; }
+  .figfull .exfig-fig svg{ width:100%; height:100%; }
+  .figfull .exfig-cv{ border-radius:0; }
+  .figfull .exfig-row{ flex:none; margin:0; padding:var(--s3) var(--s4); }
+  .figfull .exfig-cap{ font-size:var(--t-md); }
+  .figfull .exfig-tip, .figfull .exfig-own{ display:none; }
   .zoombtn::before{ content:""; position:absolute; inset:-6px 0; }   /* 44px tap box */
   .zoombtn.on{ color:var(--ink); }
   .zoombtn:focus-visible{ outline:2px solid var(--disc-ink); outline-offset:1px; }
