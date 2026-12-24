@@ -56,7 +56,7 @@ ok('settings from two parts are kept side by side', await pg.evaluate(()=>settin
 await pg.screenshot({path:'bodyedit-'+(process.argv[3]||'light')+'.png'});
 await pg.locator('#bvReset').click(); await pg.waitForTimeout(400);
 ok('resetting the muscles leaves the bones', await pg.evaluate(()=>settings.bodyAdj.b_thigh===.5&&settings.bodyAdj.m_Soleus==null), await pg.evaluate(()=>settings.bodyAdj));
-await pg.locator('#bvViews button[data-y="0"]').click(); await pg.waitForTimeout(1200);
+await pg.locator('#bvViews button[data-y="0"]').click(); await pg.waitForTimeout(1200); await pg.waitForFunction(()=>Math.cos(AV3._state().yaw)>.9999,null,{timeout:30000}).catch(()=>{});   // the turn takes longer on a slow machine
 const jump=await pg.evaluate(async()=>{ const c=$('bvCanvas'),b=c.getBoundingClientRect(); let hit=null; for(let y=.2;y<.4&&!hit;y+=.01) for(let x=.4;x<.6&&!hit;x+=.02){ const g=AV3._pickAt(b.width*x,b.height*y); const in2=[[0,-.02],[0,.02],[-.02,0],[.02,0]].every(([p,q])=>{ const k=AV3._pickAt(b.width*(x+p),b.height*(y+q)); return k>0&&AV3.NAMES[k]==='Chest'; }); if(g>0&&AV3.NAMES[g]==='Chest'&&in2) hit=   // (inside the muscle, 2% from its edge on every side: the body breathes and sways between the look-up and the tap)
       [b.left+b.width*x,b.top+b.height*y]; } return hit; });
 if(jump) await pg.mouse.click(jump[0],jump[1]); await pg.waitForTimeout(500);

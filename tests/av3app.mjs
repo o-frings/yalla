@@ -7,7 +7,9 @@ await pg.waitForFunction(()=>document.querySelector('#meBody .avfig.ready'),null
 const a=await pg.evaluate(()=>{ const b=$("meBody"), c=b.querySelector('canvas'), r=b.getBoundingClientRect(); return {is3d:b.classList.contains('is3d'), ready:!!b.querySelector('.avfig.ready'), cw:c&&c.clientWidth, ch:c&&c.clientHeight, w:c&&c.width, top:r.top, txt:b.querySelector('.avtxt').textContent, st:AV3._state()}; });
 ok('the 3D body loads on Me', a.is3d && a.ready && a.ch>=280 && a.w>0, a);
 ok('the card shows the week and the heat key, with the Adjust button in its corner and no Open button', /on target this week|light up as you train/.test(a.txt) && /Sets this week/.test(a.txt) && !/Open/.test(a.txt) && await pg.evaluate(()=>!!$("meBody").querySelector('#avAdjust')), a.txt);
-await pg.waitForTimeout(1300);
+// a turn takes a number of drawn pictures, so a slow machine needs longer: wait until the body faces y
+const faces=y=>pg.waitForFunction(y=>{ const d=AV3._state().yaw-y; return Math.abs(Math.atan2(Math.sin(d),Math.cos(d)))<.01; },y,{timeout:30000}).catch(()=>{});
+await pg.waitForTimeout(1300); await faces(.42);
 const settled=await pg.evaluate(()=>AV3._state()); ok('the intro turn ends at rest', Math.abs(settled.yaw-.42)<.01, settled);
 await pg.evaluate(()=>AV3._freeze(1));
 await pg.locator('#meBody').screenshot({path:'av3-card-'+theme+'.png'});
@@ -54,15 +56,15 @@ await pg.waitForTimeout(1200);
 const iq=await pokeAt("Quads"); ok('a poke on a leg shifts the weight and turns the head down toward it', iq && iq.hit && iq.hit.kind==="leg" && iq.lookTo[1]>10, iq&&{hit:iq.hit,look:iq.lookTo});
 await pg.waitForTimeout(1200); await pg.evaluate(()=>{ bvSel=null; AV3.select(null); renderBodyMus(); });
 // a row selects its muscle and turns the body to face it
-await pg.locator('#bvMus .bvrow[data-g="Hamstrings"]').click(); await pg.waitForTimeout(1500);
+await pg.locator('#bvMus .bvrow[data-g="Hamstrings"]').click(); await faces(Math.PI);
 const hm=await pg.evaluate(()=>({sel:bvSel, yaw:AV3._state().yaw, pick:AV3.NAMES[AV3._state().pick]}));
 ok('a row picks its muscle and turns the body to face it (hamstrings: from behind)', hm.sel==="Hamstrings" && hm.pick==="Hamstrings" && Math.abs(Math.cos(hm.yaw)+1)<.02, hm);
 // views
-await pg.locator('#bvViews button[data-y="1.5708"]').click(); await pg.waitForTimeout(1500);
+await pg.locator('#bvViews button[data-y="1.5708"]').click(); await faces(1.5708);
 ok('Side turns the body side-on', await pg.evaluate(()=>Math.abs(Math.sin(AV3._state().yaw)-1)<.02));
 // Measure from the panel: closes the view, opens the tape at the chest
 await pg.locator('#bvMus .bvrow[data-g="Chest"]').click(); await pg.waitForTimeout(300);
-await pg.locator('#bvMus [data-act="measure"]').click(); await pg.waitForTimeout(500);
+await pg.locator('#bvMus [data-act="measure"]').click(); await pg.waitForFunction(()=>!bvOpen&&$("sheetMeasure").classList.contains('show'),null,{timeout:20000}).catch(()=>{}); await pg.waitForTimeout(500);
 ok('Measure in the panel closes the view and opens the tape sheet at the chest', await pg.evaluate(()=>!bvOpen && $("sheetMeasure").classList.contains('show') && !!document.querySelector('#measureBody details.msite[data-site="chest"][open]')));
 await pg.evaluate(()=>closeSheet("Measure")); await pg.waitForTimeout(300);
 // Adjust: a slider reshapes the body live and is kept

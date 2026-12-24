@@ -46,13 +46,17 @@ const runOne = ([n, theme, part]) => new Promise(res => {
     const lines = text.split('\n'), m = research && /(\d+)(?:\/\d+)? passed/.exec(text);
     const pass = research ? (m ? +m[1] : 0) : lines.filter(l => l.startsWith('PASS')).length, fails = lines.filter(l => /^\s*(FAIL|not ok)\b/.test(l));
     const bad = fails.length > 0 || code !== 0 || pass === 0;
-    res({ label: n.replace('research/', '') + (theme && !research ? ' ' + theme : '') + (part ? ' ' + part : ''), pass, fails, bad, crash: code !== 0 || pass === 0 ? text.trim().split('\n').slice(-6).join('\n') : '', secs: (Date.now() - t0) / 1000 });
+    res({ label: n.replace('research/', '') + (theme && !research ? ' ' + theme : '') + (part ? ' ' + part : ''), pass, fails, bad, crash: code !== 0 || pass === 0 ? (l => [...l.filter(x => /Error:|waiting for locator|intercepts pointer|outside of the viewport/.test(x)).slice(0, 6), ...l.slice(-6)])(text.trim().split('\n')).join('\n') : '', secs: (Date.now() - t0) / 1000 });
   });
 });
 
-const results = []; let next = 0;
+// a long suite draws the 3D body all the time: it counts as two, so that a small machine never draws four of them at once
+// and a check's few seconds are enough. Longest first; a light suite goes ahead when a long one does not fit beside the rest
+const weight = r => jobs > 1 && secs(r) >= 50 ? 2 : 1, todo = runs.slice(), results = []; let busy = 0; const waiting = [];
+const take = async () => { for (;;) { if (!todo.length) return null; const i = todo.findIndex(r => busy + weight(r) <= jobs); if (i >= 0) { const [r] = todo.splice(i, 1); busy += weight(r); return r; } await new Promise(res => waiting.push(res)); } };
+const give = r => { busy -= weight(r); waiting.splice(0).forEach(f => f()); };
 await Promise.all(Array.from({ length: Math.min(jobs, runs.length) }, async () => {
-  while (next < runs.length) { const r = await runOne(runs[next++]); results.push(r);
+  for (let run; (run = await take());) { const r = await runOne(run); give(run); results.push(r);
     console.log((r.bad ? 'FAIL ' : 'ok   ') + r.label.padEnd(18) + String(r.pass).padStart(4) + ' pass' + (r.fails.length ? ', ' + r.fails.length + ' fail' : '') + '  (' + r.secs.toFixed(0) + ' s)');
     r.fails.forEach(f => console.log('       ' + f.slice(0, 400)));
     if (r.crash && !r.fails.length) console.log('       crashed or passed nothing:\n' + r.crash.split('\n').map(l => '       ' + l).join('\n')); }
