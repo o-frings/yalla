@@ -175,13 +175,21 @@ const AV3=(function(){
       if(Nv[3*v]*rad[0]+Nv[3*v+1]*rad[1]+Nv[3*v+2]*rad[2]<0){ Nv[3*v]=-Nv[3*v]; Nv[3*v+1]=-Nv[3*v+1]; Nv[3*v+2]=-Nv[3*v+2]; }
       const l=Math.hypot(Nv[3*v],Nv[3*v+1],Nv[3*v+2])||1,am=amp[v];
       Qs[3*v]+=Nv[3*v]/l*am; Qs[3*v+1]+=Nv[3*v+1]/l*am; Qs[3*v+2]+=Nv[3*v+2]/l*am; } }
-  // how far out the hanging arms lean (sine from vertical) so they clear the trunk and hips at their widest, with the
-  // arm's own thickness and 1.5 cm to spare; 0.16 (about 9°) on a body of median build
-  let ARMX=.16;
+  // how the arms hang: the upper arm down along the ribs (ARMX, its lean as a sine from vertical), the forearm turned out at
+  // the elbow by the carrying angle (ARMF: up to 5° in women, 3° in men), as far as the hips and the thighs need it. The arm's
+  // inner side is read off the body itself (built with the arms held out: their undersides), so the upper arm just touches the
+  // chest's side and the hand passes the hip with a finger's breadth to spare
+  let ARMX=.06,ARMF=.17;
   function armClear(Qs){ const bi=data.bi,arm=mdl.armV||(mdl.armV=(()=>{ const re=/^(upperarm|lowerarm|hand|index|middle|ring|pinky|thumb)_/,a=new Uint8Array(mdl.n); for(let v=0;v<mdl.n;v++) a[v]=re.test(data.names[mdl.wi[4*v]])?1:0; return a; })());
-    const sh=jp(J0,bi.upperarm_l),y0=jp(J0,bi.thigh_l)[1]-.06*H,y1=Math.min(jp(J0,bi.spine_03)[1],sh[1]-.1*H);let need=0;   // from a little below the armpit down: the arm clears the trunk there, not in the armpit itself
-    for(let v=0;v<mdl.n;v++){ const y=Qs[3*v+1]; if(arm[v]||mdl.part[v]||y<y0||y>y1) continue; const x=Math.abs(Qs[3*v]),q=Math.max(0,1-(sh[1]-y-.1*H)/(.1*H)),a=(x+.035*H+.6-5*q-sh[0])/Math.max(10,sh[1]-y); if(a>need) need=a; }   // (near the armpit the arm rests against the lats, as on a real back)
-    ARMX=Math.max(.115,Math.min(.62,need)); }
+    const sh=jp(J0,bi.upperarm_l),el=jp(J0,bi.lowerarm_l),hd=jp(J0,bi.hand_l),L1=len(sub(el,sh)),L2=len(sub(hd,el)),st=1.5*H/175,nb1=Math.ceil(L1/st)+1,nb2=Math.ceil((L2+9*H/175)/st)+1,r1=new Float32Array(nb1),r2=new Float32Array(nb2),u1=nrm(sub(el,sh)),u2=nrm(sub(hd,el));
+    for(let v=0;v<mdl.n;v++){ if(!arm[v]||Qs[3*v]<0) continue; const nm=data.names[mdl.wi[4*v]],up=/^upperarm/.test(nm),o=up?sh:el,u=up?u1:u2,p=[Qs[3*v]-o[0],Qs[3*v+1]-o[1],Qs[3*v+2]-o[2]],t=dot(p,u),r=-(p[1]-u[1]*t),i=Math.round(t/st),R=up?r1:r2; if(i>=0&&i<R.length) R[i]=Math.max(R[i],r); }
+    const side=new Map(),el0=sh[1]-L1; for(let v=0;v<mdl.n;v++){ if(arm[v]||mdl.part[v]) continue; const y=Qs[3*v+1],z=Qs[3*v+2]-sh[2]-1*H/175-.23*Math.max(0,el0-y); if(z>7*H/175||z<-(y<el0?5:8)*H/175) continue; const i=Math.round(y/st),x=Math.abs(Qs[3*v]); if(!(side.get(i)>=x)) side.set(i,x); }
+    const wide=y=>{ const i=Math.round(y/st); return Math.max(side.get(i-1)||0,side.get(i)||0,side.get(i+1)||0); };
+    let a=.03,f=0,ex=0,ey=0; for(let i=0;i<nb1;i++){ const t=i*st; if(t<.12*H||t>L1) continue; a=Math.max(a,(wide(sh[1]-t)+r1[i]-sh[0]+.2)/t); }
+    // broad hips: the elbow goes out only as far as leaves the forearm within the elbow's own angle to the upper arm
+    for(;;a+=.005){ ex=sh[0]+L1*a; ey=sh[1]-L1*Math.sqrt(1-a*a); f=.06; for(let i=0;i<nb2;i++){ const t=i*st; if(t<.03*H) continue; f=Math.max(f,(wide(ey-t*.97)+Math.min(r2[i],.026*H)-ex-.8+1.7*Math.min(1,t/(.1*H)))/t); } if(f<=a+(look.sex==="f"?.08:.06)||a>.6) break; }
+    ARMX=Math.min(.62,a);
+    ARMF=Math.min(.62,f); }
   // ---- the face, shaped in the head's own rest-pose space (the base characters carry no blend shapes): landmarks
   // found on the mesh (the eyes and brows are their own meshes; the nose tip is the most forward point between the eyes
   // and the mouth; the chin the lowest front point of the head), then smooth local moves, each fading out with distance
@@ -261,7 +269,7 @@ const AV3=(function(){
   // the shaped body at rest for factors p: each part's length (kT trunk, kTh thigh, kSh shin, kA arm) and thickness (g)
   // the mesh is built with its arms held out and the shoulders drawn back (the collarbones point 29° backward), so a
   // hanging arm sat at the chest's back edge; standing at ease they point about 20° back: turned forward by this much
-  const PROTRACT=12;
+  const PROTRACT=12, SIDE=[[.007,.64,.010],[.018,.645,.014]];   // SIDE (men, women): how far the waist goes back, at what height, and how far the buttocks go down (shares of the height)
   function core(b,p){ const fsum={},fitted=b.cm&&b.cm.face?new Set(["tall","wide","size","chin","eyes","proj","jaw","mouth"]):new Set(); Object.keys(Object.assign({},b.face||{},p.fc||{})).forEach(k=>{ fsum[k]=(fitted.has(k)?0:((b.face||{})[k]||0))+((p.fc||{})[k]||0); });
     const J=mdl.J,nb=data.nb,bi=data.bi,par=data.par,n=mdl.n,src=faceShape(fsum),g=k=>p.g[k];
     // each bone's direction at rest (toward its first child; a last bone keeps its parent's)
@@ -325,6 +333,11 @@ const AV3=(function(){
     if(p.hb&&(p.hb!==1||p.hb2!==1||p.hq)){ const yh=J1[3*bi.thigh_l+1],yk=J1[3*bi.calf_l+1],L=yh-yk,y1=yh-.18*L,yn=J1[3*bi.spine_01+1]+.4*(J1[3*bi.spine_02+1]-J1[3*bi.spine_01+1]),sq=y=>(1+((p.hw||1)-1)*(1-sm(Math.abs(y-yn)/((y>yn?.45:.3)*L))))*(1+(y>yh?(p.hb2-1)*(1-sm((y-yh)/(.34*L))):y>y1?(p.hb-1)+(p.hb2-p.hb)*sm((y-y1)/(yh-y1)):(p.hb-1)*(1-sm((y1-.1*L-y)/(.6*L))))),
         z0=J1[3*bi.thigh_l+2],Rz=.08*(span(Q)[1]-span(Q)[0]),dq=y=>p.hq*(y>yh?1-sm((y-yh-.06*L)/(.36*L)):1-sm((yh-.05*L-y)/(.4*L)));
       for(let v=0;v<n;v++){ const y=Q[3*v+1]; if(y>yn+.45*L) continue; Q[3*v]*=sq(y); const q=dq(y); if(q>0){ const r=(Q[3*v+2]-z0)/Rz,a=Math.min(1.15,Math.abs(r)); Q[3*v+2]=z0+Rz*r*(1-q*a*a); } } ["thigh_l","thigh_r"].forEach(k=>{ J1[3*bi[k]]*=sq(J1[3*bi[k]+1]); }); }
+    // the side view: the mesh's low back is hollow (7 cm in the woman), its belly as far forward as the chest, and its buttocks stand
+    // out most 3 to 5 cm too high. The waist goes back over the hips and the buttocks' fullest point down to its height in ANSUR II
+    { const [a,c]=span(Q),h=c-a,SD=SIDE[b.sex==="f"?1:0],sw=y=>{ const u=(y-a)/h; return -SD[0]*h*(u<SD[1]?sm((u-.52)/(SD[1]-.52)):1-sm((u-SD[1])/(.8-SD[1]))); },zh=J1[3*bi.thigh_l+2];
+      for(let v=0;v<n;v++){ if(mdl.part[v]||mdl.armV&&mdl.armV[v]) continue; const y=Q[3*v+1],u=(y-a)/h; if(u<.45||u>.8) continue; Q[3*v+1]-=SD[2]*h*(u<.535?sm((u-.45)/.085):1-sm((u-.535)/.1))*sm((zh-1-Q[3*v+2])/(.035*h)); Q[3*v+2]+=sw(y); }
+      ["spine_01","spine_02","spine_03"].forEach(m=>{ J1[3*bi[m]+2]+=.3*sw(J1[3*bi[m]+1]); }); }   // the spine's joints follow less: they keep the low back's arch
     // then the whole body to the person's height, standing on the floor
     const [lo,hi]=span(Q),k=b.H/(hi-lo); for(let i=0;i<Q.length;i+=3){ Q[i]*=k; Q[i+1]=(Q[i+1]-lo)*k; Q[i+2]*=k; }
     for(let i=0;i<J1.length;i+=3){ J1[i]*=k; J1[i+1]=(J1[i+1]-lo)*k; J1[i+2]*=k; }
@@ -558,7 +571,7 @@ const AV3=(function(){
   const JOINT_RANGE={spine_01:[35,20],spine_02:[35,20],spine_03:[35,20],neck_01:[50,45],Head:[40,45],
     clavicle_l:[35,25],clavicle_r:[35,25],upperarm_l:[180,95],upperarm_r:[180,95],lowerarm_l:[160,95],lowerarm_r:[160,95],hand_l:[100,30],hand_r:[100,30],
     thigh_l:[150,75],thigh_r:[150,75],calf_l:[165,25],calf_r:[165,25],foot_l:[100,30],foot_r:[100,30]};   // (a foot points to 100° resting on its top, kneeling; FOOT_AIR in the air)
-  const FOOT_AIR=55, SIT_ROLL=17;
+  const FOOT_AIR=55, SIT_ROLL=13;
   let JAX={key:null};   // each joint's own line at rest: toward its (main) child
   function jointAxis(k){ if(JAX.key!==J0){ JAX={key:J0}; } if(JAX[k]) return JAX[k]; const nm=data.names[k],pref={hand_l:"middle_01_l",hand_r:"middle_01_r",foot_l:"ball_l",foot_r:"ball_r",spine_03:"neck_01",Head:null};
     let c=pref[nm]!==undefined?(pref[nm]?data.bi[pref[nm]]:-1):data.par.indexOf(k);
@@ -658,7 +671,7 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
     L[bi.neck_01]=qmul(qaa([0,1,0],I.look[0]*.35),qaa([1,0,0],I.look[1]*.4));
     L[bi.Head]=qmul(qaa([0,1,0],I.look[0]*.65),qaa([1,0,0],I.look[1]*.6));
     // the fingers' rest from the animation library's idle (relative to the hand, so they curl the same on any arm)
-    const c=data.clips.idle; for(let k=0;k<nb;k++) if(/^(index|middle|ring|pinky|thumb)_/.test(data.names[k])){ const o=k*4; L[k]=[c.L[o],c.L[o+1],c.L[o+2],c.L[o+3]]; }
+    const c=data.clips.idle; for(let k=0;k<nb;k++) if(/^(index|middle|ring|pinky|thumb)_/.test(data.names[k])){ const o=k*4; L[k]=qlerp([0,0,0,1],[c.L[o],c.L[o+1],c.L[o+2],c.L[o+3]],/^thumb/.test(data.names[k])?.55:.32); }   // loosely curved, as a hand hangs: the clip's own is a fist
     const pb=I.pose?I.pose.b:0,PP=I.pose&&I.pose.P;
     if(pb>0) Object.keys(PP.spine||{}).forEach(n=>{ const a=PP.spine[n].map(x=>x*pb),k=bi[n]; L[k]=qmul(L[k],qmul(qaa([0,1,0],a[1]),qmul(qaa([1,0,0],a[0]),qaa([0,0,1],a[2])))); });
     const S=fk(L,[0,-Math.abs(w)*.4-(pb>0?(PP.drop||0)*s*pb:0),0]);
@@ -666,7 +679,7 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
     const Rc=S.R[bi.spine_03];
     // (the body is built with its arms held out to the sides; the collarbones stay up as the arms come down, which leaves the points of the shoulders at 82% of the height, as in ANSUR II: lowered by 9° they hung 3 cm too low)
     ["L","R"].forEach(sd=>{ const sx=sd==="L"?1:-1,sw=-w*.03*sx,kc=bi["clavicle_"+sd.toLowerCase()]; turn(S,kc,qaa(qrot(Rc,[0,0,1]),-sx),S.X[kc]);
-      [["upperarm_"+sd.toLowerCase(),[sx*ARMX+sw,-.985,.04]],["lowerarm_"+sd.toLowerCase(),[sx*Math.max(.05,ARMX*1.05-.11),-.95,.22]]].forEach(([nm,g])=>{ const k=bi[nm],goal=qrot(Rc,g);
+      [["upperarm_"+sd.toLowerCase(),[sx*ARMX+sw,-.985,.04]],["lowerarm_"+sd.toLowerCase(),[sx*ARMF+sw,-.95,.22]]].forEach(([nm,g])=>{ const k=bi[nm],goal=qrot(Rc,g);
         turn(S,k,qbetween(limb(S,nm),goal),S.X[k]); }); });
     return S; }
   // the neck kept well inside what a neck does: each of its three joints turns at most 8° from rest and the head joint 12°
@@ -765,7 +778,7 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
   let FD0=null;
   function folds(){ if(FD0&&FD0.Q===Q) return FD0; const n=mdl.n,bi=data.bi,nb=data.nb,t=mdl.tri,{off,li}=NB,o={Q,at:new Int32Array(n),v:[],d:[],r:null}; FD0=o;
     const S=fk(new Array(nb).fill(null).map(()=>[0,0,0,1]),[0,0,0]),rq=new Float32Array(4*n),nm=v=>data.names[mdl.wi[4*v]],P0=P,k=H/175,yf0=FOLD.y[look.sex==="f"?1:0]*H;
-    ["l","r"].forEach(s=>{ const sx=s==="l"?1:-1; [["upperarm_",[sx*ARMX,-.985,.04]],["lowerarm_",[sx*.05,-.95,.3]]].forEach(([b,g])=>{ const q=bi[b+s]; turn(S,q,qbetween(limb(S,b+s),g),S.X[q]); }); });
+    ["l","r"].forEach(s=>{ const sx=s==="l"?1:-1; [["upperarm_",[sx*ARMX,-.985,.04]],["lowerarm_",[sx*ARMF,-.95,.22]]].forEach(([b,g])=>{ const q=bi[b+s]; turn(S,q,qbetween(limb(S,b+s),g),S.X[q]); }); });
     P=new Float32Array(3*n); const fw=flexW; flexW=null; skin(S,rq); flexW=fw; const B=P; P=P0; const A=Float32Array.from(B),W=new Float32Array(n),arm=v=>/^(upperarm|lowerarm)_/.test(nm(v));
     ["l","r"].forEach(s=>{ const sx=s==="l"?1:-1,j=S.X[bi["upperarm_"+s]],xa=j[0]*sx-9*k,xb=j[0]*sx+3*k,seam=[],vs=[],zf=z=>yf0+FOLD.back*H*ss((j[2]-z)/(3*k));   // the back's fold a little higher
       for(let f=0;f<t.length;f+=3){ const V=[t[f],t[f+1],t[f+2]]; if(mdl.part[V[0]]||V.some(v=>B[3*v]*sx<0)) continue; const m=V.filter(arm).length; if(m&&m<3) V.forEach(v=>{ if(B[3*v+1]<j[1]-1.5*k&&seam.indexOf(v)<0) seam.push(v); }); }
@@ -783,9 +796,36 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
       const even1=f=>{ vs.forEach((v,i)=>{ let x=0,y=0,z=0; const m=off[v+1]-off[v]; for(let q=off[v];q<off[v+1];q++){ const u=3*li[q]; x+=A[u];y+=A[u+1];z+=A[u+2]; } T[3*i]=x/m;T[3*i+1]=y/m;T[3*i+2]=z/m; }); vs.forEach((v,i)=>{ const e=W[v]*f*up(v); for(let c=0;c<3;c++) A[3*v+c]+=(T[3*i+c]-A[3*v+c])*e; }); };
       for(let it=0;it<FOLD.it;it++){ even1(.6); vs.forEach((v,i)=>{ if(!side[i]) return; A[3*v+2]+=(ZT(A[3*v]*sx,A[3*v+1],side[i])-A[3*v+2])*up(v); }); }
       even1(.5); even1(.5);
-      vs.forEach(v=>{ const w=ss(W[v]*1.6); A[3*v]=B[3*v]+(A[3*v]-B[3*v])*w; A[3*v+2]=B[3*v+2]+(A[3*v+2]-B[3*v+2])*w; }); });
+      vs.forEach(v=>{ const w=ss(W[v]*1.6); A[3*v]=B[3*v]+(A[3*v]-B[3*v])*w; A[3*v+2]=B[3*v+2]+(A[3*v+2]-B[3*v+2])*w; });
+      touch(A,sx,j,yf0,k,arm); evenPit(A,sx,j,yf0,k); unfold(A,sx,j,yf0,k); touch(A,sx,j,yf0,k,arm); unfold(A,sx,j,yf0,k); });
     for(let v=0;v<n;v++){ const d=[A[3*v]-B[3*v],A[3*v+1]-B[3*v+1],A[3*v+2]-B[3*v+2]]; if(len(d)<.02) continue; o.v.push(v); o.at[v]=o.v.length; o.d.push(...qrot(qcon([rq[4*v],rq[4*v+1],rq[4*v+2],rq[4*v+3]]),d)); }
     o.r=new Float32Array(4*o.v.length); return o; }
+  // below the armpit the hanging arm lies against the ribs: where the two would run into each other, each gives way half
+  // of it, so they meet in one flat face. Both sides are read on a grid of heights and depths, arm's inside and trunk's outside
+  function touch(A,sx,j,yf0,k,arm){ const t=mdl.tri,st=.8*k,NY=22,NZ=30,y0=yf0+1.5*k-NY*st,z0=j[2]-12*k,To=new Float32Array(NY*NZ).fill(-1e9),Ai=new Float32Array(NY*NZ).fill(1e9),G=new Float32Array(NY*NZ).fill(1e9);
+    for(let f=0;f<t.length;f+=3){ const V=[t[f],t[f+1],t[f+2]]; if(mdl.part[V[0]]||V.some(v=>A[3*v]*sx<j[0]*sx-12*k)) continue; const m=V.filter(arm).length>1,ys=V.map(v=>A[3*v+1]),a=Math.max(0,Math.ceil((Math.min(...ys)-y0)/st)),b=Math.min(NY-1,Math.floor((Math.max(...ys)-y0)/st));
+      for(let i=a;i<=b;i++){ const y=y0+i*st,e=[]; for(let c=0;c<3;c++){ const p=3*V[c],q=3*V[(c+1)%3]; if((A[p+1]<y)===(A[q+1]<y)) continue; const u=(y-A[p+1])/(A[q+1]-A[p+1]); e.push([(A[p]+(A[q]-A[p])*u)*sx,A[p+2]+(A[q+2]-A[p+2])*u]); } if(e.length<2) continue;
+        const [p,q]=e[0][1]<e[1][1]?e:[e[1],e[0]]; for(let n=Math.max(0,Math.ceil((p[1]-z0)/st));n<NZ&&z0+n*st<=q[1];n++){ const x=p[0]+(q[0]-p[0])*(z0+n*st-p[1])/Math.max(1e-6,q[1]-p[1]),o=i*NZ+n; if(m) Ai[o]=Math.min(Ai[o],x); else To[o]=Math.max(To[o],x); } } }
+    for(let o=0;o<G.length;o++) if(To[o]>-1e8&&Ai[o]<1e8&&To[o]>Ai[o]) G[o]=(To[o]+Ai[o])/2;
+    // the meeting face, evened, and read a little past its edges
+    let F=G; for(let r=0;r<3;r++){ const N=new Float32Array(F); for(let i=0;i<NY;i++) for(let n=0;n<NZ;n++){ let a=0,c=0; for(let d=-1;d<2;d++) for(let e=-1;e<2;e++){ const q=i+d,w=n+e; if(q<0||w<0||q>=NY||w>=NZ) continue; const g=F[q*NZ+w]; if(g<1e8){ a+=g; c++; } } if(c&&(F[i*NZ+n]<1e8||r<2)) N[i*NZ+n]=a/c; } F=N; }
+    for(let v=0;v<mdl.n;v++){ if(mdl.part[v]) continue; const x=A[3*v]*sx; if(x<j[0]*sx-12*k||x>j[0]*sx+4*k) continue; const i=(A[3*v+1]-y0)/st,n=(A[3*v+2]-z0)/st; if(i<0||n<0||i>NY-1||n>NZ-1) continue; const g=F[Math.round(i)*NZ+Math.round(n)]; if(g>1e8) continue; const e=ss((NY-1-i)/2);
+      if(arm(v)){ if(x<g+.1) A[3*v]=sx*(x+(g+.1-x)*e); } else if(x>g-.1) A[3*v]=sx*(x+(g-.1-x)*e); } }
+  // the skin round the armpit and the deltoid's lower end evened out, its volume kept (each round of evening is followed by
+  // one that swells it back), strongest at the end of the fold, where a pit showed as a dark dot
+  function evenPit(A,sx,j,yf0,k){ const {off,li}=NB,vs=[],w=[],pit=[j[0]*sx-3*k,yf0,j[2]+3*k]; for(let v=0;v<mdl.n;v++){ if(mdl.part[v]||off[v+1]===off[v]) continue; const x=A[3*v]*sx,y=A[3*v+1],z=A[3*v+2],e=ss((13*k-Math.hypot(x-j[0]*sx-1*k,y-yf0-1*k,z-j[2]))/(6*k)),f=ss((5*k-Math.hypot(x-pit[0],y-pit[1],z-pit[2]))/(3*k)); if(e>.01||f>.01){ vs.push(v); w.push([e,f]); } }
+    const far=()=>vs.reduce((m,v)=>A[3*v+1]>yf0?Math.max(m,A[3*v]*sx):m,0),x0=far(),T=new Float32Array(3*vs.length),go=f=>{ vs.forEach((v,i)=>{ let x=0,y=0,z=0; const m=off[v+1]-off[v]; for(let q=off[v];q<off[v+1];q++){ const u=3*li[q]; x+=A[u];y+=A[u+1];z+=A[u+2]; } T[3*i]=x/m;T[3*i+1]=y/m;T[3*i+2]=z/m; }); vs.forEach((v,i)=>{ const e=f(w[i]); for(let c=0;c<3;c++) A[3*v+c]+=(T[3*i+c]-A[3*v+c])*e; }); };
+    for(let it=0;it<8;it++){ go(q=>.5*q[0]); go(q=>-.52*q[0]); } for(let it=0;it<4;it++) go(q=>.5*q[1]);
+    const out=Math.max(0,x0-far())+(look.sex==="f"?.5*k:0); vs.forEach((v,i)=>{ A[3*v]+=sx*out*ss((A[3*v]*sx-j[0]*sx)/(5*k))*w[i][0]; }); }   // the shoulder keeps its breadth (a woman's arms hang closer in: .5 cm more)
+  // where the skin still folds over on itself (a triangle turned away from its points' own direction, a bright splinter in
+  // the crease on a fuller body) those points and their neighbours are evened until it lies open
+  function unfold(A,sx,j,yf0,k){ const {off,li}=NB,vs=[]; for(let v=0;v<mdl.n;v++) if(!mdl.part[v]&&off[v+1]!==off[v]&&Math.hypot(A[3*v]*sx-j[0]*sx+2*k,A[3*v+1]-yf0-1*k,A[3*v+2]-j[2]-2*k)<17*k) vs.push(v);
+    const T=new Float32Array(3*vs.length),at=new Map(vs.map((v,i)=>[v,i])),near=[],t=mdl.tri; for(let f=0;f<t.length;f+=3) if(at.has(t[f])&&at.has(t[f+1])&&at.has(t[f+2])) near.push(f);
+    const rep=new Int32Array(mdl.n).map((_,v)=>v); WELD.forEach(g=>g.forEach(v=>{ rep[v]=g[0]; }));
+    for(let it=0;it<90;it++){ const N=new Map(),fn=near.map(f=>{ const a=3*t[f],b=3*t[f+1],c=3*t[f+2],n=cross([A[b]-A[a],A[b+1]-A[a+1],A[b+2]-A[a+2]],[A[c]-A[a],A[c+1]-A[a+1],A[c+2]-A[a+2]]),l=len(n)||1; for(let i=0;i<3;i++){ const r=rep[t[f+i]],q=N.get(r)||[0,0,0]; q[0]+=n[0]/l;q[1]+=n[1]/l;q[2]+=n[2]/l; N.set(r,q); } return n.map(x=>x/l); });
+      const bad=new Set(); near.forEach((f,i)=>{ for(let c=0;c<3;c++){ const q=N.get(rep[t[f+c]]); if(dot(q,fn[i])<.3*len(q)) for(let d=0;d<3;d++) bad.add(rep[t[f+d]]); } }); if(!bad.size) break;
+      const e=vs.map(v=>{ if(bad.has(rep[v])) return .6; for(let q=off[v];q<off[v+1];q++) if(bad.has(rep[li[q]])) return .3; return 0; }); 
+      vs.forEach((v,i)=>{ if(!e[i]) return; let x=0,y=0,z=0; const m=off[v+1]-off[v]; for(let q=off[v];q<off[v+1];q++){ const u=3*li[q]; x+=A[u];y+=A[u+1];z+=A[u+2]; } T[3*i]=x/m;T[3*i+1]=y/m;T[3*i+2]=z/m; }); vs.forEach((v,i)=>{ if(e[i]) for(let c=0;c<3;c++) A[3*v+c]+=(T[3*i+c]-A[3*v+c])*e[i]; }); } }
   function foldAdd(S){ const {v:vs,d,r}=FD0; if(!vs.length) return; const Rc=qcon(S.R[data.bi.spine_03]),a=["l","r"].map(s=>{ const u=nrm(qrot(Rc,sub(S.X[data.bi["lowerarm_"+s]],S.X[data.bi["upperarm_"+s]]))); return ss((-u[1]-.35)/.55); });
     for(let i=0;i<vs.length;i++){ const v=3*vs[i],k=a[Q[v]>=0?0:1]; if(k<=0) continue; const e=qrot([r[4*i],r[4*i+1],r[4*i+2],r[4*i+3]],[d[3*i],d[3*i+1],d[3*i+2]]); P[v]+=e[0]*k; P[v+1]+=e[1]*k; P[v+2]+=e[2]*k; } }
   const MUSH={it:12,r0:.055,r1:.14,pit:.1,dk:.9,hi:.4,c0:.1};   // rounds of evening; full and no effect at these distances from the joint, and none this far below it (shares of the height); the share of the relief put back, and what is left of it with the arm straight up (from c0, just above level)
@@ -823,8 +863,8 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
   // the man's back: the mesh's lats end in two round lobes with a ledge over the loins; the skin from the shoulder blades
   // to the waist is evened out, which leaves the back's muscle as one slope into the waist (the girths are fitted after)
   const BACK={it:16,k:.5};
-  function evenBack(Q,J,b){ if(b.sex==="f") return; const n=mdl.n,{off,li}=NB,h=b.H,z0=J[3*data.bi.spine_02+2],vs=[],w=[]; if(!mdl.armV) return;
-    for(let v=0;v<n;v++){ if(mdl.part[v]||mdl.armV[v]||off[v+1]===off[v]) continue; const y=Q[3*v+1]/h,e=ss((y-.53)/.1)*ss((.76-y)/.08)*ss((z0+.015*h-Q[3*v+2])/(.03*h)); if(e>.01){ vs.push(v); w.push(e*BACK.k); } }
+  function evenBack(Q,J,b){ const fem=b.sex==="f",n=mdl.n,{off,li}=NB,h=b.H,z0=J[3*data.bi.spine_02+2],vs=[],w=[]; if(!mdl.armV) return;
+    for(let v=0;v<n;v++){ if(mdl.part[v]||mdl.armV[v]||off[v+1]===off[v]) continue; const y=Q[3*v+1]/h,e=(fem?ss((y-.6)/.06)*ss((.79-y)/.06)*(1-ss((Math.abs(Q[3*v])/h-.02)/.03)):ss((y-.53)/.1)*ss((.76-y)/.08))*ss((z0+.015*h-Q[3*v+2])/(.03*h)); if(e>.01){ vs.push(v); w.push(e*BACK.k); } }
     const T=new Float32Array(3*vs.length); for(let it=0;it<BACK.it;it++){ vs.forEach((v,i)=>{ let x=0,y=0,z=0; const m=off[v+1]-off[v]; for(let q=off[v];q<off[v+1];q++){ const u=3*li[q]; x+=Q[u];y+=Q[u+1];z+=Q[u+2]; } T[3*i]=x/m;T[3*i+1]=y/m;T[3*i+2]=z/m; });
       vs.forEach((v,i)=>{ for(let c=0;c<3;c++) Q[3*v+c]+=(T[3*i+c]-Q[3*v+c])*w[i]; }); } }
   function roundHead(Q){ const F=faceMarks(),pg=[Q[3*F.pog],Q[3*F.pog+1],Q[3*F.pog+2]],eye=Q[3*F.sel+1],w=new Float32Array(mdl.n); for(let v=0;v<mdl.n;v++){ if(!F.head[v]) continue; const x=Q[3*v],y=Q[3*v+1],z=Q[3*v+2],d=Math.hypot(x-pg[0],y-pg[1],z-pg[2]);
@@ -898,7 +938,7 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
   // silhouette reads without an outline ----
   const VS="attribute vec3 p;attribute vec3 n;attribute vec3 c;attribute vec3 gf;uniform mat4 PV;uniform mat3 R;uniform vec3 O;varying vec3 vn;varying vec3 vw;varying vec3 vc;varying vec3 vg;void main(){vw=R*(p-O);vn=R*n;vc=c;vg=gf;gl_Position=PV*vec4(vw,1.0);}";
   const HP="#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n";
-  const LIT="uniform vec3 eye;uniform float dk;vec3 lit(vec3 c,vec3 N,vec3 w,float gl){vec3 V=normalize(eye-w),K=normalize(vec3(-.62,.66,.46)),F=normalize(vec3(.8,.12,.45));if(dot(N,V)<0.)N=-N;float k=clamp((dot(N,K)+.22)/1.22,0.,1.),f=max(dot(N,F),0.),s=.5+.5*N.y,r=pow(1.-max(dot(N,V),0.),3.);vec3 a=c*c*(mix(.13,.31,s)+.76*k*k*(1.5-.5*k)+.12*f);a+=gl*pow(max(dot(N,normalize(K+V)),0.),28.);a=mix(a,dk>.5?a+vec3(.10)*s:a*.55,r*(dk>.5?1.:.75));return sqrt(clamp(a,0.,1.));}";
+  const LIT="uniform vec3 eye;uniform float dk;vec3 lit(vec3 c,vec3 N,vec3 w,float gl){vec3 V=normalize(eye-w),K=normalize(vec3(-.62,.66,.46)),F=normalize(vec3(.8,.12,.45));float nv=dot(N,V);if(nv<-.45)N=-N;else if(nv<0.)N=normalize(N-V*nv);float k=clamp((dot(N,K)+.22)/1.22,0.,1.),f=max(dot(N,F),0.),s=.5+.5*N.y,r=pow(1.-max(dot(N,V),0.),3.);vec3 a=c*c*(mix(.13,.31,s)+.76*k*k*(1.5-.5*k)+.12*f);a+=gl*pow(max(dot(N,normalize(K+V)),0.),28.);a=mix(a,dk>.5?a+vec3(.10)*s:a*.55,r*(dk>.5?1.:.75));return sqrt(clamp(a,0.,1.));}";
   const FS=HP+"varying vec3 vn;varying vec3 vw;varying vec3 vc;varying vec3 vg;uniform vec3 bc;"+LIT+"void main(){vec3 c=vg.x<-.5?vc:mix(bc,vc,smoothstep(.22,.78,vg.x));c*=1.-.55*max(vg.y,0.)+.14*max(-vg.y,0.);gl_FragColor=vec4(lit(c,normalize(vn),vw,.025),1.0);}";
   function sh(type,src){ const s=gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s); if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
   function init(canvas){ const g=canvas.getContext("webgl",{antialias:true,alpha:true,premultipliedAlpha:true})||canvas.getContext("experimental-webgl"); if(!g) return false; gl=g; cv=canvas; pprog=null; B.ix=null;   // a new context: the equipment's shader is built again on it
