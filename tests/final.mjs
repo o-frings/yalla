@@ -17,7 +17,7 @@ await ctx.addInitScript((sd)=>{ for(const [k,v] of Object.entries(sd)) localStor
 }, makeSeed(Date.now()));
 await ctx.route('**/*', rt=> rt.request().url().startsWith('http://localhost:'+port) ? rt.continue() : rt.abort());
 const pg=await ctx.newPage(); const errs=[]; pg.on('pageerror',e=>errs.push(String(e)));
-await pg.goto('http://localhost:'+port+'/'); await pg.waitForTimeout(1800);
+await pg.goto('http://localhost:'+port+'/'); await pg.waitForTimeout(1800); await pg.waitForFunction(()=>document.querySelector('#exlist .group'),null,{timeout:30000}).catch(()=>{});   // the app's start has ended: it fills the Workout page and opens Home in one go, and on a slow machine that can come after the wait
 await pg.evaluate(()=>{ document.querySelectorAll('.splash').forEach(x=>x.remove()); showTab('workout'); }); await pg.waitForTimeout(600);
 // rest pill
 const row2=()=>pg.evaluate(()=>{ const r=document.querySelectorAll('#exlist .group')[0].querySelectorAll('.setrow')[1]; const rb=document.getElementById('restBar'); return {y:Math.round(r.getBoundingClientRect().top), rest:rb.classList.contains('show'), inTitle:!!rb.closest('#largeTitle .ltmain'), restTop:Math.round(rb.getBoundingClientRect().top)}; });
