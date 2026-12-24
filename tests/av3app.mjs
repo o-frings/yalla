@@ -67,9 +67,9 @@ await pg.evaluate(()=>closeSheet("Measure")); await pg.waitForTimeout(300);
 // Adjust: a slider reshapes the body live and is kept
 await pg.locator('#meBody #avAdjust').click(); await pg.waitForTimeout(700);
 const w0=await pg.evaluate(()=>({tab:!$("bvAdj").hidden, waist:AV3._measure().waist}));
-await pg.evaluate(()=>{ const r=$("bva_build"); r.value=1; r.dispatchEvent(new Event('input',{bubbles:true})); r.dispatchEvent(new Event('change',{bubbles:true})); }); await pg.waitForTimeout(500);
+await pg.locator('#bvParts [data-p="fat"]').click(); await pg.evaluate(()=>{ const r=$("bva_fat"); r.value=30; r.dispatchEvent(new Event('input',{bubbles:true})); r.dispatchEvent(new Event('change',{bubbles:true})); }); await pg.waitForTimeout(500);
 const w1=await pg.evaluate(()=>({waist:AV3._measure().waist, adj:settings.bodyAdj}));
-ok('Adjust opens the sliders; Build heavier widens the waist and is saved', w0.tab && w1.waist>w0.waist*1.1 && w1.adj.build===1, {w0,w1});
+ok('Adjust opens the sliders; more body fat widens the waist and is saved', w0.tab && w1.waist>w0.waist*1.1 && w1.adj.fat===30, {w0,w1});
 await pg.screenshot({path:'av3-adjust-'+theme+'.png'});
 await pg.locator('#bvReset').click(); await pg.waitForTimeout(400);
 ok('Reset returns to automatic', await pg.evaluate(()=>!Object.keys(settings.bodyAdj||{}).length));

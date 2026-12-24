@@ -18,4 +18,5 @@ What the suites cover:
 - `swkeep`, `final`, `step4`, `newex`, `cardio2`, `copyset`, `sessbody`, `suggest`: the service worker's caches, app flows, new exercises, cardio, copying a set, the session card's Chart / Body switch, a free workout's suggested exercises.
 - `joints`, `spine`, `mussize`: every exercise's 3D joints within their ranges (av3.js JOINT_RANGE) and its elbows folding on their hinge, the low back neither rounded nor hyper-arched in any exercise, each muscle sized on its own.
 - `hangsmooth`: hanging lifts, presses, a pulldown and the burpee sampled about every drawn frame; the 3D shoulder, elbow and hand never step much further than the flat figure's own joints do.
+- `bodyedit`: the Adjust menu (Muscles, Body fat, Frame): every muscle and every bone has exactly one slider at any split, no part moves another's, settings from earlier versions keep their shape.
 - `figsmooth`: every exercise's flat figure sampled every 0.01 s; no elbow pops past its hand and shoulder, and no shoulder, hip, hand or foot leaps.

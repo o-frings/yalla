@@ -1377,15 +1377,18 @@ function avatarBody(){ const pb=personalBody(),sx=pb.sex,R=AV_REF[sx],H=pb.H||(s
   if(kg && bf>2 && bf<60){ const df=kg*bf/100/m2-(fw?6.5:3.6), dl=kg*(1-bf/100)/m2-(fw?16:22), pf=df>=0?(fw?.83:.6):(fw?.65:.45), d=df/pf; wt=un(d); lift=(dl-(1-pf)*d)/5; }
   else { if(kg) wt=un(kg/m2-ref); lift={intermediate:.05,advanced:.2}[settings.exp]||0; }
   const est0={muscle:+cl(lift,-1,1).toFixed(2)}, FT=BODY_FAT[sx];
-  if(adj.muscle!=null) lift=adj.muscle; wt=cl(wt,-1,1); lift=cl(lift,-1,1); est0.build=+wt.toFixed(2);
+  if(adj.muscle!=null) lift=adj.muscle; if(adj.build!=null) wt=adj.build; wt=cl(wt,-1,1); lift=cl(lift,-1,1);
   // the body-fat percentage of a build w at muscle l, by the same lines; a set percentage finds its build from the
   // person's own, a man's added weight then three quarters fat (the soldiers' .6 needed a BMI of 47 for 35%); where the
   // leanest or heaviest build is not enough, the muscle that gives it
   const fatOf=(w,l)=>{ const d=w*(w>=0?up:dn),p=w>=0?(fw?.83:.6):(fw?.65:.45),f=(fw?6.5:3.6)+p*d,m=(fw?16:22)+(1-p)*d+5*l; return 100*f/(f+m); };
   const seek=(f,t,rise)=>{ let a=-1,c=1; for(let i=0;i<24;i++){ const m=(a+c)/2; if((f(m)<t)===rise) a=m; else c=m; } return (a+c)/2; };
-  if(adj.fat!=null){ const t=cl(adj.fat,FT[0],FT[1]); const w0=Math.max(0,wt),l0=lift,L=w=>l0-(fw?0:.6)*Math.max(0,w-w0); wt=seek(w=>fatOf(w,L(w)),t,true); lift=cl(L(wt),-1,1); est0.build=+wt.toFixed(2); if(Math.abs(fatOf(wt,lift)-t)>.2) lift=seek(l=>fatOf(wt,l),t,false); }
-  else if(adj.build!=null) wt=cl(adj.build,-1,1);
-  est0.fat=Math.round(cl(adj.fat!=null?adj.fat:fatOf(wt,lift),FT[0],FT[1]));
+  // the muscles, each with its own setting: what they all share makes the whole body more or less muscular (the measured
+  // way, below), only what sets one apart from the others shapes it alone. The body-fat percentage stays where it is
+  const mv=BODY_MUS.flatMap(([,ms])=>ms.map(m=>musAdj(adj,m))), lo=Math.min(...mv), hi=Math.max(...mv), all=lo>0?lo:hi<0?hi:0, fat0=fatOf(wt,lift);
+  if(all) lift+=all*(all>0?1-lift:.55*(1+lift));   // (down to a slight, untrained body: further, a woman's upper arm went under 20 cm)
+  if(adj.fat!=null||all){ const t=cl(adj.fat!=null?adj.fat:fat0,FT[0],FT[1]); const w0=Math.max(0,wt),l0=lift,L=w=>l0-(fw?0:.6)*Math.max(0,w-w0); wt=seek(w=>fatOf(w,L(w)),t,true); lift=cl(L(wt),-1,1); if(Math.abs(fatOf(wt,lift)-t)>.2) lift=seek(l=>fatOf(wt,l),t,false); }
+  est0.fat=Math.round(cl(adj.fat!=null?adj.fat:fat0,FT[0],FT[1]));
   // each girth's change at build −1 and +1, and with muscle ±1: least squares over ANSUR II's 4,082 men and 1,986 women, on
   // the fat-mass and fat-free mass indices; the bones' breadth stays
   const K=fw?{neck:[.05,.18],chest:[.085,.32],waist:[.14,.44],hips:[.10,.27],thigh:[.13,.32],calf:[.12,.22],arm:[.135,.37],forearm:[.085,.22],delt:[.065,.22],acro:[0,0],wrist:[.05,.10],ankle:[.08,.14]}
@@ -1414,7 +1417,7 @@ function avatarBody(){ const pb=personalBody(),sx=pb.sex,R=AV_REF[sx],H=pb.H||(s
   const hk=Math.pow(k,.35),FR=AV_FACE[sx];
   cm.face={hb:+(FR.hb*hk*(1+.08*A("f_size"))).toFixed(2), hh:+(FR.hh*hk*(1+.08*A("f_size"))+1.0*A("f_chin")).toFixed(2), circ:+(FR.circ*hk*(1+.08*A("f_size"))).toFixed(2), msl:+(FR.msl*hk+1.0*A("f_chin")).toFixed(2), ipd:+(FR.ipd*hk+.7*A("f_eyes")).toFixed(2), jaw:+(FR.jaw*(1+.1*A("f_jaw"))).toFixed(3), proj:+(-.5+(A("f_proj")<0?.8:.5)*A("f_proj")).toFixed(2), lm:+((FR.msl*hk+1.0*A("f_chin"))*.27+.6*A("f_mouth")).toFixed(2)};   // lm: the lower lip to the chin's bottom, 27% of the nose root to the chin (the mesh's nose is long: more left no upper lip); proj: the chin's point 5 mm behind the lower lip's line (the median profile), half a centimetre more at most
   const hr=settings.avatarHair||{};
-  const msz={}; BODY_MUS.forEach(([,ms])=>ms.forEach(m=>{ const v=musAdj(adj,m); if(v) msz[m[0]]=+v.toFixed(2); }));
+  const msz={}; BODY_MUS.forEach(([,ms])=>ms.forEach(m=>{ const v=musAdj(adj,m)-all; if(Math.abs(v)>.001) msz[m[0]]=+v.toFixed(2); }));
   const boned=Object.keys(bone).some(x=>bone[x]!==1), hold=Object.keys(est).filter(x=>pb[x]!=null);
   return {sex:sx, H:Math.round(H*10)/10, est:est0, cm, face, msz, hold, bone:boned?bone:null, hair:{style:hr.style||"",beard:!!hr.beard,tone:hr.tone||"dark"}, dlen:{torso:+ds.toFixed(1), thigh:+(-ds-dk).toFixed(1), shin:+dk.toFixed(1), arm:+da.toFixed(1)}, kg:kgs}; }
 function avTints(){ const det=expandLegacyMtot(weeklyEquiv(muscleVolume(7,"sets","total").totals,7)||{}), tint={};
@@ -1459,7 +1462,7 @@ function renderAvText(det){ const box=$("meBody"), t=box&&box.querySelector(".av
   b.addEventListener("keydown", e=>{ if((e.key==="Enter"||e.key===" ")&&e.target===b){ e.preventDefault(); go(); } }); })();
 // ---- the body view: the 3D body full size in a sheet. Front / side / back turn it; the Muscles tab lists every group of
 // the muscle map with this week's sets (a tap selects it on the body, turns the body to face it and opens its panel);
-// the Adjust tab shapes it (sex, height, build, muscle, shoulders, hips, legs) with the body updating as a slider moves.
+// the Adjust tab shapes it (muscles, body fat, frame) with the body updating as a slider moves.
 // Tape measurements, where taken, still set their parts exactly. ----
 let bvOpen=false, bvSel=null, bvTab="mus", bvRaf=0;
 const BV_GROUPS=[["Upper body",["Chest","Front Delts","Side Delts","Rear Delts","Lats","Upper Back","Biceps","Triceps","Forearms","Neck"]],
@@ -1494,51 +1497,64 @@ function renderBodyMus(){ const box=$("bvMus"); if(!box) return; const det=avTin
     gs.forEach(g=>{ const x=Math.round((det[g]||0)*10)/10, p=Math.min(100,x/WEEKLY_SET_TARGET*100), nt=NO_TARGET.has(g);
       h+='<button type="button" class="bvrow'+(g===bvSel?' on':'')+'" data-g="'+esc(g)+'" aria-pressed="'+(g===bvSel)+'"><span class="n">'+esc(g)+'</span><span class="bar"><i style="width:'+p.toFixed(0)+'%"></i></span><span class="v">'+(nt?x+' sets':x+' / '+WEEKLY_SET_TARGET)+'</span></button>'; }); });
   box.innerHTML=h; }
-// the Adjust tab: each slider shows its end labels; build and muscle start where weight and training put them ("Auto")
 // hairstyles: the faded undercut is the "Peaky Blinders" cut (long on top, combed back; the sides faded to the skin)
 const BV_HAIR=[["","None"],["buzz","Buzz cut"],["short","Short"],["undercut","Faded undercut"],["long","Long"],["buns","Buns"]];
-const BV_FAT=["Body fat","Leaner","More"], BV_OVERALL=[["build","Build","Slimmer","Heavier",-1,1],["muscle","Muscle","Less","More",-1,1]];
-const BV_GIRTHS=[["chest","Chest","Smaller","Bigger"],["waist","Waist","Narrower","Wider"],["hips","Hips","Narrower","Wider"],["arms","Upper arms","Thinner","Thicker"],["forearms","Forearms","Thinner","Thicker"],
-  ["thighs","Thighs","Thinner","Thicker"],["calves","Calves","Thinner","Thicker"],["neck","Neck","Thinner","Thicker"]];
-// the Adjust tab, in four parts, each with its own reset. Overall: body, height, build, muscle, then the girths; Muscles:
-// every muscle on its own; Bones: the skeleton's lengths, widths and joints; Face & hair. Build and muscle start where
-// weight and training put them ("Auto"). The part a slider shapes lights up on the body, and a tap on the body jumps to
-// that muscle's slider.
-const BV_PARTS=[["all","Overall"],["mus","Muscles"],["bone","Bones"],["face","Face & hair"]];
-let bvPart="all", bvLit=null;
-const bvKeys=part=>part==="all"?["build","fat","muscle"].concat(BV_GIRTHS.map(g=>g[0])):part==="mus"?BODY_ADJ_KEYS.filter(k=>/^m_/.test(k)):part==="bone"?["shoulders","legs","armlen"].concat(BODY_ADJ_KEYS.filter(k=>/^b_/.test(k))):BODY_ADJ_KEYS.filter(k=>/^f_/.test(k));
-// where the body-fat slider's own value comes from, and the sliders that follow one another: body fat sets the build
-// (the muscle stays), the build or the muscle sets the body fat
-const bvFatNote=()=>+settings.bodyfatPct>2&&bw&&bw.length&&settings.heightCm&&bodyAdj().build==null&&bodyAdj().muscle==null?"Auto":"Estimate";
-function bvFollow(k){ if(k!=="fat"&&k!=="build"&&k!=="muscle"&&k!=="height") return; const est=avatarBody().est, adj=bodyAdj(), put=(x,v,note)=>{ const r=$("bva_"+x); if(!r) return; r.value=v; r.style.cssText=bvFill(+r.min,+r.max,+r.value); const s=r.closest(".arow").querySelector("small"); if(s) s.textContent=note; };
-  if(k!=="fat"){ put("fat",est.fat,adj.fat!=null?"":bvFatNote()); } if(k!=="build"&&adj.build==null) put("build",est.build,"Auto");
-  const f=$("bvFt"); if(f) f.textContent=est.fat+"%"; }
-function renderBodyAdj(){ const box=$("bvAdj"); if(!box) return; const adj=bodyAdj(), est=avatarBody().est, pb=personalBody(), sx=settings.sex==="female"?"female":"male", H=settings.heightCm||(sx==="female"?162.6:175.5);
-  const row=(k,lab,a,b,lo,hi,val,note,step,off,where)=>'<div class="arow'+(off?' off':'')+'"><div class="ah"><label for="bva_'+k+'">'+lab+(where?' <i>'+esc(where)+'</i>':'')+'</label><small>'+(note||'')+'</small></div>'
+// Adjust has three parts, and nothing is set in two places: Muscles (one slider for all, or one per group, and a group can
+// be split into its single muscles), Body fat (one slider) and Frame (the skeleton). Where a slider is split its parts take
+// its place, so each muscle and each bone always has exactly one slider on the page. Face & hair is a page behind a button.
+// The part a slider shapes lights up on the body, and a tap on the body goes to that muscle's slider.
+const BV_PARTS=[["mus","Muscles"],["fat","Body fat"],["frame","Frame"]];
+const BV_MUS=[["Chest",["Chest"]],["Shoulders",["Front Delts","Side Delts","Rear Delts"]],["Back",["Upper Back","Lats","Lower Back"]],["Neck",["Neck"]],["Biceps",["Biceps"]],["Triceps",["Triceps"]],["Forearms",["Forearms"]],["Core",["Core"]],
+  ["Glutes",["Glutes","Glute Med"]],["Quads",["Quads"]],["Hamstrings",["Hamstrings"]],["Inner thighs",["Adductors"]],["Lower legs",["Calves",""]]]
+  .map(([lab,gs])=>{ const ms=BODY_MUS.flatMap(([,l])=>l).filter(m=>gs.includes(m[3])); return {lab,a:"Smaller",b:"Bigger",yaw:BV_FACE[gs[0]]||0,tape:MUS_TAPE[gs[0]],subs:ms.map(m=>({k:mKey(m[0]),lab:m[1],where:m[2],id:m[0]}))}; });
+const BV_ALL={id:"x_all",lab:"All muscles",a:"Less",b:"More",subs:BV_MUS.flatMap(g=>g.subs)};
+// the skeleton. The height is fixed, so longer legs are a shorter torso: the legs carry both, the torso has no slider
+const BV_FRAME=[["Legs","Shorter, longer torso","Longer, shorter torso",["thigh","shin"]],["Arms","Shorter","Longer",["uarm","farm"]],["Shoulders","Narrower","Broader",["shoulders"]],["Rib cage","Narrower","Broader",["ribs"]],["Pelvis","Narrower","Broader",["pelvis"]],
+  ["Neck length","Shorter","Longer",["neck"]],["Joints","Thinner","Thicker",["elbow","wrist","knee","ankle"]],["Hands and feet","Smaller","Bigger",["hand","foot"]]]
+  .map(([lab,a,b,ks])=>({lab,a,b,yaw:0,subs:ks.map(k=>{ const B=BODY_BONE.flatMap(x=>x[1]).find(x=>x[0]===k); return {k:bKey(k),lab:B[1],a:B[2],b:B[3],id:"bone:"+k,bone:k}; })}));
+[BV_MUS,BV_FRAME].forEach(L=>L.forEach(g=>{ g.id=g.subs.length>1?"x_"+g.lab.toLowerCase().replace(/ /g,"_"):g.subs[0].k; }));
+const bvItem=k=>k===BV_ALL.id?BV_ALL:BV_MUS.concat(BV_FRAME).find(g=>g.id===k)||null;
+// settings of the menu before this one that have no slider any more: they still hold until their part is reset
+const BV_OLD={mus:{muscle:"Muscle",chest:"Chest",arms:"Upper arms",forearms:"Forearms",thighs:"Thighs",calves:"Calves",neck:"Neck"},fat:{waist:"Waist",hips:"Hips"},frame:{},face:{}};
+let bvPart="mus", bvLit=null, bvEach=false; const bvSplit=new Set();   // bvEach: the muscles one group at a time; bvSplit: the groups shown as their parts
+const bvKeys=part=>part==="mus"?Object.keys(BV_OLD.mus).concat(BODY_ADJ_KEYS.filter(k=>/^m_/.test(k))):part==="fat"?["build","fat"].concat(Object.keys(BV_OLD.fat)):part==="frame"?["shoulders","legs","armlen"].concat(BODY_ADJ_KEYS.filter(k=>/^b_/.test(k))):BODY_ADJ_KEYS.filter(k=>/^f_/.test(k));
+const bvVal=(adj,s)=>s.bone?(s.bone==="shoulders"?adj.shoulders||0:boneAdj(adj,s.bone)):musAdj(adj,BODY_MUS.flatMap(x=>x[1]).find(m=>m[0]===s.id));
+const bvEven=(adj,g)=>{ const v=g.subs.map(s=>bvVal(adj,s)); return Math.max(...v)-Math.min(...v)<.001; };
+// a torso length set in the old menu becomes the legs' (the same body, said once)
+function bvTidy(){ const a=settings.bodyAdj; if(!a||typeof a.b_torso!=="number") return; const adj=bodyAdj(),r=x=>1+.08*x,n=.10*(1+.12*boneAdj(adj,"neck"))+.24,f=(.66+n)/(.66*r(a.b_torso)+n),b=Object.assign({},a); delete b.b_torso;
+  ["thigh","shin"].forEach(k=>{ b[bKey(k)]=+Math.max(-1,Math.min(1,(r(boneAdj(adj,k))*f-1)/.08)).toFixed(3); }); settings.bodyAdj=b; sset("settings",settings); }
+// where the body-fat slider's own value comes from; it follows the height until it is set
+const bvFatNote=()=>+settings.bodyfatPct>2&&bw&&bw.length&&settings.heightCm&&bodyAdj().build==null&&bodyAdj().muscle==null?"From your profile":"Estimate";
+function renderBodyAdj(){ const box=$("bvAdj"); if(!box) return; bvTidy(); const adj=bodyAdj(), est=avatarBody().est, pb=personalBody(), sx=settings.sex==="female"?"female":"male", H=settings.heightCm||(sx==="female"?162.6:175.5);
+  const row=(k,lab,a,b,lo,hi,val,note,step,off,where,btn)=>'<div class="arow'+(off?' off':'')+'"><div class="ah"><label for="bva_'+k+'">'+lab+(where?' <i>'+esc(where)+'</i>':'')+'</label><span class="ar"><small>'+(note||'')+'</small>'+(btn||'')+'</span></div>'
     +'<input class="rng" type="range" id="bva_'+k+'" data-k="'+k+'" min="'+lo+'" max="'+hi+'" step="'+(step||.05)+'" value="'+val+'"'+(off?' disabled':'')+' style="'+bvFill(lo,hi,val)+'"><div class="ends"><span>'+a+'</span><span>'+b+'</span></div></div>';
   const chip=(v,l,on)=>'<div class="s'+(on?' active':'')+'" data-v="'+v+'" role="button" tabindex="0">'+l+'</div>', changed=bvKeys(bvPart).some(k=>adj[k]!=null)||(bvPart==="face"&&Object.keys(settings.avatarHair||{}).length>0);
+  // a group: one slider, or its parts in its place (always so while they differ: the way back is there when they are alike)
+  const tp=s=>s.bone==="thigh"?pb.sit!=null&&pb.knee!=null:s.bone==="shin"&&pb.knee!=null, split=(g,l,on)=>'<button type="button" class="asplit" data-split="'+g.id+'" aria-expanded="'+on+'" aria-label="'+esc(g.lab+": "+l)+'">'+l+'</button>';
+  const group=g=>{ const v=g.subs.map(s=>bvVal(adj,s)), even=bvEven(adj,g), note=t=>v.some(x=>x)?"":t, one=(s,i,sub)=>row(s.k,sub?s.lab:g.lab,s.a||g.a,s.b||g.b,-1,1,v[i].toFixed(2),tp(s)?"Tape":"",.05,tp(s),sub?s.where:"");
+    if(g.subs.length===1) return one(g.subs[0],0,false);
+    if(!even||bvSplit.has(g.id)) return '<div class="agrp"><div class="ah"><b>'+g.lab+'</b>'+(even?split(g,"One slider",true):'')+'</div>'+g.subs.map((s,i)=>one(s,i,true)).join('')+'</div>';
+    const off=g.lab==="Legs"&&pb.sit!=null||g.lab==="Arms"&&pb.span!=null; return row(g.id,g.lab,g.a,g.b,-1,1,v[0].toFixed(2),off?"Tape":"",.05,off,"",split(g,"Split",false)); };
   let h='<div class="seg bvparts" id="bvParts" role="tablist" aria-label="What to adjust">'+BV_PARTS.map(([p,l])=>'<div class="s'+(p===bvPart?' active':'')+'" data-p="'+p+'" role="tab" tabindex="0" aria-selected="'+(p===bvPart)+'">'+l+'</div>').join('')+'</div>', hint='';
-  if(bvPart==="all"){ h+='<div class="arow"><div class="ah"><span>Body</span></div><div class="seg" id="bvSex"><div class="s'+(sx==="male"?' active':'')+'" data-sex="male" role="button" tabindex="0">Man</div><div class="s'+(sx==="female"?' active':'')+'" data-sex="female" role="button" tabindex="0">Woman</div></div></div>';
-    h+=row("height","Height <b id=\"bvHt\">"+Math.round(H)+" cm</b>","140","210",140,210,Math.round(H),settings.heightCm?"":"Standard",1);
-    { const [lo,hi]=BODY_FAT[sx==="female"?"f":"m"]; h+=row("fat",BV_FAT[0]+' <b id="bvFt">'+est.fat+'%</b>',BV_FAT[1],BV_FAT[2],lo,hi,est.fat,adj.fat!=null?"":bvFatNote(),1); }
-    BV_OVERALL.forEach(([k,lab,a,b,lo,hi])=>{ const v=adj[k]!=null?adj[k]:est[k]; h+=row(k,lab,a,b,lo,hi,(+v).toFixed(2),adj[k]==null?"Auto":"",.05); });
-    h+='<div class="bvsec">Girths</div>';
-    BV_GIRTHS.forEach(([k,lab,a,b])=>{ const t=BODY_PROP[k].tape,taped=t&&pb[t]!=null; h+=row(k,lab,a,b,-1,1,(adj[k]||0).toFixed(2),taped?"Tape":(adj[k]?"":"Standard"),.05,taped); });
-    hint='Each part starts at the standard for a fit adult of your height (the medians of the fit people in ANSUR II, a survey of 6,068 US soldiers). Tape measurements, where you have taken them, set those parts exactly. Height and body are also used for your body stats. Body fat here changes only the mannequin and keeps its muscle; the number in your profile stays as it is.'; }
-  else if(bvPart==="mus"){ h+='<p class="bvhint">Tap a muscle on the body to jump to it.</p>';
-    BODY_MUS.forEach(([sec,ms])=>{ h+='<div class="bvsec">'+sec+'</div>'; ms.forEach(m=>{ const v=musAdj(adj,m),t=MUS_TAPE[m[3]]; h+=row(mKey(m[0]),m[1],"Smaller","Bigger",-1,1,v.toFixed(2),t&&pb[t]!=null?"Girth from tape":(v?"":"Standard"),.05,false,m[2]); }); });
-    hint='Where a tape measurement sets a girth, that girth stays as measured and the muscle changes its shape.'; }
-  else if(bvPart==="bone"){ const tp={torso:pb.sit!=null,thigh:pb.sit!=null&&pb.knee!=null,shin:pb.knee!=null};
-    BODY_BONE.forEach(([sec,bs])=>{ h+='<div class="bvsec">'+sec+'</div>'; bs.forEach(([k,lab,a,b])=>{ const v=k==="shoulders"?adj.shoulders||0:boneAdj(adj,k); h+=row(bKey(k),lab,a,b,-1,1,v.toFixed(2),tp[k]?"Tape":(v?"":"Standard"),.05,!!tp[k]); }); });
-    hint='Your height stays the same: a longer torso makes the legs shorter, and longer legs the torso.'+(pb.span!=null?' Your arm span is set by tape, so the arm sliders change how it is shared between upper arm, forearm and hand.':''); }
+  if(bvPart==="mus"){ const even=bvEven(adj,BV_ALL);
+    if(even&&!bvEach) h+=row(BV_ALL.id,BV_ALL.lab,BV_ALL.a,BV_ALL.b,-1,1,bvVal(adj,BV_ALL.subs[0]).toFixed(2),"",.05,false,"",split(BV_ALL,"One by one",false));
+    else h+=(even?'<div class="ah aall"><span class="bvhint">Or tap a muscle on the body.</span>'+split(BV_ALL,"One slider for all",true)+'</div>':'<p class="bvhint">Or tap a muscle on the body.</p>')+BV_MUS.map(group).join('');
+    if(BV_MUS.some(g=>g.tape&&pb[g.tape]!=null)) hint='Girths you have measured with a tape stay as measured.'; }
+  else if(bvPart==="fat"){ const [lo,hi]=BODY_FAT[sx==="female"?"f":"m"]; h+=row("fat",'Body fat <b id="bvFt">'+est.fat+'%</b>',"Leaner","More",lo,hi,est.fat,adj.fat!=null?"":bvFatNote(),1);
+    hint='Changes only the mannequin. The number in your profile stays as it is.'; }
+  else if(bvPart==="frame"){ h+='<div class="seg" id="bvSex"><div class="s'+(sx==="male"?' active':'')+'" data-sex="male" role="button" tabindex="0">Man</div><div class="s'+(sx==="female"?' active':'')+'" data-sex="female" role="button" tabindex="0">Woman</div></div>'
+      +row("height","Height <b id=\"bvHt\">"+Math.round(H)+" cm</b>","140","210",140,210,Math.round(H),settings.heightCm?"":"Standard",1)+BV_FRAME.map(group).join('');
+    hint='Man or woman and the height are also used for your body stats.'; }
   else { const hr=settings.avatarHair||{};
     h+='<div class="bvsec">Hair</div><div class="seg wrap bvhair" id="bvHair">'+BV_HAIR.map(([v,l])=>chip(v,l,(hr.style||"")===v)).join('')+'</div>'
       +'<div class="arow"><div class="ah"><span>Beard</span></div><div class="seg" id="bvBeard">'+chip("0","None",!hr.beard)+chip("1","Beard",!!hr.beard)+'</div></div>'
       +'<div class="arow"><div class="ah"><span>Tone</span></div><div class="seg" id="bvTone">'+chip("dark","Dark",(hr.tone||"dark")==="dark")+chip("light","Light",hr.tone==="light")+'</div></div>';
     h+='<div class="bvsec">Face</div>';
-    BODY_FACE.forEach(([k,lab,a,b])=>{ h+=row("f_"+k,lab,a,b,-1,1,(adj["f_"+k]||0).toFixed(2),adj["f_"+k]?"":"Standard",.05); }); }
-  const nm=BV_PARTS.find(p=>p[0]===bvPart)[1].toLowerCase();
-  h+=(hint?'<p class="bvhint">'+hint+'</p>':'')+'<div class="btnpair"><button class="btn tinted" type="button" id="bvReset"'+(changed?'':' disabled')+'>Reset '+esc(nm)+'</button>'+(bvPart==="face"?'':'<button class="btn tinted" type="button" id="bvTape">Measurements</button>')+'</div>';
+    BODY_FACE.forEach(([k,lab,a,b])=>{ h+=row("f_"+k,lab,a,b,-1,1,(adj["f_"+k]||0).toFixed(2),"",.05); }); }
+  const nm=bvPart==="face"?"face & hair":BV_PARTS.find(p=>p[0]===bvPart)[1].toLowerCase(), old=Object.keys(BV_OLD[bvPart]).filter(k=>adj[k]).map(k=>BV_OLD[bvPart][k]);
+  if(old.length) hint+=(hint?' ':'')+'Set in the earlier menu and still in use: '+old.join(', ').toLowerCase()+'. The reset clears it.';
+  h+=(hint?'<p class="bvhint">'+hint+'</p>':'')+'<button class="btn tinted sm" type="button" id="bvReset"'+(changed?'':' hidden')+'>Reset '+esc(nm)+'</button>'
+    +(bvPart==="face"?'':'<div class="btnpair bvmore"><button class="btn plain" type="button" id="bvFaceBtn">Face &amp; hair</button><button class="btn plain" type="button" id="bvTape">Measurements</button></div>');
   box.innerHTML=h; }
 // the coloured stretch of a slider: from the middle to the thumb where the standard sits in the middle, else from the left
 function bvFill(lo,hi,v){ const p=(v-lo)/(hi-lo)*100,o=lo<0?50:0; return "--a:"+Math.min(o,p).toFixed(1)+"%;--b:"+Math.max(o,p).toFixed(1)+"%"; }
@@ -1546,14 +1562,15 @@ function bvFill(lo,hi,v){ const p=(v-lo)/(hi-lo)*100,o=lo<0?50:0; return "--a:"+
 const bvMark=y=>$("bvViews").querySelectorAll("button").forEach(x=>x.classList.toggle("on",Math.abs(x.dataset.y-y)<.3));
 function bvTurn(y){ AV3.turnTo(y); bvMark(y); }
 // lights the part a setting shapes and turns the body to show it
-function bvLight(k){ let id=null,yaw=null; if(k&&/^m_/.test(k)){ const m=BODY_MUS.flatMap(x=>x[1]).find(m=>mKey(m[0])===k); if(m){ id=m[0]; yaw=BV_SEE[m[0]]!=null?BV_SEE[m[0]]:BV_FACE[m[3]]||0; } }
+function bvLight(k){ let id=null,yaw=null; const it=k&&/^x_/.test(k)&&bvItem(k); if(it&&it!==BV_ALL){ id=it.subs.map(s=>s.id).join("|"); yaw=it.yaw; }
+  else if(k&&/^m_/.test(k)){ const m=BODY_MUS.flatMap(x=>x[1]).find(m=>mKey(m[0])===k); if(m){ id=m[0]; yaw=BV_SEE[m[0]]!=null?BV_SEE[m[0]]:BV_FACE[m[3]]||0; } }
   else if(k&&(k==="shoulders"||/^b_/.test(k))){ id="bone:"+k.replace("b_",""); yaw=0; }
   if(id===bvLit) return; bvLit=id; AV3.light(id); if(yaw!=null) bvTurn(yaw); }
 const BV_SEE={"Upper Traps":Math.PI,Serratus:Math.PI/4,Obliques:Math.PI/4,"Triceps Lateral Head":Math.PI*.7,Brachialis:Math.PI/3,"Vastus Lateralis":Math.PI/4,"Tibialis Anterior":Math.PI/6,"Forearm Extensors":Math.PI*.6};
 // a tap on the body while the muscles are being shaped: to that muscle's slider
 // the single muscle under a tap, always one of the group that was tapped
 function bvHead(g){ const own=BODY_MUS.flatMap(([,ms])=>ms).filter(m=>m[3]===g).map(m=>m[0]); return AV3.headAt(own.length?own:null); }
-function bvJump(id){ if(!id) return; if(bvPart!=="mus"){ bvPart="mus"; renderBodyAdj(); } const r=$("bva_"+mKey(id)); if(!r) return; bvLight(mKey(id));
+function bvJump(id){ if(!id) return; bvPart="mus"; bvEach=true; renderBodyAdj(); const g=BV_MUS.find(g=>g.subs.some(s=>s.id===id)), r=$("bva_"+mKey(id))||g&&$("bva_"+g.id); if(!r) return; bvLight(r.dataset.k);
   const row=r.closest(".arow"); document.querySelectorAll("#bvAdj .arow.at").forEach(x=>x.classList.remove("at")); row.classList.add("at"); row.scrollIntoView({block:"center",behavior:bvReduce()?"auto":"smooth"}); }
 (function(){ const sh=$("sheetBody"); if(!sh) return;
   $("bodyClose").onclick=closeBodyView; $("scrimBody").onclick=closeBodyView;
@@ -1565,16 +1582,18 @@ function bvJump(id){ if(!id) return; if(bvPart!=="mus"){ bvPart="mus"; renderBod
   const adj=$("bvAdj"), redraw=()=>{ if(!bvRaf) bvRaf=requestAnimationFrame(()=>{ bvRaf=0; bvDraw(); }); };
   adj.addEventListener("input",e=>{ const r=e.target.closest("input.rng"); if(!r) return; const k=r.dataset.k,v=+r.value; AV3.focusFace(/^f_/.test(k)); bvLight(k); r.style.cssText=bvFill(+r.min,+r.max,v);
     if(k==="height"){ settings.heightCm=v; const l=$("bvHt"); if(l) l.textContent=v+" cm"; }
-    else { settings.bodyAdj=Object.assign({},settings.bodyAdj||{},{[k]:v}); if(k==="fat") delete settings.bodyAdj.build; if(k==="build") delete settings.bodyAdj.fat; const sm=r.closest(".arow").querySelector("small"); if(sm) sm.textContent=""; $("bvReset").disabled=false; }
-    bvFollow(k);
+    else { const a=Object.assign({},settings.bodyAdj||{}),it=bvItem(k); (it?it.subs.map(s=>s.k):[k]).forEach(x=>{ a[x]=v; }); if(k==="fat"){ delete a.build; $("bvFt").textContent=v+"%"; } settings.bodyAdj=a; const sm=r.closest(".arow").querySelector("small"); if(sm) sm.textContent=""; $("bvReset").hidden=false; }
     redraw(); });
-  adj.addEventListener("change",async e=>{ if(e.target.closest("input.rng")){ await sset("settings",settings); if(e.target.dataset.k==="height") renderDash(); } });
+  adj.addEventListener("change",async e=>{ if(e.target.closest("input.rng")){ const k=e.target.dataset.k,kb=e.target.matches(":focus-visible"); await sset("settings",settings); if(k==="height") renderDash();
+    else if(bvPart==="mus"||bvPart==="frame"){ renderBodyAdj(); const r=$("bva_"+k); if(r&&kb) r.focus({preventScroll:true}); } } });   // the ways to split and join follow the new values
   adj.addEventListener("click",async e=>{ const hs=e.target.closest("#bvHair .s,#bvBeard .s,#bvTone .s");
     if(hs){ const g=hs.parentNode.id,hr=Object.assign({},settings.avatarHair||{}); if(g==="bvHair") hr.style=hs.dataset.v; else if(g==="bvBeard") hr.beard=hs.dataset.v==="1"; else hr.tone=hs.dataset.v;
       settings.avatarHair=hr; await sset("settings",settings); hs.parentNode.querySelectorAll(".s").forEach(x=>x.classList.toggle("active",x===hs)); AV3.focusFace(true); redraw(); return; }
     const sx=e.target.closest("#bvSex .s");
     if(sx){ settings.sex=sx.dataset.sex; await sset("settings",settings); renderBodyAdj(); redraw(); return; }
     const pt=e.target.closest("#bvParts .s"); if(pt){ if(pt.dataset.p!==bvPart){ bvPart=pt.dataset.p; bvLight(null); AV3.focusFace(bvPart==="face"); renderBodyAdj(); } return; }
+    const sp=e.target.closest(".asplit"); if(sp){ const id=sp.dataset.split; if(id===BV_ALL.id) bvEach=!bvEach; else if(!bvSplit.delete(id)) bvSplit.add(id); bvLight(null); renderBodyAdj(); const b=adj.querySelector('.asplit[data-split="'+id+'"]'); if(b) b.focus({preventScroll:true}); return; }
+    if(e.target.closest("#bvFaceBtn")){ bvPart="face"; bvLight(null); AV3.focusFace(true); renderBodyAdj(); document.querySelector("#sheetBody .sheetbody").scrollTop=0; return; }
     if(e.target.closest("#bvReset")){ const a=Object.assign({},settings.bodyAdj||{}); bvKeys(bvPart).forEach(k=>{ delete a[k]; }); settings.bodyAdj=a; if(bvPart==="face") settings.avatarHair={}; await sset("settings",settings); bvLight(null); renderBodyAdj(); redraw(); toast("Back to standard"); return; }
     if(e.target.closest("#bvTape")){ closeBodyView(); openMeasure(); } }); })();
 // ---- weekly progress bars (Me sheet) ----
@@ -8969,6 +8988,10 @@ Object.defineProperties(window, {
   BODY_BONE: { get: () => BODY_BONE, configurable: true },
   BODY_FACE: { get: () => BODY_FACE, configurable: true },
   BODY_MUS: { get: () => BODY_MUS, configurable: true },
+  bvItem: { get: () => bvItem, configurable: true },
+  BV_ALL: { get: () => BV_ALL, configurable: true },
+  renderBodyAdj: { get: () => renderBodyAdj, configurable: true },
+  renderBodyTabs: { get: () => renderBodyTabs, configurable: true },
   DEFAULT_PLANS: { get: () => DEFAULT_PLANS, configurable: true },
   DIFF: { get: () => DIFF, configurable: true },
   DONTS: { get: () => DONTS, configurable: true },

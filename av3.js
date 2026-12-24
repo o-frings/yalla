@@ -151,7 +151,8 @@ const AV3=(function(){
         put("Tibialis Anterior",v,S(t,.04,.2)*(1-S(t,.5,.85))*(1-S(Math.abs(a-22),22,58))); } }
     return base.hw=o; }
   // the part of the body a setting is about, 0 … 1 per point: a single muscle's share, or a stretch of the skeleton
-  function spotField(id){ if(!/^bone:/.test(id)) return headShares()[id]||HEADS[id]&&HEADS[id].reduce((a,k)=>{ const w=headShares()[k]; if(w) for(let v=0;v<w.length;v++) a[v]+=w[v]; return a; },new Float32Array(mdl.n))||[];
+  function spotField(id){ if(id.includes("|")) return id.split("|").reduce((a,k)=>{ const w=spotField(k); for(let v=0;v<w.length;v++) a[v]+=w[v]; return a; },new Float32Array(mdl.n));   // several parts at once: "a|b"
+    if(!/^bone:/.test(id)) return headShares()[id]||HEADS[id]&&HEADS[id].reduce((a,k)=>{ const w=headShares()[k]; if(w) for(let v=0;v<w.length;v++) a[v]+=w[v]; return a; },new Float32Array(mdl.n))||[];
     const k=id.slice(5),bi=data.bi,j=nm=>jp(mdl.J,bi[nm]),pos=mdl.pos,o=new Float32Array(mdl.n),S=(x,a,b)=>{ const u=Math.max(0,Math.min(1,(x-a)/(b-a))); return u*u*(3-2*u); },band=(x,a,b,e)=>S(x,a-e,a+e)*(1-S(x,b-e,b+e));
     const sx=j("upperarm_l")[0],ex=j("lowerarm_l")[0],wx=j("hand_l")[0],pl=j("pelvis")[1],hy=j("thigh_l")[1],ky=j("calf_l")[1],ay=j("foot_l")[1],ry=j("spine_03")[1],ny=j("neck_01")[1],hd=j("Head")[1];
     for(let v=0;v<o.length;v++){ const x=Math.abs(pos[3*v]),y=pos[3*v+1],leg=1-S(y,hy-8,hy-4),tr=1-S(x,sx-1,sx+3);
@@ -1052,7 +1053,7 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
     // each point's colour and share: a muscle's smooth field over the skin; the eyes, brows and hair their own
     const lay=layerOn()&&!(spot&&/^bone:/.test(spot)); MC=null;
     // with the muscle layer the colour goes into the fibres: each muscle its colour and how much of it (0 the plain clay)
-    if(layerOn()){ const g1=heat(.95); MC=(mdl.base0||mdl).mus.map(m=>{ const r=NAMES.indexOf(m.grp); if(spot) return m.head===spot||m.grp===spot?[...g1,1]:[...base,0]; if(r<1) return [...base,0]; if(flt.has(m.grp)) return [...bad,1]; if(catMode) return [...col(r),1]; const v=tw[r]; return v>0?[...(v<1?mix(ga,ga,0):heat(v)),Math.min(1,.3+.7*v)]:[...base,0]; }); }
+    if(layerOn()){ const g1=heat(.95),lit=spot&&spot.split("|"); MC=(mdl.base0||mdl).mus.map(m=>{ const r=NAMES.indexOf(m.grp); if(spot) return lit.includes(m.head)||lit.includes(m.grp)?[...g1,1]:[...base,0]; if(r<1) return [...base,0]; if(flt.has(m.grp)) return [...bad,1]; if(catMode) return [...col(r),1]; const v=tw[r]; return v>0?[...(v<1?mix(ga,ga,0):heat(v)),Math.min(1,.3+.7*v)]:[...base,0]; }); }
     const F=fineOf(mdl),gf=glowField(col,r=>!lay&&(tw[r]>0||flt.has(NAMES[r])||catMode)),n=mdl.n,c0=new Float32Array(3*F.nv),g0=new Float32Array(3*F.nv);
     for(let v=0;v<n;v++){ const pt=mdl.part[v],w=gf.w[3*v]; g0[3*v]=pt?-1:w; g0[3*v+1]=CAV[v]; const c=pt===4?mix(base,hairC,mdl.dens[v]):pt?feat[pt]:null; for(let k=0;k<3;k++) c0[3*v+k]=c?c[k]:w>.004?gf.c[3*v+k]/w:-1; }
     // (a point outside every glow takes its colour from its neighbours, so the edge fades in the muscle's own colour)

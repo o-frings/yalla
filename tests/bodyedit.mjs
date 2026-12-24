@@ -31,12 +31,27 @@ ok('a group set in an older version looks the same as each of its muscles set al
 { const w=Object.entries(r.bone),bad=w.filter(([k,[d,u]])=>['ribs','elbow','wrist','knee','ankle'].includes(k)?!(d>.15&&u>.15):!(d<.985&&u>1.015&&d>.85&&u<1.15)); ok('every bone slider changes its own length, breadth or joint (1.5 to 15% either way)', !bad.length, bad.length?bad:r.bone); }
 ok('the height stays the same with every bone setting', r.H.every(h=>Math.abs(h-r.H0)<.3), [r.H0,...r.H]);
 ok('a taped arm (34 cm) and waist (86 cm) keep their girth whatever the muscles do (within 0.6 cm)', r.tape.every(([a,w])=>Math.abs(a-34)<.6&&Math.abs(w-86)<.6), r.tape);
-// the page: four parts, the lit muscle, a tap on the body, and a reset for each part alone
+// the page: three parts, the lit muscle, a tap on the body, and a reset for each part alone
 await pg.evaluate(()=>{ closeSheet('Info'); showTab('me'); openBodyView(null,'adj'); }); await pg.waitForTimeout(900);
-const parts=await pg.evaluate(()=>[...document.querySelectorAll('#bvParts .s')].map(x=>x.textContent)); ok('Adjust has four parts', parts.join('|')==='Overall|Muscles|Bones|Face & hair', parts);
+const parts=await pg.evaluate(()=>[...document.querySelectorAll('#bvParts .s')].map(x=>x.textContent)); ok('Adjust has three parts', parts.join('|')==='Muscles|Body fat|Frame', parts);
+// nothing is set in two places: whatever is split, every muscle and every bone has exactly one slider on the page, no slider
+// says the same as another (the torso is what the legs leave), and body fat has the only other one
+const once=await pg.evaluate(()=>{ const q=x=>[...document.querySelectorAll('#bvAdj '+x)],go=p=>document.querySelector('#bvParts [data-p="'+p+'"]').click(),covers=()=>q('input.rng').flatMap(i=>{ const it=bvItem(i.dataset.k); return it?it.subs.map(s=>s.k):[i.dataset.k]; }).filter(k=>k!=='height').sort().join(),
+    M=BODY_MUS.flatMap(([,ms])=>ms.map(m=>'m_'+m[0].replace(/ /g,'_'))).sort().join(),B=['shoulders'].concat(BODY_BONE.flatMap(([,b])=>b.map(x=>x[0])).filter(k=>k!=='shoulders'&&k!=='torso').map(k=>'b_'+k)).sort().join(),out={}; settings.bodyAdj={};
+  go('mus'); renderBodyAdj(); out.one=[q('input.rng').length,covers()===M]; q('[data-split="x_all"]')[0].click(); out.groups=[q('input.rng').length,covers()===M]; for(let i=0;i<40;i++){ const b=q('[data-split][aria-expanded="false"]')[0]; if(!b) break; b.click(); } out.single=[q('input.rng').length,covers()===M];
+  for(let i=0;i<40;i++){ const b=q('.agrp [data-split]')[0]; if(!b) break; b.click(); } go('fat'); out.fat=covers(); go('frame'); out.frame=[q('input.rng').length,covers()===B]; for(let i=0;i<9;i++){ const b=q('[data-split][aria-expanded="false"]')[0]; if(!b) break; b.click(); } out.bones=[q('input.rng').length,covers()===B]; return out; });
+ok('every muscle and every bone has exactly one slider, however far the groups are split', once.one.join()==='1,true'&&once.groups.join()==='13,true'&&once.single.join()==='35,true'&&once.fat==='fat'&&once.frame.join()==='9,true'&&once.bones[1], once);
+// all muscles together make the whole body more or less muscular the measured way, and none of the three parts moves another's
+const sep=await pg.evaluate(()=>{ const at=a=>{ settings.bodyAdj=a; return avatarBody(); },all=v=>Object.fromEntries(BV_ALL.subs.map(s=>[s.k,v])),o=at({}),u=at(all(1)),d=at(all(-1)),x=at(Object.assign(all(.6),{m_Soleus:1})),f=at({fat:25}); settings.bodyAdj={};
+  return {arm:[d.cm.arm,o.cm.arm,u.cm.arm],msz:Object.keys(u.msz).length,odd:x.msz,fat:[d.est.fat,o.est.fat,u.est.fat],sit:[d.cm.sit,o.cm.sit,u.cm.sit,f.cm.sit],mus:[o.est.muscle,f.est.muscle]}; });
+ok('one slider for all: the whole body grows or shrinks and only a muscle that differs is shaped alone', sep.arm[0]<sep.arm[1]-1.5&&sep.arm[2]>sep.arm[1]+3&&sep.msz===0&&JSON.stringify(sep.odd)==='{"Soleus":0.4}', sep);
+ok('muscles leave the body fat and the frame alone, body fat leaves the muscles and the frame', new Set(sep.fat).size===1&&new Set(sep.sit).size===1&&sep.mus[0]===sep.mus[1], sep);
+// what the earlier menu had set keeps the body as it was: a torso length becomes the legs'
+const tidy=await pg.evaluate(()=>{ settings.bodyAdj={b_torso:.6}; const a=avatarBody().cm; renderBodyAdj(); const b=avatarBody().cm,k=Object.keys(settings.bodyAdj); settings.bodyAdj={}; renderBodyAdj(); return {d:Math.max(...['sit','knee','chest','arm','span'].map(x=>Math.abs(a[x]-b[x]))),k}; });
+ok('a torso length from the earlier menu becomes the legs\' and the body stays the same', tidy.d<.3&&tidy.k.join()==='b_thigh,b_shin', tidy);
 const set=(k,v)=>pg.evaluate(([k,v])=>{ const e=document.getElementById('bva_'+k); e.value=v; e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); },[k,v]);
-await pg.locator('#bvParts [data-p="bone"]').click(); await pg.waitForTimeout(200); await set('b_thigh',.5);
-await pg.locator('#bvParts [data-p="mus"]').click(); await pg.waitForTimeout(200); await set('m_Soleus',.5); await pg.waitForTimeout(300);
+await pg.locator('#bvParts [data-p="frame"]').click(); await pg.waitForTimeout(200); await set('b_thigh',.5);
+await pg.locator('#bvParts [data-p="mus"]').click(); await pg.waitForTimeout(200); await pg.locator('[data-split="x_lower_legs"]').click(); await set('m_Soleus',.5); await pg.waitForTimeout(300);
 ok('settings from two parts are kept side by side', await pg.evaluate(()=>settings.bodyAdj.b_thigh===.5&&settings.bodyAdj.m_Soleus===.5));
 await pg.screenshot({path:'bodyedit-'+(process.argv[3]||'light')+'.png'});
 await pg.locator('#bvReset').click(); await pg.waitForTimeout(400);
@@ -45,7 +60,7 @@ await pg.locator('#bvViews button[data-y="0"]').click(); await pg.waitForTimeout
 const jump=await pg.evaluate(async()=>{ const c=$('bvCanvas'),b=c.getBoundingClientRect(); let hit=null; for(let y=.2;y<.4&&!hit;y+=.01) for(let x=.4;x<.6&&!hit;x+=.02){ const g=AV3._pickAt(b.width*x,b.height*y); const in2=[[0,-.02],[0,.02],[-.02,0],[.02,0]].every(([p,q])=>{ const k=AV3._pickAt(b.width*(x+p),b.height*(y+q)); return k>0&&AV3.NAMES[k]==='Chest'; }); if(g>0&&AV3.NAMES[g]==='Chest'&&in2) hit=   // (inside the muscle, 2% from its edge on every side: the body breathes and sways between the look-up and the tap)
       [b.left+b.width*x,b.top+b.height*y]; } return hit; });
 if(jump) await pg.mouse.click(jump[0],jump[1]); await pg.waitForTimeout(500);
-ok('a tap on the chest jumps to a chest slider', !!jump&&await pg.evaluate(()=>/^m_(Upper|Lower)_Chest$/.test((document.querySelector('#bvAdj .arow.at input')||{dataset:{}}).dataset.k||'')), jump);
+ok('a tap on the chest jumps to the chest slider', !!jump&&await pg.evaluate(()=>/^x_chest$/.test((document.querySelector('#bvAdj .arow.at input')||{dataset:{}}).dataset.k||'')), jump);
 { const off=await pg.evaluate(()=>{ const c=$('bvCanvas'),b=c.getBoundingClientRect(),all=BODY_MUS.flatMap(([,ms])=>ms),bad=[]; let n=0; for(let y=.05;y<.98;y+=.01) for(let x=.2;x<.8;x+=.02){ const g=AV3._pickAt(b.width*x,b.height*y),G=g>0&&AV3.NAMES[g]; if(!G||!all.some(m=>m[3]===G)) continue; n++; const id=bvHead(G),m=all.find(m=>m[0]===id); if(!m||m[3]!==G) bad.push([G,id]); } return {n,bad}; });
   ok('every tap leads to a muscle of the group under the finger, at its edges too', off.n>200&&!off.bad.length, off); }
 // a slider dragged while the body stands, shifts its weight or poses: the hips, knees and feet never jump

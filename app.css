@@ -1444,6 +1444,17 @@
   .arow .ah b{ font-weight:var(--w-semi); margin-left:6px; }
   .arow .ah small{ font-size:var(--t-xs); color:var(--l2); }
   .arow.off{ opacity:.55; }
+  .arow .ah:has(.asplit){ align-items:center; }
+  #bvReset[hidden]{ display:none; }
+  .arow .ar{ display:flex; align-items:center; gap:var(--s2); }
+  .asplit{ min-height:32px; padding:0 12px; border:0; border-radius:var(--r-pill); background:var(--fill); color:var(--ink); font:inherit; font-size:var(--t-sm); font-weight:var(--w-semi); cursor:pointer; position:relative; }
+  .asplit::after{ content:""; position:absolute; inset:-6px 0; }   /* a 44 px touch height */
+  .asplit:focus-visible{ outline:2px solid var(--disc-ink); outline-offset:1px; }
+  /* a group shown as its parts */
+  .agrp{ margin:var(--s3) 0 var(--s4); padding-left:var(--s3); border-left:2px solid var(--sep); }
+  .agrp > .ah, .aall{ display:flex; align-items:center; justify-content:space-between; min-height:32px; font-size:var(--t-md); }
+  .agrp > .ah b{ font-weight:var(--w-semi); }
+  .bvmore{ margin-top:var(--s2); }
   /* the tape sheet: how to measure, and each site's one line under its name (hidden once it is open: the picture says it) */
   .mhowto{ background:var(--surface,var(--row)); border-radius:var(--r-md); padding:var(--s3) var(--s4); margin:0 0 var(--s4); }
   .mhowto summary{ font-weight:var(--w-semi); cursor:pointer; min-height:32px; display:flex; align-items:center; }
