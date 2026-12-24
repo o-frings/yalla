@@ -17,7 +17,7 @@ await pg.evaluate(()=>{ document.querySelectorAll('.splash').forEach(x=>x.remove
 await pg.waitForFunction(()=>document.querySelector('#meBody .avfig.ready'),null,{timeout:15000}).catch(()=>{});
 await pg.waitForTimeout(800);
 const kept=await pg.evaluate(async()=>{ const c=await caches.open('yalla-keep'); return (await c.keys()).map(k=>new URL(k.url).pathname+new URL(k.url).search); });
-ok('the mesh is kept in its own cache', kept.some(u=>/avatar\.bin\.gz\?v=8/.test(u)), kept);
+ok('the mesh is kept in its own cache', kept.some(u=>/avatar\.bin\.gz\?v=9/.test(u)), kept);
 const h1=hits;
 await pg.reload(); await pg.waitForTimeout(2500); await pg.evaluate(()=>{ document.querySelectorAll('.splash').forEach(x=>x.remove()); showTab('me'); });
 await pg.waitForFunction(()=>document.querySelector('#meBody .avfig.ready'),null,{timeout:15000}).catch(()=>{});

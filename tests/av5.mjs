@@ -11,7 +11,7 @@ for(const sex of ['m','f']){
   ok(sex+': down the front midline, head then neck then chest', iH>=0&&iN>iH&&iC>iN, r.order);
   ok(sex+': the neck is a narrow band, not the shoulders', iN>=0 && (r.order[iN][2]-r.order[iN][1])<r.order[iH][2]-r.order[iH][1], r.order);
 }
-const f=await pg.evaluate(async()=>{ const r=await fetch('avatar.bin.gz?v=8'); const ab=await new Response(new Blob([await r.arrayBuffer()]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+const f=await pg.evaluate(async()=>{ const r=await fetch('avatar.bin.gz?v=9'); const ab=await new Response(new Blob([await r.arrayBuffer()]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const dv=new DataView(ab),hl=dv.getUint32(0,true),h=JSON.parse(new TextDecoder().decode(new Uint8Array(ab,4,hl))),o=4+hl;
   const parts=k=>{ const m=h.models[k],p=new Uint8Array(ab,o+m.part,m.n),c={}; p.forEach(x=>c[x]=(c[x]||0)+1); return c; };
   return {v:h.v, reg:h.regions, src:h.source, m:parts('m'), fm:parts('f')}; });

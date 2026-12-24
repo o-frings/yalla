@@ -3130,7 +3130,7 @@ const FIG=(function(){
     else{const P=(q,x)=>[x,-q.y,q.x],St=j.St||j.S,dx=St.x-j.H.x,dy=St.y-j.H.y,l=Math.hypot(dx,dy)||1;P3=(q,x)=>P(q,x||0);
       // a barbell on the upper back (a good morning, a back squat) is held wide, whatever the family's usual grip (a good
       // morning in every frame: bent over, its drawn bar can sit too far from the shoulders to be read as on the back)
-      if(o.gm||rec.some(r=>(r.t==="backbar"||r.t==="bar"||(r.t==="disc"&&r.r>=14))&&dist2(r.w||r.c,St)<16&&(r.w||r.c).x<St.x-2&&o.f!=="ohp")){ g=o.gm?1.85:1.65;backBar=true; }   // bent over (a good morning) the hands need a little more room   // behind the shoulders only (a front rack is not on the back)
+      if(o.gm||rec.some(r=>(r.t==="backbar"||r.t==="bar"||(r.t==="disc"&&r.r>=14))&&dist2(r.w||r.c,St)<16&&(r.w||r.c).x<St.x-2&&o.f!=="ohp")){ g=o.gm?2.05:1.85;backBar=true; }   // bent over (a good morning) the hands need a little more room   // behind the shoulders only (a front rack is not on the back)
       J.hip=P(j.H,0);J.sh=P(St,0);if(j.St&&j.S) J.armS=P(j.S,0);else if(j.Sa) J.armS=P(j.Sa,0);J.f=[0,-dx/l,-dy/l];   // the trunk's front: square to it, toward the face
       // a curling trunk: the curve's control point (ctrl, or curve: how far it bows toward the back), as the flat body draws it
       const u2={x:Math.sin(j.tb*R),y:-Math.cos(j.tb*R)},ct=j.ctrl||(j.curve?{x:(j.H.x+St.x)/2+u2.y*j.curve,y:(j.H.y+St.y)/2-u2.x*j.curve}:null);if(ct) J.ctrl=P(ct,0);
