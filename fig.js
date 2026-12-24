@@ -1139,7 +1139,7 @@ const FIG=(function(){
       pose(t,ph,bad,o){o=o||{};const mode=o.mode||"db",m=this.M[mode],a=lerp(m.a0,bad?m.a1+24:m.a1,t),sh=bad?4*BK.s*smooth01(t):0;let j;
         if(m.seat){const Hc=v3(0,42+15*BK.s,0);j=body3(Hc,v3(0,1,0),v3(0,0,1));const dy=Hc.y-SEG.ankle-SEG.shin;j.kn=[];j.an=[];
           [0,1].forEach(i=>{const H=j.hip[i];j.kn[i]=v3(H.x*1.15,H.y-dy,Math.sqrt(Math.max(0,SEG.thigh*SEG.thigh-dy*dy)));j.an[i]=v3(j.kn[i].x,SEG.ankle,j.kn[i].z);});}
-        else{j=legs3(body3(v3(0,this.stand(),0),v3(0,1,0),v3(0,0,1)));if(m.lying) j.an.forEach((A,i)=>{j.an[i]=v3(j.hip[i].x,A.y,A.z);j.kn[i]=ik3(j.an[i],j.hip[i],SEG.shin,SEG.thigh,j.f);});}
+        else{j=legs3(body3(v3(0,this.stand(),0),v3(0,1,0),v3(0,0,1)));if(m.lying) j.an.forEach((A,i)=>{j.an[i]=v3(j.hip[i].x+(i?3.5:0)*BK.s,A.y,A.z);j.kn[i]=ik3(j.an[i],j.hip[i],SEG.shin,SEG.thigh,j.f);});}
         if(m.lean){const O=v3(0,SEG.ankle,j.an[0].z),c=Math.cos(m.lean*R),s=Math.sin(m.lean*R),rp=p=>{const d=vs(p,O);return va(O,v3(d.x*c-d.y*s,d.x*s+d.y*c,d.z));},rv=d=>v3(d.x*c-d.y*s,d.x*s+d.y*c,d.z);
           j.Hc=rp(j.Hc);j.Sc=rp(j.Sc);j.u=rv(j.u);j.l=rv(j.l);j.sh=j.sh.map(rp);j.hip=j.hip.map(rp);j.kn=j.an.map((A,i)=>ik3(A,j.hip[i],SEG.shin,SEG.thigh,j.f));}
         j.sa=j.sh.map(S=>va(S,vm(j.u,sh)));const r=this.reach(15),pole=vm(j.f,-1);
@@ -1604,7 +1604,7 @@ const FIG=(function(){
           S={x:Wr.x+ux*aa+uy*hh,y:Wr.y+uy*aa-ux*hh};if(S.y>Wr.y-10) S={x:Wr.x+ux*aa-uy*hh,y:Wr.y+uy*aa+ux*hh};const tb=Math.atan2(S.x-H.x,-(S.y-H.y))/R;
           const k1=ik(A,H,SEG.shin,SEG.thigh,1).e,k2=ik(A,H,SEG.shin,SEG.thigh,-1).e,K=k1.y<k2.y?k1:k2;
           return {Ak:A,toe:{x:A.x+5,y:A.y-13},K,H,S,tb,E:{x:S.x+(Wr.x-S.x)*SEG.ua/(SEG.ua+SEG.fa),y:S.y+(Wr.y-S.y)*SEG.ua/(SEG.ua+SEG.fa)},Wr,palm:0,curve:6*ov,tc:ov>.2?BAD:0,line:[S,A]};}
-        if(mode==="pull"){const P={x:-70*BK.s,y:-8},self=this,mk=(sh,q)=>{const A={x:0,y:-SEG.ankle},K=seg(A,SEG.shin,sh),H=seg(K,SEG.thigh,sh-16),tb=lerp(4,62,q),S=seg(H,SEG.torso,tb),r=(SEG.ua+ARM)*.97,W=seg(S,r,lerp(176,220,q));return {A,K,H,S,tb,E:elbowOf(S,W),Wr:W};};
+        if(mode==="pull"){const P={x:-70*BK.s,y:-8},self=this,mk=(sh,q)=>{const A={x:0,y:-SEG.ankle},K=seg(A,SEG.shin,sh),H=seg(K,SEG.thigh,sh-16),tb=lerp(4,62,q),S=seg(H,SEG.torso,tb),r=(SEG.ua+ARM)*.97,W=seg(S,r,lerp(172,212,q));return {A,K,H,S,tb,E:elbowOf(S,W),Wr:W};};
           const F=j=>{const dx=P.x-j.Wr.x,dy=P.y-j.Wr.y,l=Math.hypot(dx,dy);return {x:dx/l*.2,y:dy/l*.2,at:j.Wr};},sh=balanceF(v=>mk(v,t),MID,-25,35,0,F),j=mk(sh,t);if(bad){j.curve=-6*ov;j.tc=ov>.2?BAD:0;}j.P=P;return j;}
         const P={x:60*BK.s,y:-8},self=this,mk=hx=>{const A2={x:0,y:-SEG.ankle},H={x:hx,y:-SEG.ankle-(SEG.shin+SEG.thigh)*.99},tb=16,S=seg(H,SEG.torso,tb),ang=lerp(190,216,t)+18*ov,K=seg(H,SEG.thigh,ang),A=seg(K,SEG.shin,ang+10),
             Wr={x:S.x+30*BK.s,y:S.y+12*BK.s};return {Ak:A,toe:seg(A,15,ang-80),K,H,S,tb,E:elbowOf(S,Wr),Wr,K2:kneeOf(A2,H),A2,toe2:{x:A2.x+12,y:A2.y},curve:-6*ov,tc:ov>.2?BAD:0};};
@@ -1699,7 +1699,7 @@ const FIG=(function(){
         else if(mode==="sadd"){legAt(0,-lerp(0,20,t));// the top foot flat on the floor in front of the lower knee, its own knee pointing up and forward
           const fl=j.Hc.x-(FW.tr.f(0)+1.2)*BK.s*BK.hips-1.5,A=v3(fl+SEG.ankle,hip[1].y-SEG.thigh*.88,hip[1].z+25*BK.s);j.an[1]=A;j.kn[1]=ik3(A,hip[1],SEG.shin,SEG.thigh,vu(v3(1,.15,.75)));}
         else{const fl=45*R,kn=i=>va(hip[i],v3(0,-SEG.thigh*Math.cos(fl),SEG.thigh*Math.sin(fl))),an=i=>va(kn(i),vm(vu(v3(0,-Math.sin(fl)*1,-Math.cos(fl))),SEG.shin*.98));
-          j.kn=[kn(0),kn(1)];j.an=[an(0),an(1)];j.an[1]=v3(j.an[1].x-(hip[1].x-hip[0].x)*.9,j.an[1].y,j.an[1].z);const H=hip[1],A=j.an[1],ax=vu(vs(A,H)),K0=ik3(A,H,SEG.shin,SEG.thigh,v3(0,0,1)),w=-(lerp(0,42,t)*R+roll*R*.5);
+          j.kn=[kn(0),kn(1)];j.an=[an(0),an(1)];j.an[1]=v3(j.an[1].x-(hip[1].x-hip[0].x)*.38,j.an[1].y,j.an[1].z);const H=hip[1],A=j.an[1],ax=vu(vs(A,H)),K0=ik3(A,H,SEG.shin,SEG.thigh,v3(0,0,1)),w=-(lerp(0,42,t)*R+roll*R*.5);
           const rel=vs(K0,H),par=vm(ax,vd(rel,ax)),perp=vs(rel,par),b=vx(ax,perp);j.kn[1]=va(H,va(par,va(vm(perp,Math.cos(w)),vm(b,Math.sin(w)))));j.kn[0]=ik3(j.an[0],hip[0],SEG.shin,SEG.thigh,v3(0,0,1));}
         // the lower arm under the head, the upper hand resting on the floor in front
         {const E=va(j.sh[0],vm(vu(va(va(vm(j.u,.3),vm(j.f,.95)),vm(j.l,.02))),SEG.ua)),H=va(va(headC(j),vm(j.l,-9.5*BK.s)),vm(j.f,2*BK.s));j.el=[E];j.wr=[va(E,vm(vu(vs(H,E)),ARM))];}   // the upper arm forward along the floor, the forearm back under the head
@@ -1916,7 +1916,7 @@ const FIG=(function(){
         const sag=(bad?1:1-ease(t))*Math.max(0,j.Hc.y-(FW.tr.f(0)+1.2)*BK.s*BK.hips-2),Hc=v3(j.Hc.x,j.Hc.y-sag,j.Hc.z);j.Hc=Hc;j.u=vu(vs(j.Sc,Hc));
         const hw=8.8*BK.s*BK.hips;j.hip=[vs(Hc,vm(j.l,hw)),va(Hc,vm(j.l,hw))];
         // the legs stay straight while the hips are down: the feet are a little further out then
-        j.an=j.an.map((A,i)=>{const y=j.an[0].y+(i?9*BK.s:0),H=j.hip[i],Lg=(SEG.shin+SEG.thigh)*.997;return v3(H.x+Math.sqrt(Math.max(0,Lg*Lg-Math.pow(H.y-y,2))),y,A.z);});j.kn=j.an.map((A,i)=>vlerp(A,j.hip[i],SEG.shin/(SEG.shin+SEG.thigh)));
+        j.an=j.an.map((A,i)=>{const y=j.an[0].y+(i?11.5*BK.s:0),H=j.hip[i],Lg=(SEG.shin+SEG.thigh)*.997;return v3(H.x+Math.sqrt(Math.max(0,Lg*Lg-Math.pow(H.y-y,2))),y,A.z);});j.kn=j.an.map((A,i)=>vlerp(A,j.hip[i],SEG.shin/(SEG.shin+SEG.thigh)));
         const S0=j.sh[0],E=v3(S0.x,3.8*BK.s,S0.z);j.el=[E];j.wr=[va(E,v3(0,1.6*BK.s,ARM))];arm3(j,1,va(j.hip[1],va(va(vm(j.u,9*BK.s),vm(j.l,8*BK.s)),v3(0,0,6*BK.s))),vu(va(j.l,v3(0,0,-.6))));
         j.legf=j.u;j.toe3=j.f;j.fore3=0;if(bad&&t>.2) j.tc=BAD;return j;},
       pose(t,ph,bad,o){const j=this.raw(t,bad),k=[SEG.torso,SEG.ua,SEG.thigh,BK.s,BK.hips].join();if(this._ck!==k){const e=this.raw(1,0);this._c=(e.Sc.x+e.an[0].x)/2-e.sh[0].x;this._ck=k;}const c=j.sh[0].x+this._c;return xf(j,p=>v3(p.x-c,p.y,p.z),d=>d);},
@@ -1987,7 +1987,7 @@ const FIG=(function(){
           // ceiling they needed the upper arm turned about 127° inward, past what a shoulder turns
           // Each hand's distance from its shoulder grows with the bend toward its side, from 92% of the arm’s length to 99.5%,
           // so the arm straightens over the whole reach (a target pushed past arm's length snapped the arm straight in 0.1 s)
-          [0,1].forEach(i=>{const S=j.sh[i],sg=i?1:-1,L=SEG.ua+ARM,q=Math.max(0,Math.min(1,(sg*b/(24*R)+1)/2)),dr=vu(v3(sg*6,-L*.93,-11.5));arm3(j,i,va(S,vm(dr,L*(.92+.075*q))),v3(sg,0,-.25));});
+          [0,1].forEach(i=>{const S=j.sh[i],sg=i?1:-1,L=SEG.ua+ARM,q=Math.max(0,Math.min(1,(sg*b/(24*R)+1)/2)),dr=vu(v3(sg*6,-L*.93,-11.5));arm3(j,i,va(S,vm(dr,L*(.92+.05*q))),v3(sg,0,-.25));});
           j.footTop=1;j.legf=v3(0,-1,0);if(bad&&t>.2) j.tc=BAD;return j;}
         const j=legs3(body3(v3(0,FAM.lateral.stand(),0),v3(0,1,0),v3(0,0,1))),b=lerp(m.b0,m.b1,ease(t))*R,T=SEG.torso,c3=va(j.Hc,vm(j.u,T*.4)),fwd=bad?.35*Math.sin(Math.PI*t):0,dE=vu(v3(-Math.sin(b),Math.cos(b),fwd));
         j.Sc=va(c3,vm(dE,T*.6));j.ctrl3=c3;const lt=v3(Math.cos(b),Math.sin(b),0),w=18.5*BK.s*(BK.sh||1);j.sh=[vs(j.Sc,vm(lt,w)),va(j.Sc,vm(lt,w))];j.l=lt;
@@ -2018,7 +2018,7 @@ const FIG=(function(){
       pose(t,ph,bad,o){o=o||{};const wipe=o.mode==="wipers",G=v3(0,235,0),gx=22*BK.s,r=(SEG.ua+ARM)*.985,Sy=G.y-Math.sqrt(Math.max(0,r*r-Math.pow(gx-18.5*BK.s,2))),Hc0=v3(0,Sy-SEG.torso,0);
         const j=body3(Hc0,v3(0,1,0),v3(0,0,1));const q=ease(t),side=wipe?lerp(-1,1,q):lerp(0,1,q);j.kn=[];j.an=[];
         [0,1].forEach(i=>{const H=j.hip[i];let d1,d2;
-          if(wipe){const a=side*40*R;d1=vu(v3(Math.sin(a),Math.cos(a)*.7,.75));d2=d1;(j.toes3=j.toes3||[])[i]=vu(va(vm(d1,.8),vm(vu(vx(d1,v3(1,0,0))),.6)));}
+          if(wipe){const a=side*40*R+(i?1:-1)*.11;d1=vu(v3(Math.sin(a),Math.cos(a)*.7,.75));d2=d1;(j.toes3=j.toes3||[])[i]=vu(va(vm(d1,.8),vm(vu(vx(d1,v3(1,0,0))),.6)));}
           else{const lift=lerp(0,105,q),ax=side*.55;d1=vu(v3(-ax*Math.sin(lift*R),-Math.cos(lift*R),Math.sin(lift*R)));d2=vu(va(d1,v3(0,-1.4*Math.sin(lift*R),-.3*Math.sin(lift*R))));}
           j.kn[i]=va(H,vm(d1,SEG.thigh));j.an[i]=va(j.kn[i],vm(d2,SEG.shin));});
         // the body slides sideways under the bar, the arms swinging together like a parallelogram, until its centre of mass
@@ -2115,16 +2115,16 @@ const FIG=(function(){
       hand(m,t,j){const S=j.S,r=(SEG.ua+ARM)*.99,arm=a=>({x:S.x+r*Math.sin(a*R),y:S.y+r*Math.cos(a*R)}),unit=v=>{const l=Math.hypot(v.x,v.y)||1;return {x:v.x/l,y:v.y/l};};
         const bz=(a,c,b,u)=>({x:(1-u)*(1-u)*a.x+2*(1-u)*u*c.x+u*u*b.x,y:(1-u)*(1-u)*a.y+2*(1-u)*u*c.y+u*u*b.y}),RK=this.RACK;
         let W,E=null,dir,flip=0;
-        if(m.snatch){ if(t<.55) W=arm(lerp(-28,75,t/.55)); else{const u=smooth01((t-.55)/.45);W=bz(arm(75),{x:S.x+18*BK.s,y:S.y-34*BK.s},{x:S.x+1.5*BK.s,y:S.y-r*.98},u);} flip=smooth01((t-.68)/.25); }
-        else if(m.clean){ const tc=m.press?Math.min(1,t/.6):t; if(tc<.5) W=arm(lerp(-28,40,tc/.5)); else{const u=smooth01((tc-.5)/.5);W=bz(arm(40),{x:S.x+20*BK.s,y:S.y+18*BK.s},{x:S.x+17*BK.s,y:S.y+6*BK.s},u);} flip=smooth01((tc-.55)/.35);
+        if(m.snatch){ if(t<.55) W=arm(lerp(-24,75,t/.55)); else{const u=smooth01((t-.55)/.45);W=bz(arm(75),{x:S.x+18*BK.s,y:S.y-34*BK.s},{x:S.x+1.5*BK.s,y:S.y-r*.98},u);} flip=smooth01((t-.68)/.25); }
+        else if(m.clean){ const tc=m.press?Math.min(1,t/.6):t; if(tc<.5) W=arm(lerp(-24,40,tc/.5)); else{const u=smooth01((tc-.5)/.5);W=bz(arm(40),{x:S.x+20*BK.s,y:S.y+18*BK.s},{x:S.x+17*BK.s,y:S.y+6*BK.s},u);} flip=smooth01((tc-.55)/.35);
           if(m.press&&t>.6){const u=smooth01((t-.6)/.4),R0={x:S.x+17*BK.s,y:S.y+6*BK.s};W={x:lerp(R0.x,S.x+1.5*BK.s,u),y:lerp(R0.y,S.y-r*.98,u)};flip=1;} }
-        else if(m.hp){ if(t<.5) W=arm(lerp(-28,55,t/.5)); else{const u=smooth01((t-.5)/.5);W={x:lerp(arm(55).x,S.x+28*BK.s,u),y:lerp(arm(55).y,S.y+4*BK.s,u)};const e1=ik(S,W,SEG.ua,ARM,1).e,e2=ik(S,W,SEG.ua,ARM,-1).e;E=e1.y<e2.y?e1:e2;} }
-        else W=arm(lerp(-28,92,t));
+        else if(m.hp){ if(t<.5) W=arm(lerp(-24,55,t/.5)); else{const u=smooth01((t-.5)/.5);W={x:lerp(arm(55).x,S.x+28*BK.s,u),y:lerp(arm(55).y,S.y+4*BK.s,u)};const e1=ik(S,W,SEG.ua,ARM,1).e,e2=ik(S,W,SEG.ua,ARM,-1).e;E=e1.y<e2.y?e1:e2;} }
+        else W=arm(lerp(-24,92,t));
         if(!E) E=Math.hypot(W.x-S.x,W.y-S.y)>=r*.995?{x:S.x+(W.x-S.x)*SEG.ua/r,y:S.y+(W.y-S.y)*SEG.ua/r}:elbowNat(S,W,SEG.ua,ARM);
         const ad=unit({x:W.x-S.x,y:W.y-S.y});dir=unit({x:lerp(ad.x,RK.x,flip),y:lerp(ad.y,RK.y,flip)});
         return {W,E,dir,bell:{x:W.x+dir.x*12*BK.s,y:W.y+dir.y*12*BK.s}};},
       // the body at hinge s (0 bottom, 1 standing), the thigh angle solved for balance over mid-foot, bell included
-      body(m,t,s,bad){const tb=bad?lerp(22,0,s):lerp(50,0,s),sa=bad?lerp(30,0,s):lerp(12,0,s),A={x:0,y:-SEG.ankle},self=this;
+      body(m,t,s,bad){const tb=bad?lerp(22,0,s):lerp(56,0,s),sa=bad?lerp(30,0,s):lerp(12,0,s),A={x:0,y:-SEG.ankle},self=this;
         const mk=ta=>{const K=seg(A,SEG.shin,Math.max(sa,ta)),H=seg(K,SEG.thigh,ta),S=seg(H,SEG.torso,tb),j={A,K,H,S,tb},h=self.hand(m,t,j);j.Wr=h.W;j.E=h.E;j.L=h.bell;j.dir=h.dir;return j;};
         return balance(mk,MID,-75,25,this.LOAD);},
       pose(t,ph,bad,o){o=o||{};const m=this.M[o.mode||"swing"],s=m.snatch||m.clean||m.hp?smooth01(t/.5):smooth01(t/.55),j=this.body(m,t,s,bad);if(bad&&t>.15) j.tc=BAD;return j;},
@@ -2351,7 +2351,7 @@ const FIG=(function(){
     // solved). The mistake rounds the back and slams with the arms alone.
     slam:{vb:"-95 -260 210 266", tempo:[1,.3,.6,.4], glow:t=>t, stretch:["Lats","Core"], caps:[0,1,2,-1],
       cues:["Ball straight overhead, stand tall.","Hinge and drive the ball into the floor.","Pick it up with a flat back and reach overhead."], badText:"Don’t round the back or slam with the arms alone.",
-      pose(t,ph,bad,o){const r=(SEG.ua+ARM)*.98,A={x:0,y:-SEG.ankle},u=smooth01(t),sa=lerp(0,28,u),ta=lerp(0,-100,u),Tg={x:26*BK.s,y:-17*BK.s};
+      pose(t,ph,bad,o){const r=(SEG.ua+ARM)*.98,A={x:0,y:-SEG.ankle},u=smooth01(t),sa=lerp(0,28,u),ta=lerp(0,-82,u),Tg={x:33*BK.s,y:-17*BK.s};
         // the hands travel from straight overhead round to the spot on the floor just in front of the feet where the ball
         // lands; the squat deepens with them and the trunk's lean is solved so lifter and ball balance over mid-foot (the
         // mistake: a rounded back, too far forward, the knees barely bent)
@@ -3018,9 +3018,9 @@ const FIG=(function(){
     if(o.f==="pushup") return is(/diamond/)?.24:is(/close/)?.95:is(/archer/)?2.5:is(/wide/)?1.95:o.pike||o.hspu?1.4:is(/renegade/)?1.05:1.35;
     if(o.f==="deadlift") return o.sumo?.75:o.trap||is(/trap/)?1.5:1.34;
     if(o.f==="squat"&&o.rack==="goblet") return .3;
-    if(o.f==="cablerow") return .5;if(o.towel) return .45;if(o.f==="plank"&&o.mode==="wheel") return .75;if(o.f==="legraise"&&o.mode==="dragon") return .8;if(o.f==="lyingext") return .85;if(o.f==="slam") return .5;if(o.f==="pallof") return .22;if(o.f==="standpress"&&o.mode==="svend") return .22;
-    if(o.f==="crunch"&&/^(crunch|dcrunch|ball)$/.test(o.mode||"crunch")) return .78;if(o.f==="crunch"&&o.mode==="wdcrunch") return .5;if(o.f==="bicycle") return .75;
-    if(is(/pull-through/)) return .32;if(is(/rope pushdown/)) return lerp(.45,1.4,t);if(["carry","lunge","split","calf","curl","shrug","sidebend","pinch","stepup"].indexOf(o.f)>=0&&!is(/zercher|goblet|smith|barbell lunge/)) return 1.4;if(o.f==="curlseat"&&o.mode==="incline") return 1.6;if(o.f==="curlseat"&&o.mode==="conc") return .3;if(o.f==="hipmach") return 1.45;if(o.f==="legpress"&&o.mode==="seated") return 1.6;if(is(/rope overhead/)) return .35;if(o.f==="proneraise") return lerp(1.05,2.3,t);
+    if(o.f==="cablerow") return .5;if(o.towel) return .45;if(o.f==="plank"&&o.mode==="wheel") return .75;if(o.f==="legraise"&&o.mode==="dragon") return .8;if(o.f==="lyingext") return .85;if(o.f==="slam") return .44;if(o.f==="pallof") return .22;if(o.f==="standpress"&&o.mode==="svend") return .22;
+    if(o.f==="crunch"&&/^(crunch|dcrunch|ball)$/.test(o.mode||"crunch")) return .78;if(o.f==="crunch"&&o.mode==="wdcrunch") return .5;if(o.f==="crunch"&&/^(situp|jack)$/.test(o.mode)) return 1.36;if(o.f==="bicycle") return .75;
+    if(is(/pull-through/)) return .34;if(is(/rope pushdown/)) return lerp(.45,1.4,t);if(["carry","lunge","split","calf","curl","shrug","sidebend","pinch","stepup"].indexOf(o.f)>=0&&!is(/zercher|goblet|smith|barbell lunge/)) return 1.4;if(o.f==="curlseat"&&o.mode==="incline") return 1.6;if(o.f==="curlseat"&&o.mode==="conc") return .3;if(o.f==="hipmach") return 1.45;if(o.f==="legpress"&&o.mode==="seated") return 1.6;if(is(/rope overhead/)) return .35;if(o.f==="proneraise") return lerp(1.05,2.3,t);
     return null;}
   // the 3D view's pose is the flat figure's solved for the avatar's own arms and trunk (the drawing keeps its standard
   // body): the avatar's arms are shorter for its legs than the figure's, and with the figure's a deadlift's bar hung off
@@ -3031,10 +3031,10 @@ const FIG=(function(){
   // how a lifter stands: half the distance between the ankles (cm on the 180 cm figure) and the toes' turn out (degrees), by
   // family; a squat takes them a little wider than the hips so the hips go down between the knees, a pull from the floor
   // hip-width, a sumo pull wide. The knees go out over the toes. Two legs working as one only (a lunge keeps its rails)
-  const STAND3={squat:[20,22],deadlift:[12.5,9],hinge:[13,7],row:[14,9],kbswing:[22,16],thruster:[20,20],slam:[21,16],ropes:[23,18],machsquat:[18,15],legpress:[17,12],hipthrust:[17,13],bench:[27,16],lyingext:[27,16],pullover:[24,14],
+  const STAND3={squat:[20,22],deadlift:[12.5,9],hinge:[13,7],row:[14,9],kbswing:[27,22],thruster:[20,20],slam:[29,28],ropes:[23,18],machsquat:[18,15],legpress:[17,12],hipthrust:[17,13],bench:[27,16],lyingext:[27,16],pullover:[24,14],
     curlseat:[16,9],pulldown:[17,9],mpress:[17,9],mdip:[17,9],mtri:[17,9],wrist:[15,6],rowsup:[14,8],curl:[12.5,9],ohp:[14,10],ohext:[14,9],upright:[12.5,9],frontraise:[12.5,9],shrug:[12.5,9],pushdown:[12.5,9],cablestand:[14,9],sissy:[13,8],calf:[11,5],crunch:[14,6],pinch:[12.5,9],roller:[12.5,9],gripper:[12.5,9],chintuck:[12.5,9],neck:[16,9],hipext:[10,0]};
   function stand3(name,o){if(/sumo/i.test(name)) return [40,38];if(o.f==="squat") return o.wedge||/heel/i.test(name)?[15,13]:/goblet|bodyweight|kettlebell|landmine/i.test(name)?[23,26]:/box/i.test(name)?[25,26]:[20,22];
-    if(/belt squat/i.test(name)) return [23,22];if(/concentration/i.test(name)) return [26,24];if(/pull-through/i.test(name)) return [24,16];if(o.f==="hipthrust"||/bridge/i.test(name)) return [15,10];if(o.f==="ohp"&&/seated|machine|shoulder press|arnold|smith/i.test(name)) return [17,9];
+    if(/belt squat/i.test(name)) return [23,22];if(/concentration/i.test(name)) return [26,24];if(/pull-through/i.test(name)) return [28,23];if(o.f==="hipthrust"||/bridge/i.test(name)) return [15,10];if(o.f==="ohp"&&/seated|machine|shoulder press|arnold|smith/i.test(name)) return [17,9];
     return STAND3[o.f]||[SEG.hip3||9.7,0];}
   // where the elbows point, for every movement with a rule for it, as a coach would say it: out to the side, up the trunk,
   // forward of it. What counts is the part square to the line from shoulder to hand, so one direction serves a whole rep:
@@ -3045,7 +3045,7 @@ const FIG=(function(){
     lyingext:[.12,-1,.4],ohext:[.25,.2,1],ohcurl:[.1,-1,-.1],pushdown:[.12,-.2,-1],kickback:[.1,.2,-1],curl:[.12,-.3,-1],upright:[1,.55,-.1],pullapart:[.8,-.3,-.8],thruster:[.5,-1,.6],mpress:null};
   function pole3(name,o,gt,g){if(o.f==="pullup"||o.f==="pulldown") return gt==="over"&&g>1.3?[1,-.35,.25]:gt==="under"?[.1,-1,.55]:[.3,-1,.55];
     if(o.f==="bench") return /reverse/i.test(name)?[.05,-1,-.5]:/close|hex|jm/i.test(name)?[.4,-1,-1]:/tate/i.test(name)?[1,-.1,-.6]:[1,-.55,-1];
-    if(o.rack==="goblet") return [.3,-1,.1];if(o.hspu) return [1,0,.75];if(o.rings&&o.f==="pushup") return [.6,-1,-.5];if(o.renegade) return [.45,-1,-1];
+    if(o.rack==="goblet") return [.3,-1,.1];if(o.rack==="landmine") return [.75,-1,.25];if(o.hspu) return [1,0,.75];if(o.rings&&o.f==="pushup") return [.6,-1,-.5];if(o.renegade) return [.45,-1,-1];
     if(o.f==="ohp") return o.btn||o.bradford?[1,-1,0]:g>1.5?[.9,-1,.5]:[.5,-1,.6];
     if(o.f==="curl"&&!o.drag&&!o.bayes) return [.12,-1,-.35];if(o.f==="kbswing"&&o.mode&&o.mode!=="swing") return o.mode==="highpull"?[1,-.1,-.7]:[.35,-1,.1];
     if(o.f==="mpress"&&o.mode==="shoulder") return [1.6,-1,.25];if(o.f==="machfly"&&(o.mode||"deck")==="deck") return [0,-1,0];if(o.f==="chop"||o.f==="twist") return [.5,-1,-.1];if(o.f==="standpress") return o.mode==="landmine"?[.35,-1,-.2]:o.mode==="svend"?[.6,-1,0]:[1,-.7,-.6];
@@ -3154,19 +3154,19 @@ const FIG=(function(){
       // a shoulder tap's hand crosses under the chest to the front of the other shoulder (the side view draws it at its own
       // shoulder, closer than the arm folds, and the elbow chattered at its fold limit); the elbow points out and down,
       // turning there from the side view's as the hand lifts (switched at the lift, it jumped 18 cm)
-      if(j.tapLift){const L=j.tapLift,W=P(j.Wr,lerp(sw*g,-sw*.7,L)),S=P(St,sw),E=ik3(v3(...S),v3(...W),SEG.ua,ARM,v3(1,-1,0)),e0=J.L.el,u=Math.min(1,L/.35),k=u*u*(3-2*u),k2=smooth01((L-.12)/.8);J.L=Object.assign({},J.L,{el:[lerp(e0[0],E.x,k),lerp(e0[1],E.y,k),lerp(e0[2],E.z,k)],wr:W,flat:{F:vn([lerp(0,-.75,k2)-.001,lerp(0,.5,k2),lerp(1,.35,k2)]),N:[-Math.sin(Math.PI*.85*k2),-Math.cos(Math.PI*.85*k2),0],free:1}});}
+      if(j.tapLift){const L=j.tapLift,W=P(j.Wr,lerp(sw*g,-sw*.62,L)).map((v,k)=>v+J.f[k]*6.5*L),S=P(St,sw),E=ik3(v3(...S),v3(...W),SEG.ua,ARM,v3(1,-1,0)),e0=J.L.el,u=Math.min(1,L/.35),k=u*u*(3-2*u),k2=smooth01((L-.12)/.8);J.L=Object.assign({},J.L,{el:[lerp(e0[0],E.x,k),lerp(e0[1],E.y,k),lerp(e0[2],E.z,k)],wr:W,flat:{F:vn([lerp(0,-.75,k2)-.001,lerp(0,.5,k2),lerp(1,.35,k2)]),N:[-Math.sin(Math.PI*.85*k2),-Math.cos(Math.PI*.85*k2),0],free:1}});}
       // the oblique crunch's knees dropped to one side (the side view shows them folded flat): in 3D the legs are bent as
       // they really are, the thighs 50° up from the floor and the knees at 90°, rolled 60° to the person's left
       if(o.f==="bicycle"&&o.mode==="oblique"){const hy=J.hip[1],hz=J.hip[2],c=Math.cos(50*R),sn=Math.sin(50*R),roll=q=>{const x=q[0],y=q[1]-hy,a=56*R;return [x*Math.cos(a)+y*Math.sin(a),hy-x*Math.sin(a)+y*Math.cos(a),q[2]];};
         [J.L,J.R].forEach((Lg,i)=>{const hx=(i?-1:1)*5,K=[hx,hy+SEG.thigh*sn,hz+SEG.thigh*c],A=[hx,K[1]-SEG.shin*c,K[2]+SEG.shin*sn];Lg.leg=Object.assign({},Lg.leg,{kn:roll(K),an:roll(A),toe:roll([A[0],A[1]-2,A[2]+14])});});}J.sw=sw;J.backBar=backBar;   // backBar: a bar resting on the upper back (its contact is the point)   // a side view: its widths across the body are set from the figure's shoulders (sw)
-      if(!j.E2&&ONE3.test(name)){const Sf={x:St.x,y:St.y};J.R={el:P({x:Sf.x+1,y:Sf.y+SEG.ua},-sw),wr:P({x:Sf.x+4,y:Sf.y+SEG.ua+SEG.fa},-sw*1.02),flat:null,leg:J.R.leg};}
+      if(!j.E2&&ONE3.test(name)){const Sf={x:St.x,y:St.y};J.R={el:P({x:Sf.x+1,y:Sf.y+SEG.ua*.99},-sw*1.2),wr:P({x:Sf.x+4,y:Sf.y+(SEG.ua+SEG.fa)*.985},-sw*1.42),flat:null,leg:J.R.leg};}
       // an archer push-up: the body goes down toward one hand, over it at the bottom, the other arm straight out to its side
       if(/archer/i.test(name)){const u=smooth01(p.t),X=17*BK.s*u,mvx=(q,d)=>q&&[q[0]+d,q[1],q[2]];J.sh=mvx(J.sh,X);J.hip=mvx(J.hip,X*.55);
         J.L=Object.assign({},J.L,{sh:mvx([sw,J.sh[1],J.sh[2]],X),el:mvx(J.L.el,X*.5)});J.R=Object.assign({},J.R,{sh:mvx([-sw,J.sh[1],J.sh[2]],X)});const a=J.R.sh,b=J.R.wr;J.R.el=J.R.el.map((v,k)=>lerp(v,(a[k]+b[k])/2+(k===1?2:0),u));}
       // a cross-body curl brings the weight up across the body to the other side of the chest
       if(/cross-body/i.test(name)){const u=smooth01(p.t),w=J.L.wr;J.L=Object.assign({},J.L,{wr:[lerp(w[0],-sw*.15,u),w[1],w[2]+2*Math.sin(Math.PI*u)]});}
       // a racked kettlebell's hand comes in toward the breastbone, the elbow against the ribs
-      let gk=1;if((o.f==="kbswing"&&/clean/.test(o.mode||""))||(o.f==="ohp"&&o.prop==="kb")){gk=1-.45*smooth01(1.15-Math.hypot(j.Wr.x-St.x-(o.f==="ohp"?13:17)*BK.s,j.Wr.y-St.y-(o.f==="ohp"?3:6)*BK.s)/(24*BK.s));(ONE3.test(name)?["L"]:["L","R"]).forEach(sd=>{const w=J[sd].wr;J[sd]=Object.assign({},J[sd],{wr:[w[0]*gk,w[1],w[2]]});});}
+      let gk=1;if((o.f==="kbswing"&&/clean/.test(o.mode||""))||(o.f==="ohp"&&o.prop==="kb")){gk=1-.25*smooth01(1.15-Math.hypot(j.Wr.x-St.x-(o.f==="ohp"?13:17)*BK.s,j.Wr.y-St.y-(o.f==="ohp"?3:6)*BK.s)/(24*BK.s));(ONE3.test(name)?["L"]:["L","R"]).forEach(sd=>{const w=J[sd].wr;J[sd]=Object.assign({},J[sd],{wr:[w[0]*gk,w[1],w[2]]});});}
       const fa=(E,W)=>vn(vsub(P(W,0),P(E,0)));hands.push({q:j.Wr,at:P(j.Wr,/cross-body/i.test(name)?lerp(sw*g,-sw*.15,smooth01(p.t)):sw*g*gk).map((v,k)=>v+(rollE?rollE[k]:0)),sd:"L",fa:fa(j.E,j.Wr)});if(j.E2||!ONE3.test(name)) hands.push({q:j.E2?j.Wr2:j.Wr,at:P(j.E2?j.Wr2:j.Wr,-sw*g*gk),sd:"R",fa:j.E2?fa(j.E2,j.Wr2):fa(j.E,j.Wr)});lat=true;}
     J.L.grip=J.R.grip=gt;J.lie=LIE3(o)?1:0;
     if(o.f==="proneraise"){J.L.sh=[sw,J.sh[1],J.sh[2]];J.R.sh=[-sw,J.sh[1],J.sh[2]];}
@@ -3364,7 +3364,7 @@ const FIG=(function(){
     // a row machine's levers hang from one crossbar on the post
     if(o.f==="rowsup"&&/^(iso|low|high)$/.test(o.mode||"")){const j0=F.pose(0,0,false,o),Pv=F.mpath(j0.H,j0.S,o.mode).pivot,c=P3(Pv,0),X=Math.max(...["L","R"].map(sd=>Math.abs(J[sd].wr[0])));props.push({k:"cyl",a:[-X-2,c[1],c[2]],b:[X+2,c[1],c[2]],r:2.4,col:"bar"});}
     // arms folded across the chest: each hand flat on it below the other shoulder, one forearm over the other
-    if((o.f==="hipext"&&(o.mode||"hyper")==="hyper")||(o.f==="kneel"&&(o.mode==="ghr"||o.mode==="rev"))){const u=vn(vsub(J.sh,J.hip)),f=J.f;[["L",1],["R",-1]].forEach(([sd,e],i)=>{const S=[e*sw,J.sh[1],J.sh[2]],W=J.sh.map((v,k)=>v+f[k]*(13+i*3.4)-u[k]*(7+i*2)-(k?0:e*4)),E=ik3(v3(...S),v3(...W),SEG.ua,SEG.fa,v3(e*.35,-u[1]+f[1]*.55,-u[2]+f[2]*.55));
+    if((o.f==="hipext"&&(o.mode||"hyper")==="hyper")||(o.f==="kneel"&&(o.mode==="ghr"||o.mode==="rev"))){const u=vn(vsub(J.sh,J.hip)),f=J.f;[["L",1],["R",-1]].forEach(([sd,e],i)=>{const S=[e*sw,J.sh[1],J.sh[2]],W=J.sh.map((v,k)=>v+f[k]*(16+i*5.5)-u[k]*(6+i*5)-(k?0:e*4)),E=ik3(v3(...S),v3(...W),SEG.ua,SEG.fa,v3(e*.35,-u[1]+f[1]*.55,-u[2]+f[2]*.55));
       J[sd]=Object.assign({},J[sd],{el:[E.x,E.y,E.z],wr:W,flat:{F:vn([-e*.85,u[1]*.5-f[1]*.12,u[2]*.5-f[2]*.12]),N:f.map(x=>-x),free:1,edge:1}});});}
     if(o.f==="hipext"&&o.mode==="kick"){const y=J.L.wr[1],z=J.L.wr[2]+4;props.push(...bar3(-j.Wr.y,j.Wr.x,sw*g+6,0,1));}
     // empty hands are open: the fingers on along the forearm, the palm down when the arm reaches forward, forward when it
@@ -3652,7 +3652,8 @@ const FIG=(function(){
     if(f==="row"&&m==="tbar"){const b=props.find(q=>q.k==="cyl"&&!q.grip&&q.col==="bar"),pl=props.find(q=>q.k==="cyl"&&q.col==="plate");if(b&&pl){const e=b.a[1]>b.b[1]?b.a:b.b,fl=e===b.a?b.b:b.a,d=vn(vsub(e,fl)),W=mid(handAt("L"),handAt("R")),k=dt(vsub(W,fl),d),en=add(fl,d,k+36);drop(q=>q===b||q===pl);rod(fl,add(fl,d,k+8),1.5,"bar",{tb:"L"});rod(add(fl,d,k+8),en,2.5,"bar",{ta:"L",tb:"L"});for(let i=0;i<4;i++) rod(add(fl,d,k+15+i*4.2),add(fl,d,k+18.8+i*4.2),11.5,"plate",{ta:"L",tb:"L"});box([0,1,fl[2]-3],[13,1,11],"block",0,0,0,.4);rod([-4,3.6,fl[2]],[4,3.6,fl[2]],3.4,"frame");}}
     if(f==="standpress"&&m==="landmine"){const b=props.find(q=>q.grip),q=props.find(x=>x.col==="plate"&&x.k==="cyl");if(b&&q){const w=mid(b.a,b.b),far=props.filter(x=>x.k==="cyl"&&x!==b&&x!==q&&x.col==="bar").map(x=>x.a[1]<x.b[1]?x.a:x.b)[0];if(far){const d=vn(vsub(far,w));q.r=12;q.a=add(w,d,22);q.b=add(w,d,25.5);}}}
     if(f==="lateral"&&m==="lying"){const p=props.filter(q=>q.col==="pad"&&(q.k==="obox"||q.k==="prism")).sort((a,b)=>(ext(b,0)[1]-ext(b,0)[0])-(ext(a,0)[1]-ext(a,0)[0]))[0];if(p){const x=ext(p,0),y=ext(p,1),z=ext(p,2),up=p.k==="obox"?[p.u,p.v,p.w].map((v,k)=>[v,p.h[k]]).sort((a,b)=>b[1]-a[1])[0][0]:vn([x[1]-x[0],y[0]-y[1],0]),zc=(z[0]+z[1])/2,yAt=X=>{const c=[(x[0]+x[1])/2,(y[0]+y[1])/2];return c[1]+(X-c[0])*up[1]/up[0];};drop(q=>q!==p&&!q.grip&&(q.k==="obox"||q.k==="prism")&&ext(q,1)[0]<2);
-      const a=x[0]+(x[1]-x[0])*.22,b=x[0]+(x[1]-x[0])*.74;[a,b].forEach(X=>{tube([X,3,zc],[X,yAt(X)-9,zc],5.5,5.5);tube([X,yAt(X)-9,zc],[X,yAt(X)-3,zc],4,4);box([X,2.6,zc],[2.7,1.9,22],"frame");[-1,1].forEach(e=>box([X,2,zc+e*21],[3.1,2,2],"rub",0,0,0,.5));});tube([a,3,zc],[b,3,zc],5,4);tube([a,yAt(a)-10,zc],[b,yAt(b)-10,zc],5,5,6);}}
+      const a=x[0]+(x[1]-x[0])*.22,b=x[0]+(x[1]-x[0])*.74;const fit=q=>{props[props.length-1].fit=Object.assign({g:90,of:1},q);};const nu=up[0]>0?[-up[1],up[0],0]:[up[1],-up[0],0];drop(q=>q===p);const dw=up[1]>0?up.map(v=>-v):up,L=Math.hypot(x[1]-x[0],y[1]-y[0])/2-7;box([(x[0]+x[1])/2-dw[0]*7,(y[0]+y[1])/2-dw[1]*7,zc],[14,2.6,L],"pad",[0,0,1],nu,up);props[props.length-1].fit={g:90,s:1,m:16};   // the 3D view slides the cushion under the body, its rail and posts with it
+      [a,b].forEach(X=>{tube([X,yAt(X)-9,zc],[X,3,zc],5.5,5.5);fit({arm:1});tube([X,yAt(X)-9,zc],[X,yAt(X)-3,zc],4,4);fit();box([X,2.6,zc],[2.7,1.9,22],"frame");[-1,1].forEach(e=>box([X,2,zc+e*21],[3.1,2,2],"rub",0,0,0,.5));});tube([a,3,zc],[b,3,zc],5,4);tube([a,yAt(a)-10,zc],[b,yAt(b)-10,zc],5,5,6);fit();}}
     // a decline bench ends short of the backs of the knees, its post under that end
     if(f==="crunch"&&/^(dsit|dcrunch|wdcrunch)$/.test(m)){const p=slabs().find(q=>q.k==="prism"&&ext(q,2)[1]-ext(q,2)[0]>60);if(p){const z=ext(p,2),hi=p.A.reduce((a,q)=>q[1]>a[1]?q:a),e=hi[2]>(z[0]+z[1])/2?1:-1,ze=e>0?z[1]:z[0],y=ext(p,1),sl=(y[1]-y[0]-6)/(z[1]-z[0]),cut=8,mv=q=>Math.abs(q[2]-ze)<3?[q[0],q[1]-cut*sl,q[2]-e*cut]:q;p.A=p.A.map(mv);p.B=p.B.map(mv);
       props.forEach(q=>{if(q===p||q.grip||q.k==="cyl"||ext(q,0)[1]-ext(q,0)[0]>12&&q.col==="pad") return;const zz=ext(q,2);if(q.k==="obox"&&zz[1]-zz[0]>40){const h=(cut+2)/2;q.h=q.h.map((v,k)=>Math.abs([q.u,q.v,q.w][k][2])>.8?v-h:v);q.c=add(q.c,[0,0,-e*h]);return;}if(Math.abs((zz[0]+zz[1])/2-ze)<8&&zz[1]-zz[0]<10){const d=[0,0,-e*(cut+2)];if(q.k==="prism"){const t=ext(q,1)[1],m2=v=>[v[0],v[1]>t-1?v[1]-cut*sl-3:v[1],v[2]+d[2]];q.A=q.A.map(m2);q.B=q.B.map(m2);}else if(q.c) q.c=add(q.c,d);}});}}
