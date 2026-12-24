@@ -55,7 +55,7 @@ const AV3=(function(){
       // the muscle layer (tools/avatar/muscles.py): each muscle's look, and per model the drawn points near it (a point
       // past the vertices is an edge's middle, counted on from them) with c across, l along, the width there, how clearly it shows
       if(h.mus){ const M=h.mus,un=(at,n)=>{ const D=new Int16Array(ab.slice(o+at,o+at+6*n)),B8=new Uint8Array(ab,o+at+6*n,2*n),i=new Int32Array(n),v=new Int16Array(4*n); let s=0; for(let k=0;k<n;k++){ s+=D[k]; i[k]=s; v[4*k]=D[n+k]; v[4*k+1]=D[2*n+k]; v[4*k+2]=B8[k]; v[4*k+3]=B8[n+k]; } return {at:i,v}; };
-        for(const key of ["m","f"]) d.models[key].mus=M.list.map((q,k)=>{ const e=M[key][k]; return Object.assign({},q,un(e.at,e.n),{L:e.L,W:e.W}); }); }
+        for(const key of ["m","f"]) d.models[key].mus=M.list.flatMap((q,k)=>{ const e=M[key][k]; const u=un(e.at,e.n); return [[0,e.nl],[e.nl,e.n]].map(([a,z])=>Object.assign({},q,{at:u.at.slice(a,z),v:u.v.slice(4*a,4*z)},{L:e.L,W:e.W,k})); }); }
       // the rig (shared by both mannequins): parents, children, named bones, each bone's subtree
       d.par=h.models.m.bones.map(b=>b.parent); d.kids=d.par.map(()=>[]); d.par.forEach((p,k)=>{ if(p>=0) d.kids[p].push(k); });
       d.bi={}; d.names.forEach((n,k)=>{ d.bi[n]=k; });
@@ -897,7 +897,65 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
   function finer(){ const F=FINE=fineOf(mdl),{ea,eb}=F,VP=F.P,VN=F.N,n=mdl.n; VP.set(P); for(let v=0;v<n;v++){ const q=mdl.part[v]>1?N:N1,l=Math.hypot(q[3*v],q[3*v+1],q[3*v+2])||1; VN[3*v]=q[3*v]/l;VN[3*v+1]=q[3*v+1]/l;VN[3*v+2]=q[3*v+2]/l; }
     for(let i=0;i<ea.length;i++){ const a=3*ea[i],b=3*eb[i],o=3*(n+i),dx=VP[b]-VP[a],dy=VP[b+1]-VP[a+1],dz=VP[b+2]-VP[a+2],ax=VN[a],ay=VN[a+1],az=VN[a+2],bx=VN[b],by=VN[b+1],bz=VN[b+2],c=ax*bx+ay*by+az*bz,k=c>.2?.19:0,da=(dx*ax+dy*ay+dz*az)*k,db=(dx*bx+dy*by+dz*bz)*k;
       VP[o]=(VP[a]+VP[b])/2-da*ax+db*bx; VP[o+1]=(VP[a+1]+VP[b+1])/2-da*ay+db*by; VP[o+2]=(VP[a+2]+VP[b+2])/2-da*az+db*bz;
-      const x=ax+bx,y=ay+by,z=az+bz,l=Math.hypot(x,y,z)||1; VN[o]=x/l;VN[o+1]=y/l;VN[o+2]=z/l; } }
+      const x=ax+bx,y=ay+by,z=az+bz,l=Math.hypot(x,y,z)||1; VN[o]=x/l;VN[o+1]=y/l;VN[o+2]=z/l; }
+    raise(F); }
+  // ---- the muscle bellies: every muscle is a body of its own, a fine net along its fibres (c across, l along) laid over the
+  // skin and raised to a rounded belly: highest along its middle, thinner toward its tendons, its rim diving under the
+  // surface, so neighbours meet in a real furrow. A muscle over another one lies on top of it. The net's points are carried
+  // by the skin's triangles, so the bellies move with every pose. The skin goes in by most of the mean thickness
+  // round about, so the girths stay what they were ----
+  const PACK={t:.21,lo:.55,hi:1.95,box:1.25,mean:.8,rim:.12,gap:.32,top:2.4};
+  const ss01=x=>{ x=x<0?0:x>1?1:x; return x*x*(3-2*x); };
+  // the ends of a belly are round: how far (cm) a place lies inside its rounded outline; and how much of the muscle shows
+  // there. The chest's tendon goes under the front deltoid and the biceps to the bone
+  function inside(m,c,l,W){ const ec=Math.min(c,1-c)*W,el=Math.min(l,1-l)*m.L,r=m.ten||m.box?0:Math.min(2.4,.48*W,.2*m.L); return ec<r&&el<r?r-Math.hypot(r-ec,r-el):Math.min(ec,el); }
+  const shows=(m,c,l,W)=>(m.ten||m.box?1:ss01(inside(m,c,l,W)/.5+.75))*(m.grp==="Chest"?1-ss01((l-.7)/.12):m.grp==="Lats"?1-ss01((l-.88)/.09):m.name==="rhomboids"?ss01((l-.16)/.1):1);
+  // how high a muscle stands at (c, l), W its width there, in cm; under 0 at the rim
+  function bellyH(m,c,l,W){ const L=m.L,el=Math.min(l,1-l)*L,ec=Math.min(Math.min(c,1-c)*W,m.ten||m.box?99:inside(m,c,l,W)+(el<.3?.3-el:0)),hw=.5*W,t=Math.max(0,Math.min(1,ec/hw)); if(m.ten) return ec<0||el<0?-.05:.03+.09*ss01(Math.min(ec,el)/.8);
+    const y=Math.pow(1-(1-t)*(1-t),.7),a=m.box?ss01((el+.1)/1.2):.1+.9*ss01(Math.min(l/Math.max(.24,1.7*(m.o||.05)),(1-l)/Math.max(.24,1.7*(m.i||.05)))),T=m.box?PACK.box:Math.max(Math.min(PACK.lo,.34*W),Math.min(PACK.hi,PACK.t*W));
+    return y*a*T-PACK.rim*(1-y)*(ec<0?1+2*-ec:1)-(m.box?PACK.rim*(1-a):0); }
+  function packsOf(F){ if(F.pk) return F.pk; const sh_=sheets(),nv=F.nv,ix=F.ix,nt=12*(mdl.base0||mdl).nt,n=mdl.n,X=new Float32Array(3*nv); X.set(Q.subarray(0,3*n)); for(let i=0;i<F.ea.length;i++) for(let k=0;k<3;k++) X[3*(n+i)+k]=(X[3*F.ea[i]+k]+X[3*F.eb[i]+k])/2;
+    // points at one place (the mesh's seams) go together
+    const rep=new Int32Array(nv),at=new Map(); for(let v=0;v<nv;v++){ const k=Math.round(X[3*v]*50)+"_"+Math.round(X[3*v+1]*50)+"_"+Math.round(X[3*v+2]*50),r=at.get(k); if(r==null){ at.set(k,v); rep[v]=v; } else rep[v]=r; }
+    const A=new Float32Array(nv),tv=[],tb=[],off=[],cl=[],al=[],id=[],runs=[]; let N0=0;
+    const nb=new Array(nv).fill(null),add=(a,b)=>{ a=rep[a];b=rep[b]; if(a===b) return; const l=nb[a]||(nb[a]=[]); if(!l.includes(b)) l.push(b); }; for(let f=0;f<nt;f+=3) for(let k=0;k<3;k++){ add(ix[f+k],ix[f+(k+1)%3]); add(ix[f+(k+1)%3],ix[f+k]); }
+    // what lies under another muscle is flat there, and where it is all but covered it does not show: no deep muscle looks
+    // out through the thin rim of the one on top
+    const cover=[]; { let S=new Float32Array(nv); for(let k=sh_.ms.length-1;k>=0;k--){ const e=sh_.ms[k],m=e.m,a=sh_.slots[e.s].a; let g=S; for(let it=0;it<2;it++){ const h=new Float32Array(nv); for(let v=0;v<nv;v++){ const l=nb[v]; if(!l) continue; let t=0; for(const u of l) t+=g[u]; h[v]=.4*g[v]+.6*t/l.length; } g=h; } cover[k]=g; if(m.ten&&m.name!=="achilles tendon") continue;
+      S=S.slice(); for(let j=e.st;j<e.st+e.n;j++){ const v=sh_.ix[j],c=a[4*v]/2048,l=a[4*v+1]/2048; if(c>0&&c<1&&l>0&&l<1) S[rep[v]]=Math.max(S[rep[v]],shows(m,c,l,Math.max(.5,a[4*v+2]/10))); } } }
+    // the nets' size: about a centimetre a cell, some 30,000 points in all: enough for the round of the bellies (the cords are drawn finer, in the shader), few enough for a phone
+    let q=1; const dims=()=>sh_.ms.map(({m})=>[Math.max(6,Math.min(26,Math.round(m.W/(.62*(m.box?1:q)))+4)),Math.max(6,Math.min(44,Math.round(m.L/((m.box?.6:1.05)*(m.box?1:q)))+2))]); let D=dims(); while(D.reduce((a,[x,y])=>a+(x+1)*(y+1),0)>30000){ q*=1.06; D=dims(); }
+    sh_.ms.forEach((e,k)=>{ const m=e.m,a=sh_.slots[e.s].a,[nc,nl]=D[k],np=(nc+1)*(nl+1),L=m.L,C=[],Lv=[],gl_=.12/L; if(!e.n){ runs.push([0,0]); return; }
+      const cand=Array.from({length:np},()=>[]),tris=[]; for(let j=e.st;j<e.st+e.n;j+=3) tris.push(j);
+      const gc=PACK.gap*1.5/Math.max(1,.6*m.W); for(let i=0;i<=nc;i++){ const u=.5-.5*Math.cos(Math.PI*i/nc),w=.55*u+.45*i/nc; C.push(-gc+w*(1+2*gc)); } for(let i=0;i<=nl;i++) Lv.push(-gl_+i/nl*(1+2*gl_));
+      const V=v=>[a[4*v]/2048,a[4*v+1]/2048];
+      for(const j of tris){ const x=sh_.ix[j],y=sh_.ix[j+1],z=sh_.ix[j+2],p=V(x),r=V(y),t=V(z),de=(r[0]-p[0])*(t[1]-p[1])-(t[0]-p[0])*(r[1]-p[1]); if(Math.abs(de)<1e-7) continue; const c0=Math.min(p[0],r[0],t[0]),c1=Math.max(p[0],r[0],t[0]),l0=Math.min(p[1],r[1],t[1]),l1=Math.max(p[1],r[1],t[1]);
+        for(let i=0;i<=nc;i++){ if(C[i]<c0||C[i]>c1) continue; for(let h=0;h<=nl;h++){ if(Lv[h]<l0||Lv[h]>l1) continue; const w1=((C[i]-p[0])*(t[1]-p[1])-(t[0]-p[0])*(Lv[h]-p[1]))/de,w2=((r[0]-p[0])*(Lv[h]-p[1])-(C[i]-p[0])*(r[1]-p[1]))/de; if(w1<-1e-4||w2<-1e-4||w1+w2>1.0001) continue; cand[i*(nl+1)+h].push([x,y,z,1-w1-w2,w1,w2]); } } }
+      // a point of the net outside every triangle takes the nearest place on one
+      cand.forEach((g,o)=>{ if(g.length) return; const c=C[Math.floor(o/(nl+1))],l=Lv[o%(nl+1)]; let bd=1e9,b=null; for(const j of tris){ const T=[sh_.ix[j],sh_.ix[j+1],sh_.ix[j+2]],W=Math.max(.8,a[4*T[0]+2]/10),P3=T.map(v=>[(a[4*v]/2048-c)*W,(a[4*v+1]/2048-l)*L]); for(let e0=0;e0<3;e0++){ const p=P3[e0],r=P3[(e0+1)%3],dx=r[0]-p[0],dy=r[1]-p[1],u=Math.max(0,Math.min(1,-(p[0]*dx+p[1]*dy)/(dx*dx+dy*dy+1e-9))),d=Math.hypot(p[0]+u*dx,p[1]+u*dy); if(d<bd){ bd=d; const w=[0,0,0]; w[e0]=1-u; w[(e0+1)%3]=u; b=[...T,...w,bd]; } } } b[6]=bd; g.push(b); });
+      const pos=b=>[0,1,2].map(i=>b[3]*X[3*b[0]+i]+b[4]*X[3*b[1]+i]+b[5]*X[3*b[2]+i]),pick=cand.map(g=>g[0]),PP=pick.map(pos);
+      for(let it=0;it<4;it++) cand.forEach((g,o)=>{ if(g.length<2) return; const i=Math.floor(o/(nl+1)),h=o%(nl+1),nn=[]; if(i) nn.push(PP[o-nl-1]); if(i<nc) nn.push(PP[o+nl+1]); if(h) nn.push(PP[o-1]); if(h<nl) nn.push(PP[o+1]); const M=[0,1,2].map(x=>nn.reduce((s,v)=>s+v[x],0)/nn.length); let bd=1e9; g.forEach(b=>{ const w=pos(b),d=Math.hypot(w[0]-M[0],w[1]-M[1],w[2]-M[2]); if(d<bd-1e-6){ bd=d; pick[o]=b; PP[o]=w; } }); });
+      pick.forEach((b,o)=>{ const c=C[Math.floor(o/(nl+1))],l=Lv[o%(nl+1)],W=Math.max(.5,(b[3]*a[4*b[0]+2]+b[4]*a[4*b[1]+2]+b[5]*a[4*b[2]+2])/10),fd=b[3]*a[4*b[0]+3]+b[4]*a[4*b[1]+3]+b[5]*a[4*b[2]+3]; const cu=b[3]*cover[k][rep[b[0]]]+b[4]*cover[k][rep[b[1]]]+b[5]*cover[k][rep[b[2]]],sw=shows(m,c,l,W)*(b[6]?1-ss01((b[6]-.45)/.6):1)*(1-ss01((cu-.55)/.25)),lw=1-.8*cu; al.push(sw); tv.push(b[0],b[1],b[2]); tb.push(b[3],b[4],b[5]); const un=b[3]*A[rep[b[0]]]+b[4]*A[rep[b[1]]]+b[5]*A[rep[b[2]]],h=bellyH(m,c,l,W); off.push(un+(h<0?h*(1-ss01(un/.25)):h*lw*shows(m,c,l,W)*(m.grp==="Chest"&&fd<250?fd/255:1))); cl.push(c*2048,l*2048,W*10,fd); });
+      const st=id.length; for(let i=0;i<nc;i++) for(let h=0;h<nl;h++){ const o=N0+i*(nl+1)+h; id.push(o,o+nl+1,o+1,o+1,o+nl+1,o+nl+2); } runs.push([st,id.length-st,N0,nc,nl]); N0+=np;
+      const up=new Map(); for(let j=e.st;j<e.st+e.n;j++){ const v=sh_.ix[j],c=a[4*v]/2048,l=a[4*v+1]/2048,W=Math.max(.5,a[4*v+2]/10),h=bellyH(m,c,l,W)*shows(m,c,l,W)*(1-.8*cover[k][rep[v]]); if(h>0&&c>0&&c<1&&l>0&&l<1) up.set(rep[v],Math.max(up.get(rep[v])||0,h)); } up.forEach((h,v)=>{ A[v]=Math.min(PACK.top,A[v]+h); }); });
+    // the mean thickness round each point, and how much in the shade of its neighbours the bare skin lies
+    let m=A.slice(); for(let it=0;it<14;it++){ const g=m.slice(); for(let v=0;v<nv;v++){ const l=nb[v]; if(!l) continue; let t=0; for(const u of l) t+=m[u]; g[v]=.4*m[v]+.6*t/l.length; } m=g; }
+    const mean=new Float32Array(nv),oc=new Float32Array(nv); for(let v=0;v<nv;v++){ const r=rep[v]; mean[v]=PACK.mean*m[r]; oc[v]=Math.max(0,m[r]-A[r])+.3*Math.min(1,m[r]/.3); }
+    return F.pk={mean,oc,tv:Uint16Array.from(tv),tb:Float32Array.from(tb),off:Float32Array.from(off),cl:Float32Array.from(cl),al:Float32Array.from(al),ix:Uint16Array.from(id),runs,n:N0,b:new Float32Array(3*N0),d:new Float32Array(N0),p:new Float32Array(3*N0),nn:new Float32Array(3*N0),dirty:true}; }
+  const leanCm=m=>Math.pow(m&&m.grp==="Core"?Math.pow(lean,1.6):lean,.75)*H/175;
+  function raise(F){ if(!layerOn()||!Q) return; const K=packsOf(F),k0=leanCm(),P2=F.P,N2=F.N,{mean,tv,tb,off,b,d,p,nn}=K,ms=F.sheet.ms;
+    for(let v=0;v<F.nv;v++){ const a=mean[v]*k0; if(!a) continue; const q=3*v; P2[q]-=N2[q]*a; P2[q+1]-=N2[q+1]*a; P2[q+2]-=N2[q+2]*a; }
+    if(!K.nx) K.nx=new Float32Array(3*K.n); K.runs.forEach((r,k)=>{ if(!r[1]) return; const [,,o0,nc,nl]=r,S1=nl+1,kk=leanCm(ms[k].m),o1=o0+(nc+1)*S1;
+      for(let o=o0;o<o1;o++){ const q=3*o,x=3*tv[q],y=3*tv[q+1],z=3*tv[q+2],u=tb[q],v=tb[q+1],w=tb[q+2];
+        let px=u*P2[x]+v*P2[y]+w*P2[z],py=u*P2[x+1]+v*P2[y+1]+w*P2[z+1],pz=u*P2[x+2]+v*P2[y+2]+w*P2[z+2],mx=u*N2[x]+v*N2[y]+w*N2[z],my=u*N2[x+1]+v*N2[y+1]+w*N2[z+1],mz=u*N2[x+2]+v*N2[y+2]+w*N2[z+2]; const l=Math.hypot(mx,my,mz)||1; mx/=l;my/=l;mz/=l;
+        // (the skin's own roundness between its points)
+        const da=.6*u*((px-P2[x])*N2[x]+(py-P2[x+1])*N2[x+1]+(pz-P2[x+2])*N2[x+2]),db=.6*v*((px-P2[y])*N2[y]+(py-P2[y+1])*N2[y+1]+(pz-P2[y+2])*N2[y+2]),dc=.6*w*((px-P2[z])*N2[z]+(py-P2[z+1])*N2[z+1]+(pz-P2[z+2])*N2[z+2]);
+        px-=da*N2[x]+db*N2[y]+dc*N2[z]; py-=da*N2[x+1]+db*N2[y+1]+dc*N2[z+1]; pz-=da*N2[x+2]+db*N2[y+2]+dc*N2[z+2];
+        const h=off[o]*kk; b[q]=px;b[q+1]=py;b[q+2]=pz; d[o]=h; nn[q]=mx;nn[q+1]=my;nn[q+2]=mz; p[q]=px+mx*h;p[q+1]=py+my*h;p[q+2]=pz+mz*h; }
+      // the belly's own slope tips the normal: the height's change over the way to the next points of the net
+      for(let i=0;i<=nc;i++) for(let j=0;j<=nl;j++){ const o=o0+i*S1+j,q=3*o,a=i?o-S1:o,e=i<nc?o+S1:o,f=j?o-1:o,g=j<nl?o+1:o,cx=b[3*e]-b[3*a],cy=b[3*e+1]-b[3*a+1],cz=b[3*e+2]-b[3*a+2],lx=b[3*g]-b[3*f],ly=b[3*g+1]-b[3*f+1],lz=b[3*g+2]-b[3*f+2],mx=nn[q],my=nn[q+1],mz=nn[q+2],dc=d[e]-d[a],dl=d[g]-d[f];
+        const ux=ly*mz-lz*my,uy=lz*mx-lx*mz,uz=lx*my-ly*mx,J=cx*ux+cy*uy+cz*uz; if(Math.abs(J)<.004){ K.nx[q]=mx;K.nx[q+1]=my;K.nx[q+2]=mz; continue; } const wx=my*cz-mz*cy,wy=mz*cx-mx*cz,wz=mx*cy-my*cx; let gx=(dc*ux+dl*wx)/J,gy=(dc*uy+dl*wy)/J,gz=(dc*uz+dl*wz)/J; const s=Math.hypot(gx,gy,gz); if(s>2.2){ gx*=2.2/s;gy*=2.2/s;gz*=2.2/s; } const x=mx-gx,y=my-gy,z=mz-gz,t=Math.hypot(x,y,z)||1; K.nx[q]=x/t;K.nx[q+1]=y/t;K.nx[q+2]=z/t; } });
+    K.dirty=true; }
   function normals(){ if(!N1||N1.length!==N.length) N1=new Float32Array(N.length);
     WELD.forEach(g=>{ let x=0,y=0,z=0; for(const v of g){ x+=P[3*v];y+=P[3*v+1];z+=P[3*v+2]; } const m=g.length; for(const v of g){ P[3*v]=x/m;P[3*v+1]=y/m;P[3*v+2]=z/m; } });
     vnorm(P,N); avgNb(N,N1,.5);
@@ -937,6 +995,7 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
     for(let it=0;it<2;it++) for(let i=0;i<F.ea.length;i++){ const a=3*F.ea[i],b=3*F.eb[i]; if(c0[a]<0&&c0[b]>=0) for(let k=0;k<3;k++) c0[a+k]=c0[b+k]; else if(c0[b]<0&&c0[a]>=0) for(let k=0;k<3;k++) c0[b+k]=c0[a+k]; }
     for(let i=0;i<c0.length;i++) if(c0[i]<0) c0[i]=base[i%3];
     for(let i=0;i<F.ea.length;i++) for(let k=0;k<3;k++){ const a=3*F.ea[i]+k,b=3*F.eb[i]+k,o=3*(n+i)+k; c0[o]=(c0[a]+c0[b])/2; g0[o]=(g0[a]+g0[b])/2; }
+    if(lay&&Q){ const r=packsOf(F).oc,k=Math.pow(lean,.8); for(let v=0;v<F.nv;v++) if(r[v]>.004&&g0[3*v]>-.5) g0[3*v+1]+=Math.min(.85,1.7*r[v]*k); }
     GF=g0; return c0; }
   let GF=null,spot=null;   // spot: a single muscle or a bone's part lit on its own while it is being shaped
   // ---- WebGL 1, a matte clay body under a soft studio light: a sky-and-floor light all round, a wide key light from the
@@ -952,10 +1011,10 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
   // slanting onto a middle tendon where the muscle is feathered. How deep the grooves and bundles are follows the body-fat
   // percentage (df); a worked muscle's colour lies in its fibres, tendons and grooves stay the body's. Bundles too fine
   // for the screen fade out, so nothing flickers ----
-  const MVS="attribute vec3 p;attribute vec3 n;attribute vec4 m;uniform mat4 PV;uniform mat3 R;uniform vec3 O;varying vec3 vn;varying vec3 vw;varying vec4 vm;invariant gl_Position;void main(){vw=R*(p-O);vn=R*n;vm=vec4(m.x/2048.,m.y/2048.,m.z/10.,m.w/255.);gl_Position=PV*vec4(vw,1.0);}";
-  const MFS="#extension GL_OES_standard_derivatives : enable\n"+HP+"varying vec3 vn;varying vec3 vw;varying vec4 vm;uniform vec3 bc;uniform vec4 col;uniform vec4 q;uniform vec4 z;uniform float df;\n#define GAP .32\n"+LIT+`
+  const MVS="attribute vec3 p;attribute vec3 n;attribute vec4 m;attribute float a;varying float va;uniform mat4 PV;uniform float bz;uniform vec3 eye;uniform mat3 R;uniform vec3 O;varying vec3 vn;varying vec3 vw;varying vec4 vm;void main(){va=a;vw=R*(p-O);vn=R*n;vm=vec4(m.x/2048.,m.y/2048.,m.z/10.,m.w/255.);gl_Position=PV*vec4(vw,1.0);vec4 q=PV*vec4(vw+normalize(eye-vw)*bz,1.0);gl_Position.z=q.z/q.w*gl_Position.w;}";
+  const MFS="#extension GL_OES_standard_derivatives : enable\n"+HP+"varying vec3 vn;varying vec3 vw;varying vec4 vm;varying float va;uniform vec3 bc;uniform vec4 col;uniform vec4 q;uniform vec4 z;uniform float df;\n#define GAP .32\n"+LIT+`
     void main(){ float c=vm.x,l=vm.y,W=max(vm.z,.5),L=z.x,ec=min(c,1.-c)*W+GAP,el=min(l,1.-l)*L+GAP*.7+step(1.5,z.w)*.16*sin(c*7.+z.z*2.),r=min(1.2,.33*W);
-      vec2 k=max(vec2(r)-vec2(ec,el),0.); float bx=step(1.5,z.w),e=bx>.5&&ec<r&&el<r?r-length(k):bx>.5?min(ec,el):ec,aw=fwidth(e),cov=z.w>.5&&z.w<1.5?smoothstep(0.,1.6,min(ec,el)):smoothstep(0.,1.4*aw,e)*(bx>.5?1.:smoothstep(0.,1.,el)); if(cov<.02) discard;
+      vec2 k=max(vec2(r)-vec2(ec,el),0.); float bx=step(1.5,z.w),e=bx>.5&&ec<r&&el<r?r-length(k):bx>.5?min(ec,el):ec,aw=fwidth(e),cov=z.w>.5&&z.w<1.5?smoothstep(0.,1.6,min(ec,el)):smoothstep(0.,1.4*aw,e)*(bx>.5?1.:smoothstep(0.,1.,el)); cov*=smoothstep(.15,.6,va)*max(smoothstep(0.,.3,df),min(1.,col.a*3.)); if(cov<.02) discard;
       // the bundles: about .8–1.6 cm wide and nested by halves, so they split where the muscle widens and join where it narrows
       // toward a tendon, as fascicles do; lv is how far the next halving has come in, sN the place across a bundle (−1 … 1)
       float x=(c-.5)*W,wv=.24*sin(c*z.y*1.7+l*L*.21+z.z)+.13*sin(l*L*.55+c*z.y*.8+z.z*3.),k0=q.y>0.?.55:log2(max(W/q.x,1.)),kf=floor(k0),lv=k0-kf,ph=q.y>0.?(l*L*sin(q.y)-abs(x)*cos(q.y))/(q.x*1.25)+40.+wv*.5:(c+wv*.7/z.y)*exp2(kf);
@@ -963,13 +1022,18 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
       float mu=z.w>.5&&z.w<1.5?0.:smoothstep(q.z*.4,q.z*1.25+.01,l+(id-.5)*q.z*.9)*smoothstep(q.w*.4,q.w*1.25+.01,1.-l+(id-.5)*q.w*.9),D=df*vm.w,Fd=max(D,col.a*.6*sqrt(vm.w));
       // the slope of the surface: the belly's rounding toward its edge, then the bundles
       vec3 N=normalize(vn),dx=dFdx(vw),dy=dFdy(vw); if(dot(N,normalize(eye-vw))<-.45) N=-N; vec3 R1=cross(dy,N),R2=cross(N,dx); float dt=dot(dx,R1); dt=abs(dt)<1e-9?1e-9:dt;
-      float wd=mix(1.1,.5,D),be=(z.w>.5&&z.w<1.5?0.:.05+.72*D)*exp(-e/wd),a1=1.05*Fd*(.3+.7*mu)*(see*-s*s*s+seb*-sb*sb*sb),a2=.3*Fd*(sec*-s2*abs(s2)+sed*-s3*abs(s3));
-      vec3 ge=(dFdx(e)*R1+dFdy(e)*R2)/dt,gp=(dFdx(ph)*R1+dFdy(ph)*R2)/dt; float lp=length(gp); gp=lp>1e-6?gp/lp:vec3(0.); float le=length(ge); if(le>1.5) ge*=1.5/le;
-      vec3 Nb=normalize(N-be*ge-(a1+a2)*gp);
-      float cr=smoothstep(.5,1.,abs(s))*see+smoothstep(.5,1.,abs(sb))*seb,gr=z.w>.5&&z.w<1.5?0.:exp(-e/.28);
-      vec3 mc=bc*(1.-.12*D),tc=bc*(1.+.09*D),fc=mix(mix(mc,bc,col.a),col.rgb,col.a*(1.-.2*cr)); fc*=1.-(.36+.08*col.a)*Fd*cr-.12*Fd*(sec*smoothstep(.5,1.,abs(s2))+sed*smoothstep(.5,1.,abs(s3)))+.16*Fd*(id-.5);
-      vec3 cc=mix(mix(tc,col.rgb,col.a*.16),fc,mu)*(1.-(.12+.42*D)*gr);
-      gl_FragColor=vec4(lit(cc,Nb,vw,.03),1.)*cov; }`;
+      bool fl=z.w>.5&&z.w<1.5; float hw=bx>.5?min(W,L)*.5:W*.5,t1=clamp(e/hw,0.,1.),be=fl||bx>.5?0.:(.06+.94*D)*(.95*exp(-e/(.05*W+.22))+.62*(1.-t1)),
+        a1=1.25*Fd*(.3+.7*mu)*(see*-s*(.35+.65*s*s)+seb*-sb*(.35+.65*sb*sb)),a2=.35*Fd*(sec*-s2*abs(s2)+sed*-s3*abs(s3));
+      float pd=q.y>0.?ph:c+wv*.7/z.y; vec3 ge=(dFdx(e)*R1+dFdy(e)*R2)/dt,gp=(dFdx(pd)*R1+dFdy(pd)*R2)/dt; float lp=length(gp); gp=lp>1e-6?gp/lp:vec3(0.); float le=length(ge); if(le>1.5) ge*=1.5/le;
+      if(bx>.5){ float bc_=(.06+.94*D)*(.95*exp(-ec/(.05*W+.22))+.5*pow(1.-clamp(ec/(W*.5),0.,1.),2.)),bl=(.06+.94*D)*(.95*exp(-el/(.05*W+.22))+.5*pow(1.-clamp(el/(L*.5),0.,1.),2.)); vec3 g1=(dFdx(ec)*R1+dFdy(ec)*R2)/dt,g2=(dFdx(el)*R1+dFdy(el)*R2)/dt; ge=bc_*g1/max(1.,length(g1))+bl*g2/max(1.,length(g2)); be=1.; }
+      vec3 Nb=normalize(N-(a1+a2)*gp);
+      // how little light gets in: between two cords, and deep in the groove at the muscle's edge; the crown of the belly gets the most
+      float cr=smoothstep(.35,1.,abs(s))*see+smoothstep(.35,1.,abs(sb))*seb,gr=fl?0.:exp(-e/(.03*W+.2)),top=fl?0.:t1*(2.-t1);
+      if(bx>.5){ float tc_=clamp(ec/(W*.5),0.,1.),tl=clamp(el/(L*.5),0.,1.); top=(1.-pow(1.-tc_,3.))*(1.-pow(1.-tl,3.)); gr=1.-(1.-exp(-ec/(.03*W+.2)))*(1.-exp(-el/(.03*W+.2))); }
+      vec3 mc=bc*(1.-.07*D),tc=bc*(1.+.02*D),fc=mix(mix(mc,bc,col.a),col.rgb,col.a*(1.-.2*cr)); fc*=1.-(.2+.06*col.a)*Fd*cr-.09*Fd*(sec*smoothstep(.5,1.,abs(s2))+sed*smoothstep(.5,1.,abs(s3)))+.1*Fd*(id-.5);
+      vec3 cc=mix(mix(tc,col.rgb,col.a*.16),fc,mu)*(1.-(.12+.5*D)*gr)*(1.+D*(.34*top-.24));
+      gl_FragColor=vec4(lit(cc,Nb,vw,.03+.07*D),1.)*cov; }`;
+  const FASC=1.05;   // the bundles' least width, cm
   let mprog=null,MU_={},MA={},MB=null,MC=null,derivs=false;
   const layerOn=()=>!!(derivs&&mdl&&(mdl.base0||mdl).mus);
   // definition from the body-fat percentage: full at 7% (men) and 14% (women), still clear on a fit body, faint from about 32% and 40%
@@ -983,16 +1047,17 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
       const st=ix.length; m.at.forEach(i=>{ const v=at(i); for(let j=cnt[v];j<cnt[v+1];j++){ const f=3*li[j],x=F.ix[f],y=F.ix[f+1],w=F.ix[f+2]; if(x===v&&mark[x]===k&&mark[y]===k&&mark[w]===k) ix.push(x,y,w); } });
       ms.push({s,st,n:ix.length-st,m}); });
     return F.sheet={slots,ix:Uint16Array.from(ix),ms}; }
-  function drawMuscles(v,dk){ if(!layerOn()||!MC) return; if(!mprog){ mprog=gl.createProgram(); gl.attachShader(mprog,sh(gl.VERTEX_SHADER,MVS)); gl.attachShader(mprog,sh(gl.FRAGMENT_SHADER,MFS)); gl.linkProgram(mprog); ["PV","R","O","bc","eye","dk","col","q","z","df"].forEach(u=>{ MU_[u]=gl.getUniformLocation(mprog,u); }); ["p","n","m"].forEach(a=>{ MA[a]=gl.getAttribLocation(mprog,a); }); MB=null; }
-    const sh_=sheets(); if(!MB||MB.of!==sh_){ if(MB){ MB.b.forEach(b=>gl.deleteBuffer(b)); gl.deleteBuffer(MB.ix); } MB={of:sh_,b:sh_.slots.map(s=>{ const b=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,b); gl.bufferData(gl.ARRAY_BUFFER,s.a,gl.STATIC_DRAW); return b; }),ix:gl.createBuffer()}; gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,MB.ix); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,sh_.ix,gl.STATIC_DRAW); }
+  function drawMuscles(v,dk){ if(!layerOn()||!MC) return; if(!mprog){ mprog=gl.createProgram(); gl.attachShader(mprog,sh(gl.VERTEX_SHADER,MVS)); gl.attachShader(mprog,sh(gl.FRAGMENT_SHADER,MFS)); gl.linkProgram(mprog); ["PV","R","O","bc","eye","dk","col","q","z","df","bz"].forEach(u=>{ MU_[u]=gl.getUniformLocation(mprog,u); }); ["p","n","m","a"].forEach(a=>{ MA[a]=gl.getAttribLocation(mprog,a); }); MB=null; }
+    const ms=sheets().ms,K=packsOf(fineOf(mdl)); if(!K.nx) return; if(!MB||MB.of!==K){ if(MB) ["p","n","m","a","ix"].forEach(b=>gl.deleteBuffer(MB[b])); MB={of:K,p:gl.createBuffer(),n:gl.createBuffer(),m:gl.createBuffer(),a:gl.createBuffer(),ix:gl.createBuffer()}; gl.bindBuffer(gl.ARRAY_BUFFER,MB.a); gl.bufferData(gl.ARRAY_BUFFER,K.al,gl.STATIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER,MB.m); gl.bufferData(gl.ARRAY_BUFFER,K.cl,gl.STATIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,MB.ix); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,K.ix,gl.STATIC_DRAW); K.dirty=true; }
+    if(K.dirty){ gl.bindBuffer(gl.ARRAY_BUFFER,MB.p); gl.bufferData(gl.ARRAY_BUFFER,K.p,gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER,MB.n); gl.bufferData(gl.ARRAY_BUFFER,K.nx,gl.DYNAMIC_DRAW); K.dirty=false; }
     gl.useProgram(mprog); gl.uniformMatrix4fv(MU_.PV,false,new Float32Array(v.PV)); gl.uniformMatrix3fv(MU_.R,false,new Float32Array(rot())); gl.uniform3fv(MU_.O,new Float32Array(ctrNow())); gl.uniform3fv(MU_.eye,new Float32Array(v.eye)); gl.uniform1f(MU_.dk,dk?1:0);
     gl.uniform3fv(MU_.bc,new Float32Array(rgb(getComputedStyle(document.documentElement).getPropertyValue("--av-base")||"#c9c9d0")));
-    ["p","n"].forEach(a=>{ gl.bindBuffer(gl.ARRAY_BUFFER,B[a]); gl.enableVertexAttribArray(MA[a]); gl.vertexAttribPointer(MA[a],3,gl.FLOAT,false,0,0); });
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,MB.ix); gl.enableVertexAttribArray(MA.m); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA); gl.depthFunc(gl.LEQUAL); gl.depthMask(false);
-    let on=-1; sh_.ms.forEach((e,k)=>{ const m=e.m; if(!e.n) return; if(on!==e.s){ on=e.s; gl.bindBuffer(gl.ARRAY_BUFFER,MB.b[on]); gl.vertexAttribPointer(MA.m,4,gl.SHORT,false,0,0); }
-      gl.uniform4fv(MU_.col,MC[k]); gl.uniform1f(MU_.df,m.grp==="Core"?Math.pow(lean,1.6):lean);   // the belly's fat hides its muscles first
-      gl.uniform4f(MU_.q,.8,m.pen||0,m.o||.05,m.i||.05); gl.uniform4f(MU_.z,m.L,Math.max(2,Math.round(m.W/.8)),k*1.37,m.ten?1:m.box?2:0); gl.drawElements(gl.TRIANGLES,e.n,gl.UNSIGNED_SHORT,2*e.st); });
-    gl.disable(gl.BLEND); gl.depthMask(true); gl.depthFunc(gl.LESS); gl.disableVertexAttribArray(MA.m); }
+    [["p",3],["n",3],["m",4],["a",1]].forEach(([a,z])=>{ gl.bindBuffer(gl.ARRAY_BUFFER,MB[a]); gl.enableVertexAttribArray(MA[a]); gl.vertexAttribPointer(MA[a],z,gl.FLOAT,false,0,0); });
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,MB.ix); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA); gl.depthFunc(gl.LEQUAL);
+    ms.forEach((e,k)=>{ const m=e.m,[st,n]=K.runs[k]; if(!n) return;
+      gl.uniform4fv(MU_.col,MC[k]); gl.uniform1f(MU_.df,m.grp==="Core"?Math.pow(lean,1.6):lean); gl.uniform1f(MU_.bz,.1+.3*k/ms.length);   // the belly's fat hides its muscles first; bz: a muscle on top wins over the one under it
+      gl.uniform4f(MU_.q,FASC,m.pen||0,m.o||.05,m.i||.05); gl.uniform4f(MU_.z,m.L,Math.max(2,Math.round(m.W/FASC)),m.k*1.37,m.ten?1:m.box?2:0); gl.drawElements(gl.TRIANGLES,n,gl.UNSIGNED_SHORT,2*st); });
+    gl.disable(gl.BLEND); gl.depthFunc(gl.LESS); gl.disableVertexAttribArray(MA.m); gl.disableVertexAttribArray(MA.a); }
   function sh(type,src){ const s=gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s); if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
   function init(canvas){ const g=canvas.getContext("webgl",{antialias:true,alpha:true,premultipliedAlpha:true})||canvas.getContext("experimental-webgl"); if(!g) return false; gl=g; cv=canvas; pprog=null; mprog=null; MB=null; derivs=!!g.getExtension("OES_standard_derivatives"); B.ix=null;   // a new context: the equipment's shader is built again on it
     prog=gl.createProgram(); gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS)); gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS)); gl.linkProgram(prog); gl.useProgram(prog);
@@ -1838,6 +1903,8 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
     // light: a single muscle (or part of the skeleton) lit alone, nothing else coloured; headAt: the single muscle last tapped, among the tapped group's when given (at a group's edge the neighbour's share can be larger)
     _rest:()=>Float32Array.from(Q), light:id=>{ if(spot===(id||null)) return; spot=id||null; if(gl&&part){ C=colors(); upC(); kick(); } }, HEADS, headAt:among=>{ if(lastTri<0||!mdl) return null; if(lastMus&&(!among||among.includes(lastMus.id))) return lastMus.id; const hw=headShares(),t=[0,1,2].map(i=>mdl.tri[3*lastTri+i]); let b=0,id=among&&among[0]||null; (among||Object.keys(hw)).forEach(k=>{ if(!hw[k]) return; const s=t.reduce((a,v)=>a+(hw[k][v]||0),0); if(s>b){ b=s; id=k; } }); return id; },
     select:name=>{ const r=NAMES.indexOf(name); if(gl&&part){ pick=r>0?r:0; C=colors(); upC(); kick(); } }, turnTo:y=>{ yawTo=y; t0=0; vyaw=0; kick(); }, redraw:()=>{ if(gl&&part){ C=colors(); upC(); kick(); } },
+    // the muscle bellies as drawn: how high each stands over the bed it lies in, and over the skin as measured (cm)
+    _bellies:()=>{ const F=fineOf(mdl); if(!layerOn()) return []; const K=packsOf(F),k0=leanCm(); return F.sheet.ms.map((e,k)=>{ const [,n,o0,nc,nl]=K.runs[k]; if(!n) return {name:e.m.name,n:0}; const kk=leanCm(e.m); let top=0,net=0,c=0,far=0; for(let o=o0;o<o0+(nc+1)*(nl+1);o++){ if(K.al[o]<.5) continue; const q=3*o,m=(K.tb[q]*K.mean[K.tv[q]]+K.tb[q+1]*K.mean[K.tv[q+1]]+K.tb[q+2]*K.mean[K.tv[q+2]])*k0,h=K.off[o]*kk; top=Math.max(top,h); net+=h-m; far=Math.max(far,h-m); c++; } return {name:e.m.name,grp:e.m.grp,ten:!!e.m.ten,n:c,top,net:c?net/c:0,far}; }); },
     _pickAt:(x,y)=>pickAt(x,y), _poke:h=>poke(h), _react:(clip,flexOn)=>{ react={clip,flex:!!flexOn,start:clock,dur:flexOn?1.6:(data.clips[clip].dur+.25)}; return react; }, _sim:(sec,dtt)=>{ const out=[]; dtt=dtt||1/30; for(let t=0;t<sec;t+=dtt){ clock+=dtt; idleStep(dtt); const S=poseAt(clock); out.push({X:S.X.map(x=>x.slice()),step:idl.step,w:idl.w,feet:idl.feet.map(f=>f.p.slice()),pb:idl.pose?idl.pose.b:0,pose:idl.pose?idl.pose.name:null,free:idl.pose&&idl.pose.si>=0?idl.pose.fi:-1,tg:Object.fromEntries(Object.entries(lastTargets).map(([k,v])=>[k,v.slice()]))}); } return out; }, _idle:()=>idl, _startPose:n=>{ startPose(n); return idl.pose; }, _targets:()=>lastTargets, POSES:Object.keys(POSES), _shb:v=>{ SHB=v; }, _clb:v=>{ CLB=v; },  _freeze:v=>{ frozen=!!v; if(!v) kick(); }, _cat:v=>{ catMode=!!v; if(gl&&part){ C=colors(); upC(); kick(); } }, _pose:t=>{ pose(t); return {R:S0.R,X:S0.X,P,nR:data.nR}; }, _info:()=>({tri:mdl.tri,bi:data.bi,par:data.par,skel:data.names,J0,wi:mdl.wi,n:mdl.n,clips:Object.keys(data.clips).map(k=>[k,data.clips[k].dur]),react,clock,hit:hitL&&{kind:hitL.kind,side:hitL.side},lookTo:idl&&idl.lookTo,armx:ARMX}),
     _state:()=>({yaw,pitch,pick,H,n:mdl&&mdl.n,anim:!!(t0||raf),nDraw,sex:look.sex}), _names:()=>data&&data.names, _clear:(time,a,b,re)=>{ if(!figSrc||!data) return null; skin(figPose(time)); const rx=new RegExp(re||'^(Head|neck_01)$'),ax=sub(b,a),L=len(ax),u=ax.map(x=>x/L); let mn=1e9; for(let v=0;v<mdl.n;v++){ if(!rx.test(data.names[mdl.wi[4*v]])) continue; const d=[P[3*v]-a[0],P[3*v+1]-a[1],P[3*v+2]-a[2]],t=Math.max(0,Math.min(L,dot(d,u))),e=[d[0]-u[0]*t,d[1]-u[1]*t,d[2]-u[2]*t]; mn=Math.min(mn,len(e)); } return mn; }, _skinY:time=>{ skin(figPose(time)); const o=new Float32Array(mdl.n); for(let v=0;v<mdl.n;v++) o[v]=P[3*v+1]; return o; }, _skinP:time=>{ const S=figPose(time); skin(S); return {P:P.slice(),X:S.X,R:S.R}; }, _on:c=>cv===c, _armx:()=>ARMX, _armPts:time=>{ if(!figSrc||!data) return null; const S=figPose(time),bi=data.bi; return Object.fromEntries(["l","r"].map(q=>[q,["upperarm_","lowerarm_","hand_"].map(n=>S.X[bi[n+q]].slice())])); }, _elbows:time=>{ if(!figSrc||!data) return null; const S=figPose(time),bi=data.bi; return Object.fromEntries(["l","r"].map(s=>{ const Sh=S.X[bi["upperarm_"+s]],E=S.X[bi["lowerarm_"+s]],W=S.X[bi["hand_"+s]],a2=nrm(sub(E,Sh)),f=nrm(sub(W,E)),bend=Math.acos(Math.max(-1,Math.min(1,dot(a2,f))))/R3,nd=cross(a2,f),h=qrot(S.R[bi["upperarm_"+s]],hingeAxis(s));
     const off=len(nd)<.05?0:Math.acos(Math.max(-1,Math.min(1,dot(nrm(nd),nrm(sub(h,a2.map(x=>x*dot(h,a2))))))))/R3; return [s,{bend:Math.round(bend),off:Math.round(off),E:E.slice(),Sh:Sh.slice(),W:W.slice()}]; })); }, _joints:time=>{ if(!figSrc||!data) return null; const S=figPose(time),o={}; Object.keys(JOINT_RANGE).forEach(n=>{ const j=jointAngles(S,data.bi[n]); if(j) o[n]=[Math.round(j.swing),Math.round(j.twist)]; }); return o; }, _range:()=>JOINT_RANGE, _figView:(c,h)=>{ if(figVB){ figVB=Object.assign({},figVB,{c,h}); kick(); } }, _fig:time=>{ if(!figSrc||!data) return null; const S=figPose(time),bi=data.bi,g=n=>S.X[bi[n]].slice(); return {k:figK,hr:handRest(),rot:Object.fromEntries(data.names.map((n,i)=>[n,S.R[i].slice()])),gripErr:Object.assign({},gripErr),all:Object.fromEntries(data.names.map((n,i)=>[n,S.X[i].slice()])),props:figProps,X:{hand_l:g('hand_l'),hand_r:g('hand_r'),foot_l:g('foot_l'),foot_r:g('foot_r'),thigh_l:g('thigh_l'),upperarm_l:g('upperarm_l'),lowerarm_l:g('lowerarm_l')}}; }, _setYaw:v=>{ yaw=v; t0=0; vyaw=0; kick(); }, _span:()=>Q?span(Q):null, _hip:()=>HIP, _measure:()=>Q?measure(Q,J0,H):null, _face:()=>Q?faceMeasure(Q):null, _fdisp:fc=>{ if(!mdl) return 0; const a=faceShape({}),b=faceShape(fc); let m=0; for(let i=0;i<a.length;i+=3) m=Math.max(m,Math.hypot(b[i]-a[i],b[i+1]-a[i+1],b[i+2]-a[i+2])); return m; }, _width:(y0,y1)=>{ let lo=1e9,hi=-1e9; for(let i=0;i<Q.length;i+=3){ if(Q[i+1]<y0||Q[i+1]>y1) continue; lo=Math.min(lo,Q[i]); hi=Math.max(hi,Q[i]); } return hi-lo; }, _joint:n=>J0?jp(J0,data.bi[n]):null, _lm:()=>{ const y=n=>J0[3*data.bi[n]+1],k=H/(mdl?1:1); return {hips:y("pelvis"),waist:(y("spine_01")+y("spine_02"))/2}; }};

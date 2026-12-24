@@ -23,6 +23,11 @@ for(const [sex,lo,hi] of [['male',8,34],['female',16,40]]){
   ok(sex+': the fibres show clearly on a lean body and fade as body fat goes up', lean.fine>1.6*fat.fine&&lean.fine>mid.fine&&mid.fine>fat.fine, [lean.fine,mid.fine,fat.fine]);
   const plain=lean.or,ch=await look(sex,lo,{Chest:1}),fatCh=await look(sex,hi,{Chest:1});
   ok(sex+': an emphasised muscle is coloured, also on a softer body', plain<150&&ch.or>4000&&fatCh.or>4000, [plain,ch.or,fatCh.or]);
+  // each muscle is a body of its own: it stands out of the bed it lies in, and the bed goes in, so the girths stay
+  await look(sex,lo,{}); const bl=await pg.evaluate(()=>AV3._bellies()),bd=bl.filter(m=>!m.ten&&m.n),w=bd.reduce((a,m)=>a+m.n,0),net=bd.reduce((a,m)=>a+m.net*m.n,0)/w; await look(sex,hi,{}); const sf=await pg.evaluate(()=>AV3._bellies());
+  ok(sex+': every muscle is a belly with thickness, on both sides', bl.length>=130&&bl.every(m=>m.n>8)&&bd.every(m=>m.top>.2)&&bd.filter(m=>m.top>.8).length>40, bd.filter(m=>m.top<=.2||m.n<=8).map(m=>[m.name,m.top,m.n]));
+  ok(sex+': the bellies leave the girths as measured (2 mm on average, 2 cm at most)', Math.abs(net)<.2&&bd.every(m=>m.far<2), [net,Math.max(...bd.map(m=>m.far))]);
+  ok(sex+': under more body fat the bellies flatten', bd.every((m,i)=>sf.filter(m=>!m.ten&&m.n)[i].top<.5*m.top), 0);
   const one=await look(sex,lo,{},'Upper Chest'); ok(sex+': one head lit on its own colours only that head', one.or>500&&one.or<.7*ch.or, [one.or,ch.or]);
 }
 await look('male',8,{});
