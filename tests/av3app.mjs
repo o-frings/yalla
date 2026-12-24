@@ -41,11 +41,11 @@ const v1=await pg.evaluate(()=>({open:bvOpen, sheet:$("sheetBody").classList.con
 ok('tapping the card opens the body view with that muscle picked and its panel', v1.open && v1.sheet && v1.sel==="Chest" && /Chest/.test(v1.panel) && /sets this week/.test(v1.panel) && !v1.mus, v1);
 ok('the body view lists all 18 muscle-map groups', v1.rows===18, v1.rows);
 await pg.waitForTimeout(600); await pg.screenshot({path:'av3-view-'+theme+'.png'});
-// in the view, a poke plays a reaction and a second tap clears the pick
+// in the view, a poke sets off the muscle's movement and a second tap clears the pick
 const q=await pg.evaluate(()=>{ AV3._setYaw(0); const c=$("bvCanvas"),w=c.clientWidth,h=c.clientHeight,ys=[]; for(let y=h*.15;y<h*.5;y+=2){ if(AV3.NAMES[AV3._pickAt(w/2+10,y)]==="Chest") ys.push(y); } if(!ys.length) return null; const r=c.getBoundingClientRect(),y=ys[Math.floor(ys.length/2)]; return {x:r.left+w/2+10,y:r.top+y}; });
 await pg.evaluate(()=>{ bvSel=null; AV3.select(null); }); await pg.mouse.click(q.x,q.y); await pg.waitForTimeout(250);
-const rx=await pg.evaluate(()=>{ const r=AV3._info().react; return {r:r&&(r.flex?'flex':r.clip), sel:bvSel}; });
-ok('in the view, a poke plays a reaction and picks the muscle', !!rx.r && rx.sel==="Chest", rx);
+const rx=await pg.evaluate(()=>{ const p=AV3._idle().pose,h=AV3._info().hit; return {m:p&&p.name, hit:h&&h.kind, sel:bvSel}; });
+ok('in the view, a poke on the chest is answered at the spot, picks the muscle and starts push-ups', rx.m==="pushups" && rx.hit==="trunk" && rx.sel==="Chest", rx);
 await pg.mouse.click(q.x,q.y); await pg.waitForTimeout(250);
 ok('tapping it again clears the pick', await pg.evaluate(()=>bvSel===null && !$("bvMus").querySelector('.bvpick')));
 // reactions answer where the poke landed: an arm swings, a leg moves the weight to the other foot, the head looks there
@@ -56,9 +56,9 @@ await pg.waitForTimeout(1200);
 const iq=await pokeAt("Quads"); ok('a poke on a leg shifts the weight and turns the head down toward it', iq && iq.hit && iq.hit.kind==="leg" && iq.lookTo[1]>10, iq&&{hit:iq.hit,look:iq.lookTo});
 await pg.waitForTimeout(1200); await pg.evaluate(()=>{ bvSel=null; AV3.select(null); renderBodyMus(); });
 // a row selects its muscle and turns the body to face it
-await pg.locator('#bvMus .bvrow[data-g="Hamstrings"]').click(); await faces(Math.PI);
+await pg.locator('#bvMus .bvrow[data-g="Hamstrings"]').click(); await faces(Math.PI-.95);
 const hm=await pg.evaluate(()=>({sel:bvSel, yaw:AV3._state().yaw, pick:AV3.NAMES[AV3._state().pick]}));
-ok('a row picks its muscle and turns the body to face it (hamstrings: from behind)', hm.sel==="Hamstrings" && hm.pick==="Hamstrings" && Math.abs(Math.cos(hm.yaw)+1)<.02, hm);
+ok('a row picks its muscle and turns the body to face it where its movement shows best (hamstrings: from behind, a little to the side)', hm.sel==="Hamstrings" && hm.pick==="Hamstrings" && Math.cos(hm.yaw)<-.5, hm);
 // views
 await pg.locator('#bvViews button[data-y="1.5708"]').click(); await faces(1.5708);
 ok('Side turns the body side-on', await pg.evaluate(()=>Math.abs(Math.sin(AV3._state().yaw)-1)<.02));

@@ -23,7 +23,7 @@ const AV3=(function(){
   // the model in use (mdl), the shaped body at rest (Q) and its joints (J0); the skinned body (P, N) and what is drawn:
   // every triangle with its own corners (PD, ND, C), so each face can be one colour
   let mdl=null, Q=null, J0=null, P=null, N=null, C=null, nDraw=0, part=null;
-  let react=null, hitL=null, lastTri=-1, catMode=false;   // {clip, start, dur, flex}; catMode: the tests' view with each group in its map colour
+  let hitL=null, lastTri=-1, lastBar=null, catMode=false;   // hitL: the last tap (local); catMode: the tests' view with each group in its map colour
   const reduce=()=>!!(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches);
   function supported(){ if(ok!==null) return ok;
     try{ const c=document.createElement("canvas"); ok=!!(window.WebGLRenderingContext && typeof DecompressionStream!=="undefined" && (c.getContext("webgl")||c.getContext("experimental-webgl"))); }catch(e){ ok=false; } return ok; }
@@ -394,17 +394,11 @@ const AV3=(function(){
       kneeg:at(S.leg,kn), arm:on(S.arm,ua,dv,[.45,.55],Math.max), elbow:cut(S.arm,la,nrm(nrm(dv).map((x,i)=>x+fv[i]/fl))), forearm:on(S.arm,la,fv,[.15,.25,.35],Math.max), wrist:on(S.arm,la,fv,[.88,.94,1],Math.min), hand:x1-hd[0], foot:z1-z0, uafa:dl/fl,
       hip:th, knee:kn, ank:an, span:x1-x0, armL:dl+fl, shw:len(sub(ua,jp(J1,bi.upperarm_r))), shx:ua[0], shy:ua[1], nl:len(nv), dth, hipb:hb1.b, hipd:hb1.d, hipt:hb2.b}; }
   // ---- posing ----
-  function sample(name,time,loop){ const c=data.clips[name],f=Math.max(0,(loop?((time%c.dur)+c.dur)%c.dur:Math.min(time,c.dur))*FPS),f0=Math.min(c.frames-1,Math.floor(f)),f1=Math.min(c.frames-1,f0+1),u=f-f0;
-    const L=new Array(data.nb); for(let k=0;k<data.nb;k++){ const a=(f0*data.nb+k)*4,b=(f1*data.nb+k)*4; L[k]=qlerp([c.L[a],c.L[a+1],c.L[a+2],c.L[a+3]],[c.L[b],c.L[b+1],c.L[b+2],c.L[b+3]],u); }
-    const tr=[0,1,2].map(i=>c.tr[f0*3+i]*(1-u)+c.tr[f1*3+i]*u); return {L,tr}; }
-  // world turns (R) and joint positions (X) from parent-relative turns; the root moves by the clip's hip travel, scaled to this body
   function fk(L,tr){ const nb=data.nb,R=new Array(nb),X=new Array(nb),kh=J0[3*data.bi.pelvis+1]/91.7;
     for(let k=0;k<nb;k++){ const p=data.par[k]; if(p<0){ R[k]=L[k]; X[k]=[J0[3*k]+tr[0]*kh,J0[3*k+1]+tr[1]*kh,J0[3*k+2]+tr[2]*kh]; }
       else { R[k]=qmul(R[p],L[k]); X[k]=addv(X[p],qrot(R[p],sub(jp(J0,k),jp(J0,p)))); } } return {R,X}; }
   // turn a bone and everything below it by q about point c
   function turn(S,k,q,c){ data.sub[k].forEach(b=>{ S.R[b]=qmul(q,S.R[b]); S.X[b]=addv(c,qrot(q,sub(S.X[b],c))); }); }
-  // the double-biceps flex of a poked arm: the pose's own arms, by weight w
-  function flex(S,w){ poseArms(S,POSES.frontDoubleBiceps,w); }
   // an arm segment's direction now: shoulder to elbow, or elbow to wrist
   function limb(S,nm){ const sd=nm.slice(-1),bi=data.bi; return /^upper/.test(nm)?sub(S.X[bi["lowerarm_"+sd.toLowerCase()]],S.X[bi["upperarm_"+sd.toLowerCase()]]):sub(S.X[bi["hand_"+sd.toLowerCase()]],S.X[bi["lowerarm_"+sd.toLowerCase()]]); }
   const qaa=(ax,deg)=>{ const h=deg*Math.PI/360,s=Math.sin(h),l=Math.hypot(...ax)||1; return [ax[0]/l*s,ax[1]/l*s,ax[2]/l*s,Math.cos(h)]; };
@@ -494,14 +488,14 @@ const AV3=(function(){
   // spot under the new hips moved. Starting the stance afresh at every step of a slider threw the hips 11 cm to the side
   function idleKeep(o){ const s=seed; idleReset(); seed=s; const nb=idl.base,mv=(p,i)=>p&&p.map((x,c)=>x+nb[i].p[c]-o.base[i].p[c]),P=o.pose;
     idl=Object.assign({},o,{base:nb,feet:o.feet.map((f,i)=>Object.assign({},f,{p:mv(f.p,i),from:mv(f.from,i),to:mv(f.to,i)})),
-      pose:P?Object.assign({},P,{from:P.from.map((f,i)=>Object.assign({},f,{p:mv(f.p,i)})),to:P.to&&P.to.map((f,i)=>Object.assign({},f,{p:mv(f.p,i)}))}):P}); }
+      pose:P&&P.act?Object.assign({},P,{home:homeOf(P.home.map((q,i)=>({p:q.at.map((x,c)=>x+nb[i].p[c]-o.base[i].p[c]),yaw:q.yaw}))),snap:null}):P?Object.assign({},P,{from:P.from.map((f,i)=>Object.assign({},f,{p:mv(f.p,i)})),to:P.to&&P.to.map((f,i)=>Object.assign({},f,{p:mv(f.p,i)}))}):P}); }
   let calm=false;   // standing still to be looked at (the Adjust page, and whenever the picture is enlarged): the weight settles on both feet, no steps and no poses
   const ss=x=>{ x=Math.max(0,Math.min(1,x)); return x*x*(3-2*x); };
-  function idleStep(dt){ const I=idl;
-    if(calm||vz.z>1.01){ const p=I.pose; I.nextPose=Math.max(I.nextPose,4); if(p)letGo(p);   // a pose under way is let go of
+  function idleStep(dt){ const I=idl; roomStep(dt);
+    if(calm||vz.z>1.01){ const p=I.pose; I.nextPose=Math.max(I.nextPose,4); I.next=null; if(p)letGo(p);   // whatever is under way is let go of
       else if(I.wt>=1&&I.step<0){ I.hold=1.5; if(Math.abs(I.w)>.01){ I.wFrom=I.w; I.wTo=0; I.wt=0; I.wDur=1; } } }
     if(I.pose) posing(dt);
-    else if(I.step<0&&I.wt>=1&&!react&&(I.nextPose-=dt)<=0) nextPose();
+    else if(I.step<0&&I.wt>=1&&(I.nextPose-=dt)<=0) nextPose();
     // weight: a smooth move to a new share, then a hold
     if(I.pose){}
     else if(I.wt<1){ I.wt=Math.min(1,I.wt+dt/I.wDur); I.w=I.wFrom+(I.wTo-I.wFrom)*ss(I.wt); }
@@ -548,7 +542,7 @@ const AV3=(function(){
   }, POSE_FRONT=["frontDoubleBiceps","sideChest","frontLatSpread","sideTriceps","absAndThighs","mostMuscular"], POSE_BACK=["backDoubleBiceps","backLatSpread"];
   const wrap=a=>{ a=(a+180)%360; return (a<0?a+360:a)-180; };
   // the next pose for where the body is looked at from, and how far it has to turn for it
-  function nextPose(){ const I=idl,a=wrap(-yaw*180/Math.PI),bk=Math.abs(a)>105,L=bk?POSE_BACK:POSE_FRONT,d=bk?wrap(a-180):a,to=Math.abs(d)<18?0:Math.max(-70,Math.min(70,d)),i=I.poseIdx++; if(i%2) startFight(ROUND_LIST[(i>>1)%ROUND_LIST.length],Math.abs(d)<18?0:Math.max(-90,Math.min(90,d))); else startPose(L[(i>>1)%L.length],to); }   // a pose and a round of shadowboxing by turns
+  function nextPose(){ const I=idl,a=wrap(-yaw*180/Math.PI),bk=Math.abs(a)>105,L=bk?POSE_BACK:POSE_FRONT,d=bk?wrap(a-180):a,to=Math.abs(d)<18?0:Math.max(-70,Math.min(70,d)),i=I.poseIdx++; const n=Math.floor(i/3); if(i%3===1) startFight(ROUND_LIST[n%ROUND_LIST.length],Math.abs(d)<18?0:Math.max(-90,Math.min(90,d))); else if(i%3===2) startAct(BREAKING[n%BREAKING.length]); else startPose(L[n%L.length],to); }   // a pose, a round of shadowboxing and some breaking by turns
   // a pose is a list of stages with their lengths; where everything is follows from the time in it alone (poseNow)
   function startPose(name,toward){ const I=idl,P=POSES[name],s=H/170,turnTo=(toward||0)+(P.turn||0),r=turnTo*Math.PI/180,cz=(I.base[0].p[2]+I.base[1].p[2])/2+3*s;
     if(I.step>=0){ const f=I.feet[I.step]; if(f.to){ f.p=f.to.slice(); f.yaw=f.ty; } I.step=-1; }   // a step under way sets its foot down first
@@ -562,8 +556,8 @@ const AV3=(function(){
     let t=0; St.forEach(x=>{ x.t=t; t+=x.d; }); const h=St.find(x=>x.k==="hold"),turn0=0,turn1=St[n0].t+.15;
     I.pose={name,P,St,from,to,mv,turn:turnTo,e:0,b:0,psi:0,holdAt:h.t,offAt:h.t+h.d,end:t,turn1,arm:Math.min(h.t,1.15),fi:mv.length?mv[mv.length-1]:-1}; I.posed++; }
   // the hold cut short (the pose is let go of): what comes after moves up
-  function letGo(p){ if(p.fight) return letFightGo(p); const cutBy=p.offAt-Math.max(p.holdAt,p.e); if(cutBy<=0) return; const h=p.St.find(x=>x.k==="hold"); h.d-=cutBy; p.St.forEach(x=>{ if(x.t>h.t) x.t-=cutBy; }); p.offAt-=cutBy; p.end-=cutBy; }
-  function posing(dt){ const I=idl,p=I.pose; if(p.fight) return fighting(dt); p.e+=dt; const e=p.e,s=H/170;
+  function letGo(p){ if(p.act) return letActGo(p); if(p.fight) return letFightGo(p); const cutBy=p.offAt-Math.max(p.holdAt,p.e); if(cutBy<=0) return; const h=p.St.find(x=>x.k==="hold"); h.d-=cutBy; p.St.forEach(x=>{ if(x.t>h.t) x.t-=cutBy; }); p.offAt-=cutBy; p.end-=cutBy; }
+  function posing(dt){ const I=idl,p=I.pose; if(p.act) return acting(dt); if(p.fight) return fighting(dt); p.e+=dt; const e=p.e,s=H/170;
     if(e>=p.end){ I.feet.forEach((f,i)=>{ f.p=p.from[i].p.slice(); f.yaw=p.from[i].yaw; f.heel=0; }); I.pose=null; I.step=-1; I.w=0; I.wFrom=0; I.wTo=0; I.wt=1; I.hold=1.5+rnd()*2; I.nextPose=8+rnd()*6; return; }
     const A=p.St.find(x=>e<x.t+x.d)||p.St[p.St.length-1],u=Math.min(1,(e-A.t)/A.d); I.w=A.w0+(A.w1-A.w0)*ss(u); I.step=A.f!=null?A.f:-1;
     I.feet.forEach((f,i)=>{ const S1=p.St.find(x=>x.k==="in"&&x.f===i),S2=p.St.find(x=>x.k==="out"&&x.f===i),v=!S1?0:e<S1.t+S1.d?Math.max(0,(e-S1.t)/S1.d):1-Math.max(0,Math.min(1,(e-S2.t)/S2.d)),x=ss(v),a=p.from[i],b=p.to[i];
@@ -586,7 +580,15 @@ const AV3=(function(){
   const STANCE=[{x:12,z:21,yaw:-18},{x:-14,z:-21,yaw:-52}];
   const P_L=[.75,-.65,0],P_R=[-.75,-.65,0],air=(o,k,t)=>[0,0,8,0,8,1,...o,...k,...t],pv=(yw,h,z)=>[0,z||0,0,yw,h,0,0,-76,0,0,0,1,0,0,1];
   const lTight=[11,-3,19,.7,-1,0,-.1,.95,.28,-.95,0,-.3],lHigh=[15,3,17,.8,-1,.1,-.1,.95,.28,-.95,0,-.3];
+  // the guard with the chest facing deg instead of ahead (low: the rear fist lower, clear of the chin)
+  const turned=(deg,low=0)=>{ const a=(deg+38)*Math.PI/180,q=v=>[v[0]*Math.cos(a)+v[2]*Math.sin(a),v[1],v[2]*Math.cos(a)-v[0]*Math.sin(a)],t=v=>[0,3,6,9].flatMap(o=>q(v.slice(o,o+3))); return {l:t(GUARD.l),r:t(GUARD.r.map((x,i)=>i===1?x-low:x))}; };
   const TECH={
+    // the round kick at the height of the head: the hips further over, the trunk leaning further away
+    highKick:[[.2,{hy:-22,cy:2,ln:7,dr:7,w:.65,fl:pv(30,3),fr:pv(12,8)}],[.18,{hy:16,cy:4,ln:-6,sd:7,dr:2,w:1,fl:pv(72,5),l:lTight,r:[-20,-16,15,-.4,-1,-.4,-.1,.3,.95,.8,-.4,0],fr:air([-24,-14,20],[.35,.6,.75],[.1,-.5,.85])}],[.16,{hy:64,cy:-10,ln:-27,sd:20,dr:-.5,w:1,fl:pv(98,6),l:lTight,r:[-34,-45,-14,-.3,-.55,-.9,-.45,-.88,-.1,.8,-.4,.3],fr:air([-4,45,68],[.9,.35,.1],[.5,.3,.8])}],[.07,{hy:74,cy:-12,ln:-28,sd:20,dr:-.5,w:1,fl:pv(102,6),l:lTight,r:[-34,-44,-17,-.3,-.55,-.9,-.45,-.88,-.15,.8,-.4,.3],fr:air([10,46,67],[.9,.35,.1],[.62,.25,.74])}],[.24,{hy:24,cy:2,ln:-6,sd:7,dr:2.5,w:1,fl:pv(62,5),l:lTight,r:[-26,-20,12,-.4,-1,-.4,-.1,.3,.95,.8,-.4,0],fr:air([-12,-20,30],[.3,.5,.8],[.1,-.4,.9])}],[.27,{w:.6,dr:7,fl:pv(16,3),fr:pv(12,8)}],[.22,{}]],
+    // the side kick off the front leg: side-on, the knee drawn up, the heel driven out in a line with the hip
+    sideKick:[[.2,{hy:-58,cy:0,ln:4,dr:5,w:-.6,fl:pv(0,7),fr:pv(-24,2)}],[.2,{hy:-88,cy:4,ln:-8,dr:3,w:-1,fr:pv(-52,4),...turned(-62,5),fl:air([-10,-20,24],[-.75,.75,.35],[-1,-.1,.2])}],[.16,{hy:-106,cy:8,ln:-34,dr:1.5,w:-1,fr:pv(-72,4),...turned(-72,9),fl:air([-2,4,83],[-.7,.6,0],[-1,-.12,.1])}],[.08,{hy:-108,cy:8,ln:-35,dr:1.5,w:-1,fr:pv(-74,4),...turned(-72,9),fl:air([-2,5,84],[-.7,.6,0],[-1,-.12,.1])}],[.2,{hy:-84,cy:4,ln:-9,dr:3,w:-1,fr:pv(-48,4),...turned(-60,5),fl:air([-10,-22,25],[-.75,.75,.35],[-1,-.1,.2])}],[.26,{hy:-52,cy:0,ln:4,w:-.6,dr:6,fl:pv(0,6),fr:pv(-16,3)}],[.22,{}]],
+    // the spinning back kick: round on the front foot with the back to the target, the head comes round first, the heel straight back
+    spinKick:[[.18,{hy:-66,cy:-10,ln:10,dr:11,w:.5,...turned(-70),fl:pv(-44,5),fr:pv(-10,8)}],[.09,{hy:-96,cy:-14,ln:7,dr:9,w:.95,...turned(-104),fl:pv(-74,6),fr:[0,0,7,0,8,0,0,-76,0,0,0,1,0,0,1]}],[.14,{hy:-134,cy:-18,ln:4,dr:7,w:1,...turned(-142),fl:pv(-108,6),fr:air([-4,-46,-2],[-.6,.5,-.7],[-.6,-.3,-.6])}],[.13,{hy:-172,cy:-18,ln:-14,dr:4,w:1,...turned(-180),fl:pv(-140,6),fr:air([5,-36,3],[-.15,-.1,-1],[0,-.9,-.5])}],[.15,{hy:-190,cy:-14,ln:-40,dr:3,w:1,...turned(-192),fl:pv(-152,5),fr:air([-4,0,82],[-.1,-1,-.1],[-.1,-1,.12])}],[.08,{hy:-192,cy:-14,ln:-41,dr:3,w:1,...turned(-193),fl:pv(-153,5),fr:air([-4,1,83],[-.1,-1,-.1],[-.1,-1,.12])}],[.2,{hy:-170,cy:-14,ln:-12,dr:5,w:1,...turned(-178),fl:pv(-138,6),fr:air([6,-38,0],[-.2,.1,-1],[-.1,-.8,-.6])}],[.22,{hy:-112,cy:-10,ln:4,dr:7,w:1,...turned(-120),fl:pv(-86,6),fr:air([-10,-50,-10],[-.7,.4,-.5],[-.7,-.3,-.3])}],[.13,{hy:-84,cy:-8,ln:6,dr:8,w:.97,...turned(-92),fl:pv(-58,5),fr:[0,0,7,0,8,0,0,-76,0,0,0,1,0,0,1]}],[.16,{hy:-54,cy:-6,ln:8,dr:9,w:.4,fl:pv(-28,4),fr:pv(-6,8)}],[.22,{}]],
     bounce:[[.24,{dr:6.6,w:.1}],[.24,{dr:9,w:-.08}]],
     stepJab:[[.17,{dr:10,w:-.3,fl:[0,8,2.5,0,1.5,0,0,-76,0,0,0,1,0,0,1]}],[.15,{hy:-44,cy:-14,ln:11,dr:10,w:.3,l:[2,3,71,...P_L,-.03,.02,1,.05,-1,0],fl:pv(0,1.5,15)}],[.05,{hy:-44,cy:-14,ln:11,dr:10,w:.3,l:[2,3,71,...P_L,-.03,.02,1,.05,-1,0],fl:pv(0,1.5,15)}],[.19,{w:-.3,fl:[0,8,2.5,0,1.5,0,0,-76,0,0,0,1,0,0,1]}],[.15,{}]],
     jab:[[.17,{hy:-44,cy:-14,ln:9,dr:9,w:.18,l:[2,3,71,...P_L,-.03,.02,1,.05,-1,0],r:[-11.5,-3,15,-.6,-1,-.1,.18,.95,.25,.95,0,-.3]}],[.05,{hy:-44,cy:-14,ln:9,dr:9,w:.18,l:[2,3,71,...P_L,-.03,.02,1,.05,-1,0]}],[.21,{}]],
@@ -607,7 +609,8 @@ const AV3=(function(){
     kickboxing:["bounce","jab","cross","kick","bounce","jab","teep","bounce"],
     clinch:["bounce","jab","cross","hook","elbow","knee","bounce"],
     takedown:["bounce","jab","level","bounce","jab","level","overhand","bounce"],
-    counter:["bounce","slipR","slipL","uppercut","hook","lowkick","check","cross","bounce"]}, ROUND_LIST=["boxing","kickboxing","takedown","clinch","counter"];
+    counter:["bounce","slipR","slipL","uppercut","hook","lowkick","check","cross","bounce"],
+    kicks:["bounce","jab","sideKick","bounce","cross","highKick","bounce","spinKick","bounce"]}, ROUND_LIST=["boxing","kicks","takedown","kickboxing","clinch","counter"];
   const VK=["hy","cy","ln","sd","dr","w","sl","sr","l","r","fl","fr"],vec=o=>VK.flatMap(k=>{ const v=o[k]!=null?o[k]:GUARD[k]; return v; }),VAT={}; { let n=0; VK.forEach(k=>{ VAT[k]=n; n+=Array.isArray(GUARD[k])?GUARD[k].length:1; }); }
   // the curve through the moments: each number's slope at a moment is none where it turns round, else between its neighbours'
   function pchip(T,Y){ const n=T.length,m=Y[0].length,D=Y.map(()=>new Float64Array(m)); for(let c=0;c<m;c++) for(let i=1;i<n-1;i++){ const h0=T[i]-T[i-1],h1=T[i+1]-T[i],d0=(Y[i][c]-Y[i-1][c])/h0,d1=(Y[i+1][c]-Y[i][c])/h1; if(d0*d1>0){ const a=2*h1+h0,b=h1+2*h0; D[i][c]=(a+b)/(a/d0+b/d1); } }
@@ -643,6 +646,150 @@ const AV3=(function(){
       const kb=ss(b*10); for(let it=0;it<9&&kb>0;it++){ const E=S.X[ke],N=S.X[kh],hd=fist(); let dw=[0,0,0],de=[0,0,0],mw=0,me=0; [[-.02,7.6],[.15,7.4],[.35,6.4],[.6,4.8],[.9,3.8],[1.2,5.2],[1.42,4.8]].forEach(([t,r])=>{ const c=t<=1?E.map((x,j)=>x+(N[j]-x)*t):addv(N,hd.map(x=>x*l2*(t-1))),o=trunkOut(S,c,r*s); if(!o) return; const m=len(o); if(t>.5&&m>mw){ mw=m; dw=o; } if(t<=.7&&m>me){ me=m; de=o; } });
         if(mw<.1&&me<.1) break; W=W.map((x,j)=>x+dw[j]*kb); pl=nrm(pl.map((x,j)=>x+de[j]*kb*.09)); armIK(S,sd,W,pl,1); }
       tg[sd]=W; handTo(S,sd,fist(),pn,ss(b*1.15)); }); lastTargets=tg; }
+  // ---- movements of the whole body, on the feet, the hands or the head: what a tapped muscle answers with, and breaking.
+  // A movement is a list of moments, each the seconds it takes to get there and what changes; everything else stays as it
+  // was. Between them every number runs on the same smooth curve as a round of shadowboxing. In cm for a 170 cm body.
+  // w: what carries the body (left foot, right foot, left hand, right hand), its centre of mass is brought over that;
+  // h: the hips' height (92 standing); u, f: where the trunk points up and forward; sb: the spine bent ahead, to the left,
+  // turned to the left; hd: the head's nod and turn; sp: the whole turned about the upright through the middle; hc: the
+  // crown of the head on the floor carries it, cz ahead of the middle (it turns about that); aw: how much the hands carry it, on arms this straight (ar);
+  // nk: the base of the neck held this far ahead (a push-up) instead of the centre of mass placed.
+  // st: how far each leg is stretched out, the foot at its height as far out as the leg reaches (0: it stays where it was put).
+  // Hands: the wrist from the base of the neck in the chest's frame, or (hw 1) on the floor; where the elbow points, the
+  // knuckles, the palm; hw; ha: 0 hanging, 1 placed; the fist. Feet: the ball of the foot, away from where it stood (x, y
+  // up, z), turned, the heel up in degrees (toes up when negative), where the knee points (a bent one: only how far out) ----
+  const mirV=a=>[-a[0],a[1],a[2]],mirH=a=>[...mirV(a),...mirV(a.slice(3)),...mirV(a.slice(6)),...mirV(a.slice(9)),...a.slice(12)],mirF=a=>[-a[0],a[1],a[2],-a[3],a[4],-a[5],a[6],a[7]];
+  const HANG=[22,-40,10,.6,-.5,-.6,0,-1,.1,-1,0,0,0,0,.35],HF=[0,0,0,0,0,.12,.1,1];
+  const ACT0={w:[1,1,0,0],h:[92],u:[0,1,0],f:[0,0,1],sb:[0,0,0],hd:[0,0],sp:[0],hc:[0],cz:[0],ar:[.95],aw:[0],nk:[0,50],st:[0,0],hl:HANG,hr:mirH(HANG),fl:HF,fr:mirF(HF)},AK=Object.keys(ACT0),AAT={}; { let n=0; AK.forEach(k=>{ AAT[k]=[n,n+=ACT0[k].length]; }); }
+  const both=l=>({hl:l,hr:mirH(l)}),feet2=l=>({fl:l,fr:mirF(l)}),swap=o=>{ const q=Object.assign({},o); if(o.w) q.w=[o.w[1],o.w[0],o.w[3],o.w[2]]; if(o.st) q.st=[o.st[1],o.st[0]]; delete q.hl; delete q.hr; delete q.fl; delete q.fr; if(o.hl) q.hr=mirH(o.hl); if(o.hr) q.hl=mirH(o.hr); if(o.fl) q.fr=mirF(o.fl); if(o.fr) q.fl=mirF(o.fr); if(o.u) q.u=mirV(o.u); if(o.f) q.f=mirV(o.f); if(o.sb) q.sb=[o.sb[0],-o.sb[1],-o.sb[2]]; if(o.hd) q.hd=[o.hd[0],-o.hd[1]]; if(o.sp) q.sp=[-o.sp[0]]; return q; },other=L=>L.map(([d,o])=>[d,swap(o)]);
+  const FIST=1, LOW=[35,-33,9,.5,-.2,-.8,.3,-.93,.2,-.9,-.25,-.3,0,1,.25], NAPE=[13,9,-12.5,1,.4,.2,-.9,.35,-.1,0,.1,1,0,1,.1], UPF=[31,6,3,1,-.4,.2,-.12,1,-.05,-.5,0,.9,0,1,.3], BESIDE=[33,-36,6,.5,-.2,-.8,.1,-1,.1,-.9,0,-.3,0,1,.5], BEFORE=[23,-12,45,.7,-.6,-.2,0,.25,1,-.4,-.9,0,0,1,.4], READY=[13,-13,27,.7,-.9,-.2,-.35,.5,.75,-.7,-.1,-.7,0,1,.7], DOWNB=[28,-42,-18,.3,-.5,-1,.1,-1,-.2,-.9,0,-.3,0,1,.5], UPR=[17,52,6,1,-.2,.3,0,1,.05,-.2,0,1,0,1,.4];
+  const PUSHH=[25,0,0,.75,.2,-.65,.12,0,1,0,-1,0,1,1,0];
+  const jump=(top,hands)=>[[.18,{h:[78],...both(BESIDE)}],[.2,{h:[58],u:[0,.86,.5],sb:[8,0,0],hd:[-14,0],...both(DOWNB),...feet2([0,0,0,0,4,.35,.1,1])}],[.13,{h:[74],u:[0,.95,.3],...both(BESIDE)}],[.12,{h:[90],...both(BEFORE)}],[.13,{h:[99],u:[0,1,.05],sb:[0,0,0],hd:[0,0],...both([22,24,30,1,-.4,0,0,.9,.45,-.3,0,.8,0,1,.4]),...feet2([0,0,0,0,42,.15,.1,1])}],[.2,{h:[101+top],...both(hands),...feet2([0,top,0,0,55,.15,.1,1])}],[.2,{h:[97],...both(BEFORE),...feet2([0,0,0,0,36,.2,.1,1])}],[.2,{h:[68],u:[0,.9,.42],sb:[6,0,0],hd:[-10,0],...both(READY),...feet2([0,0,0,0,4,.35,.1,1])}],[.32,{h:[91],u:[0,1,0],sb:[0,0,0],hd:[0,0]}]];
+  const ACTS={
+    // front of the thighs: two jump squats
+    squatJump:[[.3,{...both(READY)}],...jump(20,UPR),...jump(26,UPR),[.25,{h:[92],...feet2(HF)}]],
+    // the buttock: the leg driven back and up from the hip and held, then the other one
+    kickback:(L=>[...L,[.26,{w:[1,1,0,0],u:[0,1,0],sb:[0,0,0]}],...other(L),[.3,{w:[1,1,0,0],u:[0,1,0],sb:[0,0,0],hd:[0,0]}]])([[.42,{w:[1,0,0,0],h:[89],u:[0,.95,.3],hd:[-8,0],...both(READY),fr:[0,0,-4,0,25,0,.1,1]}],[.2,{fr:[2,10,4,0,20,0,.1,1],h:[87]}],[.28,{h:[88],u:[0,.84,.54],sb:[-8,0,0],hd:[-16,0],st:[0,1],fr:[-2,20,-68,-6,84,0,-.8,.6]}],[.2,{fr:[-2,24,-69,-6,84,0,-.8,.6]}],[.2,{fr:[-2,13,-64,-6,82,0,-.8,.6]}],[.2,{fr:[-2,27,-70,-6,85,0,-.8,.6]}],[.3,{fr:[-2,27,-70,-6,85,0,-.8,.6]}],[.36,{h:[90],u:[0,.98,.15],sb:[0,0,0],hd:[-4,0],st:[0,0],fr:mirF(HF)}]]),
+    // the side of the hip: the straight leg lifted out to the side
+    sideLeg:(L=>[...L,[.26,{w:[1,1,0,0],u:[0,1,0]}],...other(L),[.3,{w:[1,1,0,0],u:[0,1,0]}]])([[.42,{w:[1,0,0,0],h:[91],...both(LOW),fr:[0,0,0,0,20,-.12,.1,1]}],[.34,{u:[.16,1,0],st:[0,1],fr:[-57,26,2,0,8,-.4,.2,1]}],[.18,{fr:[-53,19,2,0,8,-.4,.2,1]}],[.22,{fr:[-60,32,2,0,8,-.4,.2,1]}],[.3,{fr:[-60,32,2,0,8,-.4,.2,1]}],[.38,{u:[0,1,0],st:[0,0],fr:mirF(HF)}]]),
+    // the calves: up on the toes and three springing hops off the ankles
+    calfHops:[[.4,{h:[99],...both(LOW),...feet2([0,0,0,0,42,.12,.1,1])}],[.35,{}],[.22,{h:[89],...feet2([0,0,0,0,6,.2,.1,1])}],...[1,2,3].flatMap(()=>[[.13,{h:[99],...feet2([0,0,0,0,46,.12,.1,1])}],[.15,{h:[113],...feet2([0,12,0,0,58,.12,.1,1])}],[.15,{h:[98],...feet2([0,0,0,0,44,.12,.1,1])}],[.13,{h:[88],...feet2([0,0,0,0,10,.2,.1,1])}]]),[.25,{h:[99.5],...feet2([0,0,0,0,46,.12,.1,1])}],[.5,{}],[.35,{h:[92],...feet2(HF)}]],
+    // the back of the thigh: one leg stands, trunk and other leg tip level in one line, and back up
+    airplane:(L=>[...L,[.3,{w:[1,1,0,0],u:[0,1,0]}],...other(L),[.3,{w:[1,1,0,0],u:[0,1,0]}]])([[.42,{w:[1,0,0,0],h:[91],...both([34,-14,14,.4,-.4,-.7,.75,-.5,.2,0,-.75,-.6,0,1,.25]),fr:[0,0,-6,0,30,0,.1,1]}],[.75,{h:[88],u:[0,.22,1],st:[0,1],hd:[-22,0],fr:[-1,66,-100,0,88,0,-1,.15],...both([60,2,4,.1,-.6,-.8,1,.02,0,0,0,1,0,1,.1])}],[.5,{}],[.7,{h:[91],u:[0,1,0],hd:[0,0],st:[0,0],fr:mirF(HF),...both(HANG.slice(0,13).concat([.6,.3]))}]]),
+    // the lower back: a hip hinge with the hands behind the head, the back straight all the way
+    hinge:[[.62,{...both(UPF)}],[.36,{...both(NAPE)}],...[1,2].flatMap(()=>[[.6,{h:[87],u:[0,.3,.96],sb:[-4,0,0],hd:[-14,0],...feet2([0,0,0,0,0,.15,.1,1])}],[.18,{}],[.5,{h:[92],u:[0,1,-.03],sb:[-6,0,0],hd:[0,0]}],[.16,{}]]),[.34,{sb:[0,0,0],u:[0,1,0],...both(UPF)}]],
+    // the belly: elbow to the opposite knee, side to side
+    crunch:(L=>[[.62,{...both(UPF)}],[.36,{...both(NAPE)}],...L,...other(L),...L,...other(L),[.34,{w:[1,1,0,0],sb:[0,0,0],h:[92],hd:[0,0],...both(UPF)}]])([[.24,{w:[1,0,0,0],h:[91],sb:[0,0,0],hd:[0,0],fl:HF,fr:[0,2,0,0,25,0,.1,1]}],[.26,{sb:[34,0,-26],hd:[14,0],fr:[14,54,24,0,25,.1,.8,.8],h:[90]}],[.12,{}],[.24,{w:[1,1,0,0],sb:[4,0,0],hd:[0,0],fr:mirF(HF)}]]),
+    // inside of the thighs: a deep lunge to either side
+    sideLunge:(L=>[...L,...other(L),[.3,{w:[1,1,0,0],h:[92],u:[0,1,0],...feet2(HF)}]])([[.3,{w:[0,1,0,0],h:[90],...both(READY),fl:[8,8,2,6,18,.4,.2,1]}],[.28,{w:[.12,.88,0,0],h:[80],fl:[52,0,0,18,0,.6,.1,1],fr:mirF([0,0,0,8,0,.2,.1,1])}],[.4,{w:[.92,.08,0,0],h:[50],u:[.08,.86,.5],sb:[6,0,0],hd:[-14,0]}],[.25,{}],[.36,{w:[.1,.9,0,0],h:[80],u:[0,.96,.25],sb:[0,0,0],hd:[0,0]}],[.12,{w:[0,1,0,0],h:[88],fl:[30,5,0,8,20,.4,.2,1]}],[.24,{w:[.5,.5,0,0],h:[91],u:[0,1,0],...feet2(HF)}]]),
+    // the chest: down to the floor, three push-ups, and back on the feet
+    pushups:(sq=>[[.4,{h:[52],u:[0,.6,.8],f:[0,-.8,.6],sb:[22,0,0],hd:[-20,0],...both([29,0,50,.8,.3,-.5,.12,0,1,0,-1,0,1,1,0]),...feet2([0,0,0,2,34,.12,.1,1])}],[.18,sq],[.2,{u:[0,-.22,.98],f:[0,-1,0],sb:[8,0,0],hd:[-12,0],ar:[.95],nk:[1,50],w:[.3,.3,1,1],...feet2([0,11,-44,0,58,.12,-.6,.8])}],[.22,{u:[0,.27,.96],sb:[0,0,0],hd:[-16,0],h:[42],ar:[.98],...feet2([0,0,-88,0,64,0,-1,.3])}],...[1,2,3].flatMap(()=>[[.42,{h:[21],u:[0,.06,1],ar:[.52]}],[.08,{}],[.32,{h:[42],u:[0,.27,.96],ar:[.98]}],[.08,{}]]),[.1,{u:[0,.2,.98],ar:[.93]}],[.22,{u:[0,-.22,.98],sb:[8,0,0],ar:[.95],...feet2([0,13,-44,0,58,.12,-.6,.8])}],[.24,Object.assign({},sq,feet2([0,3,-3,2,40,.12,.1,1]))],[.08,feet2([0,0,0,2,34,.12,.1,1])],[.18,{aw:[0],nk:[0,48],w:[1,1,0,0],sb:[16,0,0],u:[0,.45,.9],f:[0,-.9,.45],h:[57]}],[.18,{h:[60],u:[0,.75,.66],f:[0,-.4,.9],...both([31,-22,34,.8,-.4,-.4,.1,-.2,1,-.3,-.9,0,0,1,.3])}],[.36,{h:[84],u:[0,.97,.22],f:[0,0,1],sb:[4,0,0],hd:[0,0],...both(READY),...feet2(HF)}],[.25,{h:[92],u:[0,1,0],sb:[0,0,0]}]])({w:[.5,.5,.6,.6],h:[56],u:[0,.02,1],f:[0,-1,0],sb:[5,0,0],hd:[-16,0],ar:[.9],aw:[1],nk:[.7,48]}),
+    // the shoulders: fists from the shoulders to overhead
+    press:[[.4,{...both([21,-3,13,.55,-1,.25,.05,1,0,0,0,1,0,1,1]),h:[90]}],...[1,2,3].flatMap(()=>[[.12,{h:[86]}],[.3,{h:[92],...both([15,54,3,1,-.1,.2,0,1,0,0,0,1,0,1,1])}],[.16,{}],[.34,{...both([21,-3,13,.55,-1,.25,.05,1,0,0,0,1,0,1,1])}]])],
+    // side of the shoulders: straight arms raised out to the sides
+    raises:[[.3,{...both([28,-42,12,.6,-.4,-.7,.1,-1,.1,-1,0,0,0,1,1])}],...[1,2,3].flatMap(()=>[[.4,{...both([66,3,8,.1,.35,-1,1,-.02,.08,0,-1,.05,0,1,1])}],[.2,{}],[.42,{...both([29,-42,11,.6,-.4,-.7,.2,-1,.1,-1,0,0,0,1,1])}]])],
+    // back of the shoulders and between the blades: bent over, the arms opened wide
+    fly:[[.5,{h:[84],u:[0,.42,.9],sb:[-3,0,0],hd:[-18,0],...feet2([0,0,0,0,0,.2,.1,1]),...both([13,-12,50,.8,.1,-.1,-.05,-.2,1,-1,0,0,0,1,1])}],...[1,2,3].flatMap(()=>[[.36,{...both([62,2,8,.2,.2,-1,1,.05,.1,0,-.2,1,0,1,1])}],[.22,{}],[.42,{...both([13,-12,50,.8,.1,-.1,-.05,-.2,1,-1,0,0,0,1,1])}]]),[.45,{h:[92],u:[0,1,0],sb:[0,0,0],hd:[0,0],...both(HANG.slice(0,13).concat([.7,.5]))}]],
+    // the wide back: arms reached overhead and pulled down hard, elbows to the ribs
+    pulldown:[[.5,{h:[96],...both([34,50,8,1,.1,.1,.1,1,.05,0,0,1,0,1,.9]),hd:[-8,0],...feet2([0,0,0,0,28,.12,.1,1])}],...[1,2,3].flatMap(()=>[[.34,{h:[88],sb:[-10,0,0],...both([33,2,12,.75,-1,-.35,.1,1,.1,0,0,1,0,1,1]),...feet2([0,0,0,0,0,.2,.1,1])}],[.24,{}],[.42,{h:[96],sb:[0,0,0],...both([34,50,8,1,.1,.1,.1,1,.05,0,0,1,0,1,.9]),...feet2([0,0,0,0,28,.12,.1,1])}]]),[.36,{...feet2(HF),hd:[0,0],h:[92],...both([33,-4,14,.75,-1,-.35,.1,1,.1,0,0,1,0,1,.6])}]],
+    // the upper arm: curls, one after the other, then both squeezed
+    curls:(c=>[[.3,{...both(c.d)}],[.36,{hl:c.u}],[.1,{}],[.36,{hl:c.d,hr:mirH(c.u)}],[.1,{}],[.36,{hr:mirH(c.d),hl:c.u}],[.1,{}],[.36,{hl:c.d,hr:mirH(c.u)}],[.1,{hr:mirH(c.u)}],[.34,{...both(c.u),sb:[-4,0,0]}],[.6,{sb:[-6,0,0]}],[.4,{...both(c.d),sb:[0,0,0]}]])({d:[27,-45,10,.3,-.3,-1,.05,-1,.15,-.2,.1,1,0,1,1],u:[21,-9,20,.35,-1,-.3,-.05,.96,-.15,0,.1,-1,0,1,1]}),
+    // back of the upper arm: bent over, the forearms driven back until the arms are straight
+    extension:(c=>[[.45,{h:[85],u:[0,.62,.78],sb:[-2,0,0],hd:[-14,0],...feet2([0,0,0,0,0,.2,.1,1]),...both(c.a)}],...[1,2,3].flatMap(()=>[[.3,{...both(c.b)}],[.26,{}],[.32,{...both(c.a)}]]),[.45,{h:[92],u:[0,1,0],sb:[0,0,0],hd:[0,0]}]])({a:[26,-30,18,.35,.2,-1,0,-.55,.8,-1,.1,0,0,1,1],b:[26,-49,-34,.35,.4,-.8,.05,-.85,-.5,-1,.1,0,0,1,1]}),
+    // the forearms: fists held out, rolled up and down
+    wrists:(c=>[[.4,{...both(c(0,1))}],...[1,2,3].flatMap(()=>[[.26,{...both(c(.5,1))}],[.1,{}],[.3,{...both(c(-.55,1))}],[.1,{}]]),[.2,{...both(c(0,.05))}],[.18,{...both(c(0,1))}],[.2,{...both(c(0,.05))}],[.25,{...both(c(0,1))}]])((a,f)=>[16,-22,40,.6,-1,-.2,-.05,a,1,0,-1,a,0,1,f]),
+    // the neck: ear to shoulder and round
+    neck:[[.4,{hd:[16,0]}],[.4,{hd:[8,26]}],[.45,{hd:[-14,0]}],[.45,{hd:[8,-26]}],[.4,{hd:[16,0]}],[.4,{hd:[0,0]}]]
+    ,// ---- breaking: toprock on the feet, the coffee grinder on hands and one foot, a freeze on one hand, a spin on the head
+    ...(()=>{ const HX=9,HZ=8,at=(i,x,y,z,yaw,pitch,k)=>[x-(i?-HX:HX),y,z-HZ,yaw-(i?-7:7),pitch,...k];
+      const OPEN=[50,-20,16,.4,-.7,-.7,.85,-.3,.4,-.1,-.7,.7,0,1,.3], CROSS=[-9,-17,22,.9,-.8,.1,-.93,.25,.1,-.1,-.2,-1,0,1,.9], STANCE=[-7,-16,20,.9,-.8,.2,-.9,.35,-.1,-.1,-.2,-1,0,1,1], FLOOR=(x,z)=>[x,0,z,.8,.1,-.6,.25,0,1,0,-1,0,1,1,0];
+      const crossed=[STANCE,mirH([-6,-25,36,.9,-.8,.2,-.9,.35,-.1,-.1,-.2,-1,0,1,1])];
+      // one count of toprock: the right foot steps across in front, the arms cross; and home again, the arms wide
+      const rock=(L=>[...L,...other(L)])([[.16,{w:[1,.1,0,0],h:[91],...both(OPEN),fr:at(1,-1,8,18,0,10,[0,.1,1]),f:[.2,0,1]}],[.15,{w:[.15,1,0,0],h:[86],u:[.06,1,.1],f:[.55,0,.85],fr:at(1,10,0,30,22,0,[.2,.1,1]),fl:at(0,HX,0,HZ,20,38,[.1,.1,1]),hl:CROSS,hr:mirH([-7,-26,35,.9,-.8,.1,-.93,.25,.1,-.1,-.2,-1,0,1,.9])}],[.08,{}],[.15,{w:[1,.2,0,0],h:[92],u:[0,1,0],f:[.1,0,1],fr:at(1,-4,7,16,0,12,[0,.1,1]),fl:HF,...both(OPEN)}],[.13,{w:[.6,.6,0,0],h:[88],f:[0,0,1],fr:mirF(HF)}]]);
+      const crouch=(d,z,x)=>[[d,{w:[1,1,.4,.4],h:[52],u:[0,.52,.85],f:[0,-.5,.86],sb:[22,0,0],hd:[-22,0],...both(FLOOR(x||28,z)),...feet2([0,0,0,0,40,.14,.2,1])}]];
+      const upAgain=[[.2,{h:[52],w:[1,1,0,0],...both([31,-22,34,.8,-.4,-.4,.1,-.2,1,-.3,-.9,0,0,1,.3]),u:[0,.74,.67],f:[0,-.3,.95],...feet2([0,0,0,0,40,.14,.1,1])}],[.32,{h:[74],w:[1,1,0,0],u:[0,.9,.44],f:[0,0,1],sb:[8,0,0],hd:[-6,0],...both(READY),...feet2([0,0,0,0,10,.3,.1,1])}],[.3,{h:[92],u:[0,1,0],sb:[0,0,0],hd:[0,0],...both(OPEN),...feet2(HF)}],
+        [.36,{h:[91],u:[-.05,1,-.1],hl:crossed[0],hr:crossed[1],hd:[-6,0],fr:at(1,-17,0,16,-22,0,[-.3,.1,1]),w:[1,.45,0,0]}],[1,{}],[.35,{u:[0,1,0],hd:[0,0],w:[1,1,0,0],...both(HANG.slice(0,13).concat([.8,.4])),fr:mirF(HF)}]];
+      // a Zulu spin: crouched on the left foot under the middle of the body, the straight right leg out to the side, pushed round by the hands, two turns
+      const HOLD=[16,-11,31,.7,-.8,-.2,-.6,.1,.8,-.3,-.9,-.2,0,1,.5],PIN=at(0,0,0,0,0,40,[.3,.1,1]),OUT=at(1,-70,17,30,-62,-52,[-.1,1,.05]);
+      const footwork=[...crouch(.36,42,24),[.12,{hr:mirH(FLOOR(9,48)),w:[1,.8,.3,0]}],[.22,{w:[1,0,.35,.35],h:[46],u:[0,.55,.83],f:[0,-.6,.8],sb:[16,0,0],fl:PIN,fr:at(1,-34,12,6,-50,-30,[-.4,1,.3])}],[.2,{st:[0,1],fr:OUT,w:[1,0,.12,.12],h:[45]}],[.2,{...both(HOLD),w:[1,0,0,0],sp:[36],u:[.1,.78,.62],hd:[-14,0]}],[.42,{sp:[330]}],[.44,{sp:[620]}],[.34,{sp:[712],...both(FLOOR(22,42)),u:[0,.55,.83],w:[1,0,.2,.2],hd:[-20,0]}],[.12,{sp:[720]}]];
+      const HAND=FLOOR(17,38);
+      const freeze=[[.34,{w:[.5,.5,.7,.7],h:[48],u:[0,.35,.94],f:[0,-.9,.3],st:[0,0],sb:[18,0,0],hd:[-14,0],...both(HAND),fl:at(0,8,0,4,0,42,[.2,.1,1]),fr:at(1,-9,0,-22,0,48,[-.2,.1,1])}],
+        [.3,{w:[.35,0,1,1],h:[80],u:[0,-.35,.94],f:[0,-.94,-.35],sb:[6,0,0],hd:[-6,0],ar:[.94],aw:[1],st:[0,.9],fl:at(0,9,5,-8,0,50,[.2,-.9,.4]),fr:at(1,-12,92,-44,0,150,[0,-.8,-.6])}],
+        [.28,{w:[0,0,1,1],h:[100],u:[0,-.97,.24],f:[0,-.24,-.97],ar:[.985],sb:[-2,0,0],fr:at(1,-14,176,30,0,285,[0,0,-1]),fl:at(0,12,96,-28,0,170,[0,-.7,-.8])}],
+        [.26,{u:[0,-1,.02],f:[0,0,-1],fr:at(1,-22,182,52,0,290,[0,.2,-1]),fl:at(0,20,150,-2,0,230,[0,.2,-1])}],
+        [.34,{w:[0,0,.05,1],u:[.26,-.96,.02],f:[-.25,-.05,-1],fr:at(1,-52,176,40,-30,290,[-.3,.6,-.8]),fl:at(0,52,150,-34,-20,200,[.6,.5,-.7]),hl:[...FLOOR(34,30)].map((x,j)=>j===1?18:x),ar:[.99],st:[0,1]}],
+        [.2,{hl:[46,-8,14,.5,-.6,-.6,.9,.3,.3,0,-.4,.9,0,1,.1]}],[.95,{}],
+        [.28,{w:[0,0,1,1],u:[0,-1,.05],f:[0,0,-1],...both(HAND),fr:at(1,-14,170,20,0,280,[0,.1,-1]),fl:at(0,14,170,8,0,280,[0,.1,-1])}],
+        [.32,{h:[84],u:[0,-.45,.9],f:[0,-.9,-.45],st:[0,0],ar:[.92],fr:at(1,-10,70,-50,0,150,[0,-.6,-.8]),fl:at(0,10,60,-46,0,140,[0,-.6,-.8])}],[.22,{h:[68],u:[0,-.12,1],f:[0,-1,-.1],ar:[.8],sb:[10,0,0],...feet2([2,20,-62,2,85,.06,-1,.2])}],[.22,{w:[.5,.5,.6,.6],h:[62],u:[0,.1,1],f:[0,-1,.1],aw:[0],hd:[-14,0],...feet2([1,0,-54,2,58,.08,-1,.3])}],[.24,{w:[1,1,.2,.2],h:[60],u:[0,.55,.83],f:[0,-.8,.55],sb:[16,0,0],...both([31,-22,34,.8,-.4,-.4,.1,-.2,1,-.3,-.9,0,0,1,.3]),...feet2([0,9,-20,0,46,.12,.1,1])}]];
+      const CZ=43,HS=[31,0,CZ-12,.8,.3,-.35,-.1,0,1,0,-1,0,1,1,0],V=(i,x,y,z,py)=>at(i,i?-x:x,y,z+CZ,i?-14:14,py==null?288:200,[i?-.2:.2,py==null?.1:py,-1]), AIR=[42,-6,20,.7,-.2,.45,.8,.2,.5,0,-.5,.8,0,1,.2];
+      const UP1=feet2([1,9,-58+CZ,2,62,.08,-1,.4]),UP2=feet2([1,0,-77+CZ,2,66,.06,-1,.2]),UP3=feet2([5,66,-80+CZ,8,150,.1,-1,-.4]);
+      const headspin=[...crouch(.4,31,31),[.26,{cz:[CZ],w:[.7,.7,.8,.8],h:[70],u:[0,-.1,1],f:[0,-1,-.1],...UP1,hd:[0,0],sb:[10,0,0]}],[.34,{hc:[.7],u:[0,-.6,.8],f:[0,-.8,-.6],h:[78],w:[0,0,1,1],...both(HS),...UP2,sb:[4,0,0]}],[.24,{hc:[1],u:[0,-.94,.34],f:[0,-.34,-.94],h:[84],w:[0,0,1,1]}],
+        [.28,{u:[0,-.98,.2],f:[0,-.2,-.98],sb:[2,0,0],...UP3}],[.24,{u:[0,-1,.06],f:[0,0,-1],sb:[0,0,0],fl:V(0,14,122,-44,-.6),fr:V(1,14,122,-44,-.6)}],[.3,{u:[0,-1,0],fl:V(0,46,146,4),fr:V(1,46,146,4),st:[1,1],w:[0,0,1,1]}],[.16,{sp:[-28]}],[.44,{...both(AIR),sp:[110]}],[.45,{sp:[360]}],[.42,{sp:[720],fl:V(0,34,152,2),fr:V(1,34,152,2)}],[.5,{sp:[1000]}],[.46,{sp:[1080],...both(HS)}],[.1,{}],
+        [.3,{st:[0,0],u:[0,-1,.06],fl:V(0,14,122,-44,-.6),fr:V(1,14,122,-44,-.6)}],[.24,{u:[0,-.98,.2],f:[0,-.2,-.98],...UP3}],[.28,{u:[0,-.94,.34],f:[0,-.34,-.94],h:[84],w:[0,0,1,1],...UP2}],[.22,{hc:[.7],u:[0,-.6,.8],f:[0,-.8,-.6],h:[78],sb:[4,0,0]}],[.34,{...both(FLOOR(31,31)),hc:[0],h:[70],u:[0,-.05,1],f:[0,-1,-.05],w:[.7,.7,.8,.8],sb:[10,0,0],...UP1}],...crouch(.32,31,31)];
+      const begin=[[.32,{...both(OPEN),h:[91]}]]; return { toprock:[...begin,...rock,...rock,...upAgain.slice(2)], footwork:[...begin,...rock,...footwork,...freeze,...upAgain], headspin:[...begin,...rock,...headspin,...upAgain] }; })()
+  };
+  const BREAKING=["toprock","headspin","footwork"],LAND=.55;
+  // where the feet stand, as the balls of the feet: a movement starts and ends there
+  function homeOf(feet){ const s=H/170; return feet.map((g,i)=>{ const q=i?"r":"l",a=jp(J0,data.bi["foot_"+q]),b=jp(J0,data.bi["ball_"+q]),lb=Math.hypot(b[0]-a[0],b[2]-a[2]); return {at:[g.p[0],idl.base[i].p[1],g.p[2]],x:(g.p[0]+lb*Math.sin(g.yaw*R3))/s,z:(g.p[2]+lb*Math.cos(g.yaw*R3))/s,yaw:g.yaw,floor:b[1],lb,hb:a[1]-b[1]}; }); }
+  // cut: it takes over from whatever is going on (a tap in the middle of something else)
+  // the skeleton as it is and how fast each joint turns and the hips move (from where it would be a moment later)
+  const locs=S=>S.R.map((r,j)=>data.par[j]<0?r:qmul(qcon(S.R[data.par[j]]),r)), rvec=q=>{ const s=q[3]<0?-1:1,l=Math.hypot(q[0],q[1],q[2]); if(l<1e-7) return [0,0,0]; const a=2*Math.atan2(l,s*q[3])*s/l; return [q[0]*a,q[1]*a,q[2]*a]; }, vrot=v=>qaa(v,Math.hypot(...v)/R3);
+  function momentum(){ const p=idl.pose,h=hitL,D=.03,rt=data.bi.pelvis,A=poseNow(clock),o={X:A.X.map(x=>x.slice()),R:A.R.map(r=>r.slice()),w:null,v:[0,0,0]}; if(!p) return o; const e0=p.e; hitL=null; p.e=e0+D; const B=poseNow(clock); p.e=e0; hitL=h;
+    const a=locs(A),b=locs(B); o.w=a.map((q,j)=>{ const v=rvec(qmul(b[j],qcon(q))).map(x=>x/D),l=Math.hypot(...v); return l>22?v.map(x=>x*22/l):v; }); o.v=sub(B.X[rt],A.X[rt]).map(x=>x/D); return o; }
+  // taken over in full motion: what is left of the difference to the new movement dies away joint by joint, and with it the
+  // speed each one had; the difference is taken once, so no arm changes its mind about the way round
+  function takeOver(p,S){ const n=p.snap,rt=data.bi.pelvis,L=locs(S); if(!n.off){ const o=locs(n); n.off=o.map((q,j)=>rvec(qmul(q,qcon(L[j])))); n.dx=sub(n.X[rt],S.X[rt]); n.T=.36+.24*Math.min(1,Math.max(...n.off.map(v=>Math.hypot(...v)))/2.4); }
+    const t=Math.min(1,p.e/n.T),k=1-ss(t),g=p.e*(1-t)*(1-t)*(1-t),R=[],X=[]; for(let j=0;j<L.length;j++){ let q=qmul(vrot(n.off[j].map(x=>x*k)),L[j]); if(n.w) q=qmul(vrot(n.w[j].map(x=>x*g)),q); const a=data.par[j]; if(a<0){ R[j]=q; X[j]=S.X[j].slice(); } else { R[j]=qmul(R[a],q); X[j]=addv(X[a],qrot(R[a],sub(jp(J0,j),jp(J0,a)))); } }
+    const d=S.X[rt].map((x,c)=>x+n.dx[c]*k+n.v[c]*g-X[rt][c]); for(let j=0;j<X.length;j++) X[j]=addv(X[j],d); return {R,X,t}; }
+  function startAct(name,cut){ const I=idl,L=ACTS[name]; if(!L) return null; const home=homeOf(cut?I.base:I.feet);
+    const T=[0],Y=[AK.flatMap(k=>ACT0[k])]; let cur=Object.assign({},ACT0),t=0; L.forEach(([d,o])=>{ cur=Object.assign({},cur,o); t+=d; T.push(t); Y.push(AK.flatMap(k=>cur[k])); }); landing(T,Y);
+    I.pose={name,act:pchip(T,Y),T,Y,home,w0:cut?0:I.w,P:{look:[0,0],spine:{},arms:{L:{fist:.35},R:{fist:.35}}},snap:cut?momentum():null,turn:0,e:0,b:0,psi:0,end:T[T.length-1]}; I.step=-1; I.posed++; I.pose.room=actRoom(I.pose); return I.pose; }
+  // the last moment of a movement: standing again (turned as far as it has turned)
+  function landing(T,Y){ const y=Y[Y.length-1],o=AAT.sp[0]; T.push(T[T.length-1]+LAND); Y.push(AK.flatMap(k=>ACT0[k]).map((x,i)=>[o,AAT.fl[0]+3,AAT.fr[0]+3].includes(i)?x+Math.round((y[i]-x)/360)*360:x)); }
+  // whether only the feet carry the body, upright
+  const onFeet=v=>{ const g=k=>v.slice(AAT[k][0],AAT[k][1]),w=g("w"),u=nrm(g("u")),sp=g("sp")[0]; return w[2]+w[3]<.05&&g("hc")[0]<.02&&g("aw")[0]<.02&&u[1]>.7&&g("h")[0]>66&&Math.abs(sp-Math.round(sp/360)*360)<2; };
+  // how high and how wide a movement reaches: the picture gives it that room
+  function actRoom(p){ let y=0,r=0; const n=Math.ceil(p.end/.08); for(let i=1;i<n;i++){ const S=actPose(Object.assign({},p,{e:p.end*i/n})); ["Head","hand_l","hand_r","foot_l","foot_r","ball_l","ball_r","calf_l","calf_r"].forEach(b=>{ const q=S.X[data.bi[b]]; y=Math.max(y,q[1]+(b[0]==="h"?22:b[0]==="b"?12:b==="Head"?27:18)*H/170); r=Math.max(r,Math.hypot(q[0],q[2])+10*H/170); }); } return [y,r]; }
+  // the movement cut short: on to the next moment it is on its feet, and from there back to standing
+  function letActGo(p){ if(p.gone) return; const i=p.T.findIndex((t,k)=>t>p.e+.08&&onFeet(p.Y[k])); p.gone=1; if(i<0||i>=p.T.length-2) return; const T=p.T.slice(0,i+1),Y=p.Y.slice(0,i+1); landing(T,Y); const old=p.act,now=pchip(T,Y),e0=p.e; p.T=T; p.Y=Y; p.end=T[T.length-1]; p.act=x=>x<=e0?old(x):now(x); }
+  function acting(dt){ const I=idl,p=I.pose; p.e+=dt*(p.gone?1.12:1); I.w=0; I.wFrom=0; I.wTo=0; I.wt=1; if(p.e>=p.end){ I.feet.forEach((f,i)=>{ const q=p.home[i]; f.p=q.at.slice(); f.yaw=q.yaw; f.heel=0; f.air=null; f.pole=null; }); I.pose=null; I.hold=1.5+rnd()*2; I.nextPose=7+rnd()*5; if(I.next){ const n=I.next; I.next=null; n.go(); } } }
+  // one arm: the wrist to T, the elbow toward pole, knuckles h0 and palm pn, by weight b; clear of the trunk by weight kb
+  function actArm(S,sd,T,pole,h0,pn,b,kb,held){ const bi=data.bi,s=H/170,q=sd.toLowerCase(),kh=bi["hand_"+q],ke=bi["lowerarm_"+q],l2=len(sub(jp(J0,kh),jp(J0,ke))); let W=T,pl=pole; const lim=14+(90-14)*held,
+      dirNow=()=>{ const f=nrm(sub(S.X[kh],S.X[ke])),c=Math.max(-1,Math.min(1,dot(f,h0))),a=Math.acos(c); if(a<lim*R3) return h0; const o=nrm(sub(h0,f.map(x=>x*c))); const e=f.map((x,j)=>x*Math.cos(lim*R3)+o[j]*Math.sin(lim*R3)); if(held>.5) e[1]=Math.max(e[1],-.06); return nrm(e); };
+    armIK(S,sd,W,pl,1); for(let it=0;it<7&&kb>.01;it++){ const E=S.X[ke],N=S.X[kh],hd=dirNow(); let dw=[0,0,0],de=[0,0,0],mw=0,me=0; [[-.02,7.2],[.15,7],[.35,6],[.6,4.8],[.9,3.8],[1.2,5],[1.42,4.6],[1.62,3.4]].forEach(([t,r])=>{ const c=t<=1?E.map((x,j)=>x+(N[j]-x)*t):addv(N,hd.map(x=>x*l2*(t-1))),o=trunkOut(S,c,r*s)||thighOut(S,c,r*s); if(!o) return; const m=len(o); if(t>.5&&m>mw){ mw=m; dw=o; } if(t<=.7&&m>me){ me=m; de=o; } });
+      if(mw<.1&&me<.1) break; W=W.map((x,j)=>x+dw[j]*kb); pl=nrm(pl.map((x,j)=>x+de[j]*kb*.09)); armIK(S,sd,W,pl,1); }
+    handTo(S,sd,dirNow(),pn,b); return W; }
+  // out of a thigh, as trunkOut is out of the trunk: how far a ball of radius r at p has to move (null: it is clear)
+  let THR={key:null};
+  function thighOut(S,p,r){ const bi=data.bi; if(THR.key!==Q){ const A=jp(J0,bi.thigh_l),B=jp(J0,bi.calf_l),d=sub(B,A),l2=dot(d,d),R=[]; for(let v=0;v<mdl.n;v++){ if(mdl.part[v]||data.names[mdl.wi[4*v]]!=="thigh_l") continue; const q=sub([Q[3*v],Q[3*v+1],Q[3*v+2]],A),t=dot(q,d)/l2,i=Math.round(t*8); if(i<0||i>8) continue; R[i]=Math.max(R[i]||0,len(sub(q,d.map(x=>x*t)))); } THR={key:Q,R}; }
+    for(const q of ["l","r"]){ const A=S.X[bi["thigh_"+q]],d=sub(S.X[bi["calf_"+q]],A),a=sub(p,A),t=dot(a,d)/dot(d,d); if(t<-.02||t>1) continue; const o=sub(a,d.map(x=>x*t)),m=len(o),R=(THR.R[Math.max(0,Math.round(t*8))]||0)*.96+r; if(m<R&&m>.5) return o.map(x=>x*(R/m-1)); } return null; }
+  function hangArms(S){ const bi=data.bi,Rc=S.R[bi.spine_03]; ["L","R"].forEach(sd=>{ const sx=sd==="L"?1:-1,q=sd.toLowerCase(),kc=bi["clavicle_"+q]; turn(S,kc,qaa(qrot(Rc,[0,0,1]),-sx),S.X[kc]);
+      [["upperarm_"+q,[sx*ARMX,-.985,.04]],["lowerarm_"+q,[sx*ARMF,-.95,.22]]].forEach(([nm,g])=>{ const k=bi[nm]; turn(S,k,qbetween(limb(S,nm),qrot(Rc,g)),S.X[k]); }); }); }
+  function actPose(p){ const bi=data.bi,nb=data.nb,s=H/170,v=p.act(Math.min(p.e,p.end)),va=p.act(Math.max(0,p.e-.012)),vb=p.act(Math.min(p.end,p.e+.012)),off=(k,i,h)=>h*ss((Math.hypot(vb[AAT[k][0]]-va[AAT[k][0]],vb[AAT[k][0]+2]-va[AAT[k][0]+2])/.024-14)/50),g=k=>v.slice(AAT[k][0],AAT[k][1]),L=new Array(nb).fill(null).map(()=>[0,0,0,1]),yq=a=>qaa([0,1,0],a),xq=a=>qaa([1,0,0],a),zq=a=>qaa([0,0,1],a),br=Math.sin(idl.breath*2*Math.PI/4.4);
+    const sb=g("sb"),hd=g("hd"),hands=[g("hl"),g("hr")],feet=[g("fl"),g("fr")],w=g("w").map(x=>Math.max(0,x)),hc=ss(g("hc")[0]/.65),ar=g("ar")[0],aw=ss(g("aw")[0]),st=g("st"),c=data.clips.idle;
+    L[bi.pelvis]=qframe([0,1,0],[0,0,1],nrm(g("u")),nrm(g("f"))); [["spine_01",.3],["spine_02",.36],["spine_03",.34]].forEach(([n,k])=>{ L[bi[n]]=qmul(yq(sb[2]*k),qmul(xq(sb[0]*k-(n==="spine_01"?0:br*.6)),zq(-sb[1]*k))); });
+    L[bi.neck_01]=qmul(yq(hd[1]*.42),xq(hd[0]*.42)); L[bi.Head]=qmul(yq(hd[1]*.58),xq(hd[0]*.58)); neckLimit(L);
+    for(let k=0;k<nb;k++) if(/^(index|middle|ring|pinky|thumb)_/.test(data.names[k])){ const o=k*4,h=hands[/_l$/.test(data.names[k])?0:1],th=/^thumb/.test(data.names[k]); L[k]=qlerp([0,0,0,1],[c.L[o],c.L[o+1],c.L[o+2],c.L[o+3]],Math.max(0,Math.min(1,th?.3+.6*h[14]:h[14]))); }
+    let B=fk(L,[0,0,0]); hangArms(B); { const d=sub([0,g("h")[0]/92*jp(J0,bi.pelvis)[1],0],B.X[bi.pelvis]); B.X=B.X.map(x=>addv(x,d)); }
+    const floorHand=5.4*s,FT=feet.map((a,i)=>{ const q=p.home[i],yw=(q.yaw+a[3])*R3,pt=a[4]*R3,z=[Math.sin(yw)*Math.cos(pt),-Math.sin(pt),Math.cos(yw)*Math.cos(pt)],y=[Math.sin(yw)*Math.sin(pt),Math.cos(pt),Math.cos(yw)*Math.sin(pt)],up=Math.max(a[1],off(i?"fr":"fl",i,3)),ball=[(q.x+a[0])*s,q.floor+up*s,(q.z+a[2])*s],air=Math.max(0,Math.min(1,a[1]/7));
+        return {ball,p:ball.map((x,j)=>x-z[j]*q.lb+y[j]*q.hb),r:qmul(yq(q.yaw+a[3]),xq(a[4])),hd:z,pole:nrm(a.slice(5)),fly:{a:air,toe:Math.max(0,pt)*(1-air)}}; });
+    let S=null,sh=[0,0,0]; const top=[0,H,jp(J0,bi.Head)[2]+1];
+    const put=()=>{ S={X:B.X.map(x=>addv(x,sh)),R:B.R.map(r=>r)}; if(hc>0){ const t=addv(S.X[bi.Head],qrot(S.R[bi.Head],sub(top,jp(J0,bi.Head)))),d=[-t[0]*hc,(1.2*s+15*s*(1-Math.min(1,Math.abs(qrot(S.R[bi.Head],[0,1,0])[1])))-t[1])*hc,(g("cz")[0]*s-t[2])*hc]; S.X=S.X.map(x=>addv(x,d)); }
+      if(aw>0){ let y=0,n=0; ["l","r"].forEach((q,i)=>{ const h=hands[i],k=w[2+i]; if(k<.01) return; const Sh=S.X[bi["upperarm_"+q]],l=ar*(len(sub(jp(J0,bi["lowerarm_"+q]),jp(J0,bi["upperarm_"+q])))+len(sub(jp(J0,bi["hand_"+q]),jp(J0,bi["lowerarm_"+q])))),dx=Sh[0]-h[0]*s,dz=Sh[2]-h[2]*s; y+=k*(h[1]*s+floorHand+Math.sqrt(Math.max(9,l*l-dx*dx-dz*dz))-Sh[1]); n+=k; }); if(n){ y/=n; const k=aw*Math.min(1,n); S.X.forEach(x=>{ x[1]+=y*k; }); } }
+      legs(S,FT.map((f,i)=>{ const k=Math.max(0,Math.min(1,st[i])),q=i?"r":"l",a=bi["thigh_"+q],b=bi["calf_"+q],c2=bi["foot_"+q],l=(len(sub(jp(J0,b),jp(J0,a)))+len(sub(jp(J0,c2),jp(J0,b))))*.992,d=sub(f.p,S.X[a]),dy=Math.max(-l,Math.min(l,d[1])),fl=Math.hypot(d[0],d[2])||1,g=Math.sqrt(l*l-dy*dy)/fl,to=[S.X[a][0]+d[0]*g,S.X[a][1]+dy,S.X[a][2]+d[2]*g]; p=f.p.map((x,j)=>x+(to[j]-x)*k);
+        // the knee bends to the front of the hips, whichever way up they are, and out by as much as the movement says (more round a big belly); a straight leg's points where it says
+        const e=nrm(sub(p,S.X[a])),fr=cross(e,qrot(S.R[bi.pelvis],[1,0,0])),au=ss((len(fr)-.25)/.35)*(1-k),out=qrot(S.R[bi.pelvis],[i?-1:1,0,0]).map(x=>x*(Math.abs(f.pole[0])*1.1+(look.sex==="f"?1:.5)*Math.max(0,.5-lean)*.6)),pole=nrm(f.pole.map((x,j)=>x*(1-au)+(fr[j]+out[j])*au)); return Object.assign({},f,{p,pole}); })); const Rc=S.R[bi.spine_03],C=S.X[bi.neck_01]; ["L","R"].forEach((sd,i)=>{ const h=hands[i],q=sd.toLowerCase(),hw=Math.max(0,Math.min(1,h[12])),b=ss(h[13]),kh=bi["hand_"+q],W0=S.X[kh].slice(),E0=S.X[bi["lowerarm_"+q]],Sh=S.X[bi["upperarm_"+q]],mixV=(a,b2)=>a.map((x,j)=>x*(1-hw)+b2[j]*hw),V=o=>nrm(mixV(qrot(Rc,h.slice(o,o+3)),h.slice(o,o+3)));
+        const T=mixV(addv(C,qrot(Rc,h.slice(0,3).map(x=>x*s))),[h[0]*s,Math.max(h[1],hw>.001?20*Math.min(1,(1-hw)*2.5):0,off(i?"hr":"hl",i,2.5))*s+floorHand,h[2]*s]),pl0=nrm(sub(E0,Sh.map((x,j)=>(x+W0[j])/2))),pl=nrm(pl0.map((x,j)=>x*(1-b)+V(3)[j]*b)),M=addv(Sh,qrot(Rc,[(i?-1:1)*14*s,-24*s,22*s])),Wt=T.map((x,j)=>(1-b)*(1-b)*W0[j]+2*b*(1-b)*(M[j]*(1-hw)+(W0[j]+x)/2*hw)+b*b*x);
+        if(b>.001) actArm(S,sd,Wt,pl,V(6),V(9),ss(b*1.15),ss(b*8)*(1-hw),hw); }); };
+    // the centre of mass over what carries the body, found in a few rounds: arms and legs weigh, and they stay where they are
+    const pts=FT.map((f,i)=>f.ball.map((x,j)=>x-f.hd[j]*p.home[i].lb*.45*(1-Math.min(1,Math.max(0,feet[i][4])/25)))).concat(hands.map(h=>[h[0]*s,0,h[2]*s])),W=w.reduce((a,x)=>a+x,0)||1,tx=pts.reduce((a,q,i)=>a+q[0]*w[i],0)/W,tz=pts.reduce((a,q,i)=>a+q[2]*w[i],0)/W;
+    put(); if(hc<1) for(let it=0;it<3;it++){ const m=com(S),nk=g("nk"),n0=S.X[bi.neck_01]; sh=[sh[0]+((tx-m[0])*(1-nk[0])+-n0[0]*nk[0])*(1-hc),0,sh[2]+((tz-m[2])*(1-nk[0])+(nk[1]*s-n0[2])*nk[0])*(1-hc)]; put(); }
+    const sp=g("sp")[0]; if(Math.abs(sp%360)>.01){ const q=yq(sp),z=g("cz")[0]*s; S.X=S.X.map(x=>{ const o=qrot(q,[x[0],x[1],x[2]-z]); return [o[0],o[1],o[2]+z]; }); S.R=S.R.map(r=>qmul(q,r)); }
+    lastTargets={L:S.X[bi.hand_l].slice(),R:S.X[bi.hand_r].slice()}; return S; }
+  // from one skeleton to another: every bone turns the short way, the hips move straight
+  function mixS(A,B,k){ if(k<=0) return A; if(k>=1) return B; const nb=data.nb,loc=(S,j)=>data.par[j]<0?S.R[j]:qmul(qcon(S.R[data.par[j]]),S.R[j]),R=new Array(nb),X=new Array(nb),rt=data.bi.pelvis;
+    for(let j=0;j<nb;j++){ const p=data.par[j],l=qlerp(loc(A,j),loc(B,j),k); if(p<0){ R[j]=l; X[j]=A.X[j].map((x,c)=>x+(B.X[j][c]-x)*k); } else { R[j]=qmul(R[p],l); X[j]=addv(X[p],qrot(R[p],sub(jp(J0,j),jp(J0,p)))); } }
+    const d=[0,1,2].map(c=>A.X[rt][c]+(B.X[rt][c]-A.X[rt][c])*k-X[rt][c]); for(let j=0;j<nb;j++) X[j]=addv(X[j],d); return {R,X}; }
   // two-bone arm IK toward a wrist target, the elbow pointing toward pole, by weight b (0 hanging … 1 posed)
   // the shoulder girdle takes part of a raised arm, as the shoulder blade does (it turns about a third as far as the arm
   // once the arm is up): an eighth at the collarbone (the shoulder bone that carries the deltoid stays with it; turning it
@@ -788,10 +935,9 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
       tg[sd]=addv(T,W.map((x,i)=>x-Wt[i])); handTo(S,sd,hd,pn,ss(b*1.15)); });
     lastTargets=tg; }
   // the standing pose for the current state: parent-relative turns, the pelvis over the loaded foot, the arms hanging
-  let FW=0;   // how far a poked arm's flex has come (it closes the fists)
   function stand(){ const I=idl,nb=data.nb,L=new Array(nb).fill(null).map(()=>[0,0,0,1]),w=I.w,bi=data.bi,s=H/170;
     const hx=jp(J0,bi.thigh_l)[0], br=Math.sin(I.breath*2*Math.PI/4.4);
-    const pb=Math.max(I.pose?I.pose.b:0,FW),PP=FW>0?POSES.frontDoubleBiceps:I.pose&&I.pose.P,lk=PP&&PP.look||I.look,look=I.look.map((x,i)=>x+(lk[i]-x)*(I.pose?pb:0)); L[bi.pelvis]=qmul(qaa([0,1,0],I.pose?I.pose.psi:0),qaa([0,0,1],-w*4.5));                                    // the pelvis drops on the free side
+    const pb=I.pose?I.pose.b:0,PP=I.pose&&I.pose.P,lk=PP&&PP.look||I.look,look=I.look.map((x,i)=>x+(lk[i]-x)*(I.pose?pb:0)); L[bi.pelvis]=qmul(qaa([0,1,0],I.pose?I.pose.psi:0),qaa([0,0,1],-w*4.5));                                    // the pelvis drops on the free side
     L[bi.spine_01]=qaa([0,0,1],w*2.6); L[bi.spine_02]=qmul(qaa([0,0,1],w*1.8),qaa([1,0,0],-1.2*br)); L[bi.spine_03]=qaa([1,0,0],-.6*br);   // the trunk tilts back so the head stays level; the chest rises with each breath
     L[bi.neck_01]=qmul(qaa([0,1,0],look[0]*.35),qaa([1,0,0],look[1]*.4));
     L[bi.Head]=qmul(qaa([0,1,0],look[0]*.65),qaa([1,0,0],look[1]*.6));
@@ -801,7 +947,7 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
     const FV=I.pose&&I.pose.fight?I.pose.V:null; if(FV){ const yq=a=>qaa([0,1,0],a),xq=a=>qaa([1,0,0],a),zq=a=>qaa([0,0,1],a),t3=(y,x,z)=>qmul(yq(y),qmul(xq(x),zq(z)));   // the hips turn, the spine adds the chest's turn and the lean (read ahead, not from the turned hips); the head stays on the opponent, the chin down
       const hr=-FV.hy*R3,lx=FV.ln*Math.cos(hr)+FV.sd*Math.sin(hr),lz=-FV.sd*Math.cos(hr)+FV.ln*Math.sin(hr); L[bi.pelvis]=qmul(yq(I.pose.psi+FV.hy),qmul(xq(lx*.3),zq(lz*.3)));
       [["spine_01",.2],["spine_02",.26],["spine_03",.24]].forEach(([n,k])=>{ L[bi[n]]=t3(FV.cy/3,lx*k-(n==="spine_01"?0:br*.6),lz*k); });
-      const ty=-(FV.hy+FV.cy),b1=I.pose.b,px=(8*b1-FV.ln*.8); L[bi.neck_01]=qmul(yq(ty*.42),xq(px*.42)); L[bi.Head]=qmul(yq(ty*.58),qmul(xq(px*.58),zq(FV.sd*.5))); }
+      const tw=-(FV.hy+FV.cy),lim=Math.max(-68,Math.min(68,tw)),ty=tw>95?68-136*ss((tw-95)/50):lim,b1=I.pose.b,px=(8*b1-FV.ln*.8); L[bi.neck_01]=qmul(yq(ty*.42),xq(px*.42)); L[bi.Head]=qmul(yq(ty*.58),qmul(xq(px*.58),zq(FV.sd*.5))); }
     const S=fk(L,[0,FV?-FV.dr:-Math.abs(w)*.4-(pb>0&&I.pose?(PP.drop||0)*s*pb:0),0]);
     // the arms hang: goals in the chest's frame, so they ride along as the trunk sways
     const Rc=S.R[bi.spine_03];
@@ -814,37 +960,35 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
   // (together about 36° of nodding or turning), so a reaction never kinks it or overstretches the throat
   const qang=q=>2*Math.acos(Math.min(1,Math.abs(q[3])))*180/Math.PI;
   function neckLimit(L){ const bi=data.bi; [["neck_01",14],["Head",18]].forEach(([n,m])=>{ const k=bi[n],a=qang(L[k]); if(a>m) L[k]=qlerp([0,0,0,1],L[k],m/a); }); }
-  const NECK={has:k=>/^(neck_01|Head)$/.test(data.names[k])};
-  const UPPER=()=>data._upper||(data._upper=new Set(data.sub[data.bi.spine_01]));
   // the pose now: standing at ease, a running reaction blended on the upper body (the legs keep standing), the flex,
   // then the feet where they stand
   // a hanging hand keeps the room it has beside its thigh at rest: when the hip comes out over the loaded leg, or the thigh
   // swings out in a step, the arm hangs a little further out (AWAY), so it brushes past and never goes in
   const AWAY={L:0,R:0}; let ROOM={key:null};
   function handRoom(S,sd){ const q=sd.toLowerCase(),g=n=>S.X[data.bi[n+"_"+q]],A=g("thigh"),B=g("calf"),d=sub(B,A),L=dot(d,d); let m=1e9; ["hand","thumb_02","index_03","middle_02","ring_03","pinky_03"].forEach(n=>{ const p=g(n),t=Math.max(0,Math.min(1.1,dot(sub(p,A),d)/L)); m=Math.min(m,len(sub(p,addv(A,d.map(x=>x*t))))-(n==="hand"?1.5:0)); }); return m; }
-  function poseAt(time){ if(ROOM.key!==J0){ const keep=[idl,react,hitL]; ROOM={key:J0,L:0,R:0}; idleReset(); react=null; hitL=null; AWAY.L=AWAY.R=0; const S=poseNow(time); ["L","R"].forEach(sd=>{ ROOM[sd]=handRoom(S,sd); }); [idl,react,hitL]=keep; if(!idl) idleReset(); }
+  function poseAt(time){ if(idl&&idl.pose&&idl.pose.act&&ROOM.key===J0) return poseNow(time); if(ROOM.key!==J0){ const keep=[idl,hitL]; ROOM={key:J0,L:0,R:0}; idleReset(); hitL=null; AWAY.L=AWAY.R=0; const S=poseNow(time); ["L","R"].forEach(sd=>{ ROOM[sd]=handRoom(S,sd); }); [idl,hitL]=keep; if(!idl) idleReset(); }
     AWAY.L=AWAY.R=0; let S=poseNow(time); for(let it=0;it<3;it++){ let more=false; ["L","R"].forEach(sd=>{ const k=idl.pose?1-idl.pose.b:1,q=sd.toLowerCase(),out=ROOM[sd]-handRoom(S,sd)+(idl.pose&&idl.pose.fight?2.5*ss(idl.pose.e*4)*ss((idl.pose.end-idl.pose.e)*4):0); if(out>.15&&k>.35){ AWAY[sd]=Math.min(.4,AWAY[sd]+1.15*out/len(sub(S.X[data.bi["middle_02_"+q]],S.X[data.bi["upperarm_"+q]]))); more=true; } }); if(!more) break; S=poseNow(time); }
     return S; }
-  function poseNow(time){ let fw=0; if(react&&react.flex){ const e=time-react.start,x=Math.min(e/.6,(react.dur-e)/.6); fw=e>react.dur?0:ss(x); } FW=fw; const S1=stand(); FW=0; let S=S1;
-    if(react){ const e=time-react.start,inn=.1,out=.3,w=Math.max(0,Math.min(1,e/inn,(react.dur-e)/out));
-      if(e>react.dur) react=null;
-      else if(!react.flex) { const sm=sample(react.clip,e,false),up=UPPER(),L=S.R.map((q,k)=>data.par[k]<0?q:qmul(qcon(S.R[data.par[k]]),q));
-        for(const k of up) L[k]=qlerp(L[k],sm.L[k],w*(k===data.bi.spine_01||NECK.has(k)?.6:1));
-        neckLimit(L);
-        const X0=S.X[data.bi.root],R0=S.R[data.bi.root],nb=data.nb,R=new Array(nb),X=new Array(nb);
-        for(let k=0;k<nb;k++){ const p=data.par[k]; if(p<0){ R[k]=R0; X[k]=X0; } else { R[k]=qmul(R[p],L[k]); X[k]=addv(X[p],qrot(R[p],sub(jp(J0,k),jp(J0,p)))); } }
-        S={R,X}; } }
-    if(fw>0) flex(S,fw);
-    flexW=flexNow(fw);
-    if(idl.pose&&idl.pose.b>0&&!(fw>0)) (idl.pose.fight?fightArms(S,idl.pose):poseArms(S,idl.pose.P,idl.pose.b));
+  // a movement of the whole body comes in from standing (or from wherever a tap caught it, with a small hop when the feet
+  // have to get there) and goes back to standing
+  function actNow(time){ const p=idl.pose,e=p.e,I=idl,a=p.snap?0:ss(e/.22),z=ss((p.end-e)/.26),stands=w=>{ idl=Object.assign({},I,{pose:null,step:-1,w,feet:p.home.map(q=>({p:q.at,yaw:q.yaw}))}); const h=hitL; hitL=null; const S=poseNow(time); hitL=h; idl=I; return S; }; let S=actPose(p);
+    if(!p.snap&&a<1) S=mixS(stands(p.w0*(1-a)),S,a);
+    if(p.snap&&!(p.snap.t>=1)){ { let far=0,y=0; const T=takeOver(p,S),a=ss(T.t); S={R:T.R,X:T.X}; p.snap.t=T.t; p.home.forEach((q,i)=>{ const k=i?"r":"l",A=p.snap.X[data.bi["foot_"+k]],F=S.X[data.bi["foot_"+k]],O=S.X[data.bi["ball_"+k]]; far=Math.max(far,Math.hypot(A[0]-q.at[0],A[2]-q.at[2])); y=Math.max(y,q.floor-O[1],q.floor+q.hb-F[1]-2); }); y+=Math.sin(Math.PI*a)*Math.min(5,far*.5)*H/170; S.X.forEach(x=>{ x[1]+=y; }); } }
+    if(z<1) S=mixS(stands(0),S,z); return S; }
+  // what each movement tenses, while it lasts
+  const ACTFLEX={squatJump:{quads:1,calf:.6},calfHops:{calf:1},pushups:{chest:.9,arms:.6,delt:.5},press:{delt:1,arms:.6},raises:{delt:1},fly:{delt:.8,lats:.5},pulldown:{lats:1,arms:.6},curls:{arms:1,forearm:.7},extension:{arms:1},wrists:{forearm:1},sideLunge:{quads:.8},airplane:{quads:.4},footwork:{arms:.6,delt:.6},headspin:{delt:.6}};
+  const actFlex=p=>{ const k=.85*ss(p.e/.5)*ss((p.end-p.e)/.5),o={},m=ACTFLEX[p.name]||{}; Object.keys(m).forEach(g=>{ o[g]=m[g]*k; }); return o; };
+  function poseNow(time){ if(idl.pose&&idl.pose.act){ let S=actNow(time); flexW=actFlex(idl.pose); if(hitL) recoil(S,time); return S; } const S=stand(); flexW=flexNow();
+    if(idl.pose&&idl.pose.b>0) (idl.pose.fight?fightArms(S,idl.pose):poseArms(S,idl.pose.P,idl.pose.b));
     const lw=hitL?recoil(S,time):0;
     // balance: the body above the feet moves so its centre of mass is over mid-foot (3 cm in front of the ankle), between
     // the feet by how the weight is shared, over the loaded foot when it is all on one leg; then the legs reach the feet
-    const F=idl.feet,c=com(S),wl=Math.max(0,Math.min(1,(1+idl.w)/2+(hitL&&hitL.kind==="leg"?(hitL.side==="l"?-.45:.45)*Math.max(0,lw):0))); let tx=F[1].p[0]+(F[0].p[0]-F[1].p[0])*wl+3*H/170*Math.sin((idl.pose?idl.pose.psi:0)*R3),fy=(idl.pose?idl.pose.psi:0)*R3,tz=F[1].p[2]+(F[0].p[2]-F[1].p[2])*wl+3*H/170*Math.cos(fy);
+    const F=idl.feet,c=com(S),wl0=Math.max(0,Math.min(1,(1+idl.w)/2)),hs=hitL&&!(idl.pose&&idl.pose.fight)?hitL:null,wl=hs&&hs.kind==="leg"?wl0+((hs.side==="l"?.06:.94)-wl0)*lw*.92:wl0; let tx=F[1].p[0]+(F[0].p[0]-F[1].p[0])*wl+3*H/170*Math.sin((idl.pose?idl.pose.psi:0)*R3),fy=(idl.pose?idl.pose.psi:0)*R3,tz=F[1].p[2]+(F[0].p[2]-F[1].p[2])*wl+3*H/170*Math.cos(fy);
     // (a fighter's weight is over the middle of each foot, and over its ball when the heel is up, whichever way the foot has turned)
     if(idl.pose&&idl.pose.fight){ const b=idl.pose.b,q=[0,2].map(k=>F.map(f=>f.p[k]+f.fb*(k?Math.cos(f.yaw*R3):Math.sin(f.yaw*R3)))); tx+=(q[0][1]+(q[0][0]-q[0][1])*wl-tx)*b; tz+=(q[1][1]+(q[1][0]-q[1][1])*wl-tz)*b; }
+    if(hs&&hs.sway){ tx+=hs.d[0]*hs.sway*H/170; tz+=hs.d[2]*hs.sway*H/170; }
     S.X.forEach(x=>{ x[0]+=tx-c[0]; x[2]+=tz-c[2]; }); Object.values(lastTargets).forEach(x=>{ x[0]+=tx-c[0]; x[2]+=tz-c[2]; });
-    const S0=idl.pose&&idl.pose.fight&&F.some(f=>f.air)?{X:S.X.map(x=>x.slice()),R:S.R.slice()}:null,feet=()=>F.map((f,i)=>{ const o=Object.assign({p:f.p,r:qaa([0,1,0],f.yaw)},f.heel?{tk:0,hd:[Math.sin(f.yaw*R3),0,Math.cos(f.yaw*R3)]}:{}); if(!(idl.pose&&idl.pose.fight)) return o; o.pole=f.pole; const A=f.air; if(!A&&!(f.lift>.01)) return o;
+    const S0=idl.pose&&idl.pose.fight&&F.some(f=>f.air)?{X:S.X.map(x=>x.slice()),R:S.R.slice()}:null,up=hs&&hs.lift?4.5*H/170*hs.lift*(1-ss(((hs.side==="l"?wl:1-wl)-.12)/.3)):0,feet=()=>F.map((f,i)=>{ const o=Object.assign({p:up&&i===(hs.side==="l"?0:1)?[f.p[0],f.p[1]+up,f.p[2]]:f.p,r:qaa([0,1,0],f.yaw)},f.heel?{tk:0,hd:[Math.sin(f.yaw*R3),0,Math.cos(f.yaw*R3)]}:{}); if(!(idl.pose&&idl.pose.fight)) return o; o.pole=f.pole; const A=f.air; if(!A&&!(f.lift>.01)) return o;
       // a foot in the air: it leaves the floor as it stood on its ball, and in a kick it goes with its hip, no further than the leg reaches
       const d0=[Math.sin(f.yaw*R3)*Math.cos(f.pt),-Math.sin(f.pt),Math.cos(f.yaw*R3)*Math.cos(f.pt)]; if(!A) return {p:f.p,r:footAim(d0),hd:d0,pole:f.pole,fly:{a:Math.min(.5,f.lift/8),toe:f.pt}};
       const q=i?"r":"l",h=S.X[data.bi["thigh_"+q]],lg=.985*(len(sub(jp(J0,data.bi["calf_"+q]),jp(J0,data.bi["thigh_"+q])))+len(sub(jp(J0,data.bi["foot_"+q]),jp(J0,data.bi["calf_"+q])))),m=len(A.o),t=addv(h,A.o.map(x=>x*Math.min(1,lg/m))),mix=(x,y)=>x.map((v,c)=>v+(y[c]-v)*A.a),d=nrm(mix(d0,nrm(A.t)));
@@ -882,9 +1026,9 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
       else if(/^thigh_/.test(b)){ const a=axis(bi["thigh_"+sd],bi["calf_"+sd],p); if(a.r[2]>-1) put("quads",a.r.map(x=>x*.05*bell(a.u,.45,.3)*Math.min(1,(a.r[2]+1)/4))); }
       else if(/^calf_/.test(b)){ const a=axis(bi["calf_"+sd],bi["foot_"+sd],p); if(a.r[2]<1) put("calf",a.r.map(x=>x*.05*bell(a.u,.3,.2)*Math.min(1,(1-a.r[2])/4))); } }
     return O; }
-  // how tensed each group is now: the pose being held (by how far into it), and the arm flex
-  function flexNow(fw){ const w={},p=idl&&idl.pose; if(p&&p.b>0){ const m=FLEXMIX[p.name]||{}; Object.keys(m).forEach(g=>{ w[g]=(w[g]||0)+m[g]*p.b; }); }
-    if(fw>0){ w.arms=Math.max(w.arms||0,fw); w.forearm=Math.max(w.forearm||0,.6*fw); w.delt=Math.max(w.delt||0,.6*fw); } return w; }
+  // how tensed each group is now: the pose being held, by how far into it
+  function flexNow(){ const w={},p=idl&&idl.pose; if(p&&p.b>0){ const m=FLEXMIX[p.name]||{}; Object.keys(m).forEach(g=>{ w[g]=(w[g]||0)+m[g]*p.b; }); }
+    return w; }
   function skin(S,raw){ const nb=data.nb,DQ=new Float32Array(nb*8),fx=FLEX&&flexW?Object.keys(flexW).filter(g=>flexW[g]>.001&&FLEX[g]):[];
     for(let k=0;k<nb;k++){ const q=S.R[k],j=jp(J0,k),r=qrot(q,j),t=[S.X[k][0]-r[0],S.X[k][1]-r[1],S.X[k][2]-r[2]],d=qmul([t[0],t[1],t[2],0],q);
       DQ.set([q[0],q[1],q[2],q[3],d[0]/2,d[1]/2,d[2]/2,d[3]/2],k*8); }
@@ -909,7 +1053,7 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
     if(MU.v.length){ even(P,MU,MU.b); const {v:vs,w,d,q,b,f}=MU,up=qrot(S.R[data.bi.spine_03],[0,1,0]),
       hi=["l","r"].map(s=>1-(1-MUSH.hi)*ss((dot(nrm(sub(S.X[data.bi["lowerarm_"+s]],S.X[data.bi["upperarm_"+s]])),up)-MUSH.c0)/(.9-MUSH.c0)));   // the arm raised past level: less of the relief, which would fold over itself there
       for(let i=0;i<vs.length;i++){ const v=3*vs[i],h=hi[Q[v]>=0?0:1]*MUSH.dk,m=MU.m,g=Math.max(0,(hi[Q[v]>=0?0:1]-MUSH.hi)/(1-MUSH.hi)),r=qrot([q[4*i],q[4*i+1],q[4*i+2],q[4*i+3]],[d[3*i]*h+m[3*i]*g,d[3*i+1]*h+m[3*i+1]*g,d[3*i+2]*h+m[3*i+2]*g]),k=w[i]; for(let c=0;c<3;c++) P[v+c]+=(b[v+c]+r[c]-P[v+c])*k+f[3*i+c]; } }
-    if(!raw) foldAdd(S); }
+    if(!raw){ foldAdd(S); if(hitL&&!figSrc) dent(S); } }
   // the folds of the armpit with the arm down: the chest muscle in front and the back's behind run over onto the upper
   // arm, down to the armpit's height (75.7% of the height in men, 76.3% in women: ANSUR II's axilla height); the bones alone
   // left a notch there that reached up to the shoulder. Worked out once per body with the arm hanging: the line where arm
@@ -1159,8 +1303,10 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
   // silhouette reads without an outline ----
   const VS="attribute vec3 p;attribute vec3 n;attribute vec3 c;attribute vec3 gf;uniform mat4 PV;uniform mat3 R;uniform vec3 O;varying vec3 vn;varying vec3 vw;varying vec3 vc;varying vec3 vg;void main(){vw=R*(p-O);vn=R*n;vc=c;vg=gf;gl_Position=PV*vec4(vw,1.0);}".replace("void main","invariant gl_Position;void main");
   const HP="#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n";
-  const LIT="uniform vec3 eye;uniform float dk;vec3 lit(vec3 c,vec3 N,vec3 w,float gl){vec3 V=normalize(eye-w),K=normalize(vec3(-.62,.66,.46)),F=normalize(vec3(.8,.12,.45));float nv=dot(N,V);if(nv<-.45)N=-N;else if(nv<0.)N=normalize(N-V*nv);float k=clamp((dot(N,K)+.22)/1.22,0.,1.),f=max(dot(N,F),0.),s=.5+.5*N.y,r=pow(1.-max(dot(N,V),0.),3.);vec3 a=c*c*(mix(.13,.31,s)+.76*k*k*(1.5-.5*k)+.12*f);a+=gl*pow(max(dot(N,normalize(K+V)),0.),28.);a=mix(a,dk>.5?a+vec3(.10)*s:a*.55,r*(dk>.5?1.:.75));return sqrt(clamp(a,0.,1.));}";
-  const FS=HP+"varying vec3 vn;varying vec3 vw;varying vec3 vc;varying vec3 vg;uniform vec3 bc;"+LIT+"void main(){vec3 c=vg.x<-.5?vc:mix(bc,vc,smoothstep(.22,.78,vg.x));c*=1.-.55*max(vg.y,0.)+.14*max(-vg.y,0.);gl_FragColor=vec4(lit(c,normalize(vn),vw,.025),1.0);}";
+  const LIT="uniform vec3 eye;uniform float dk;vec3 lit(vec3 c,vec3 N,vec3 w,float gl){vec3 V=normalize(eye-w),K=normalize(vec3(-.62,.66,.46)),F=normalize(vec3(.8,.12,.45));float nv=dot(N,V);if(nv<-.45)N=-N;else if(nv<0.)N=normalize(N-V*nv);float k=clamp((dot(N,K)+.22)/1.22,0.,1.),f=max(dot(N,F),0.),s=.5+.5*N.y,r=pow(1.-max(dot(N,V),0.),3.);vec3 a=c*c*(mix(.13,.31,s)+.76*k*k*(1.5-.5*k)+.12*f);a+=gl*pow(max(dot(N,normalize(K+V)),0.),28.);a=mix(a,dk>.5?a+vec3(.10)*s:a*.55,r*(dk>.5?1.:.75));return sqrt(clamp(a,0.,1.));}"+
+    // a tap: a glow at the spot and a ring running out from it over the skin (tap: where it is now, and how long ago)
+    "uniform vec4 tap;uniform vec3 tapc;vec3 touched(vec3 c,vec3 w){if(tap.w<=0.)return c;float d=distance(w,tap.xyz),x=(d-1.5-tap.w*14.)/(.55+tap.w*1.6);return mix(c,tapc,clamp(.8*exp(-x*x)*(1.-smoothstep(.2,.7,tap.w))+.6*exp(-d*d/5.)*exp(-tap.w*5.),0.,.85));}";
+  const FS=HP+"varying vec3 vn;varying vec3 vw;varying vec3 vc;varying vec3 vg;uniform vec3 bc;"+LIT+"void main(){vec3 c=vg.x<-.5?vc:mix(bc,vc,smoothstep(.22,.78,vg.x));c*=1.-.55*max(vg.y,0.)+.14*max(-vg.y,0.);gl_FragColor=vec4(touched(lit(c,normalize(vn),vw,.025),vw),1.0);}";
   // ---- the muscles: each one drawn over the skin as its own sheet of fibre bundles (c across, l along; see muscles.py),
   // a rounded belly with a groove at its edge, pale tendon at its ends, the bundles running from origin to insertion, or
   // slanting onto a middle tendon where the muscle is feathered. How deep the grooves and bundles are follows the body-fat
@@ -1187,7 +1333,7 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
       if(bx>.5){ float tc_=clamp(ec/(W*.5),0.,1.),tl=clamp(el/(L*.5),0.,1.); top=(1.-pow(1.-tc_,3.))*(1.-pow(1.-tl,3.)); gr=1.-(1.-exp(-ec/(.03*W+.2)))*(1.-exp(-el/(.03*W+.2))); }
       vec3 mc=bc*(1.-.07*D),tc=bc*(1.+.02*D),fc=mix(mix(mc,bc,col.a),col.rgb,col.a*(1.-.2*cr)); fc*=1.-(.2+.06*col.a)*Fd*cr-.09*Fd*(sec*smoothstep(.5,1.,abs(s2))+sed*smoothstep(.5,1.,abs(s3)))+.1*Fd*(id-.5);
       vec3 cc=mix(mix(tc,col.rgb,col.a*.16),fc,mu)*(1.-(.12+.5*D)*gr)*(1.+D*(.34*top-.24));
-      gl_FragColor=vec4(lit(cc,Nb,vw,.03+.07*D),1.)*cov; }`;
+      gl_FragColor=vec4(touched(lit(cc,Nb,vw,.03+.07*D),vw),1.)*cov; }`;
   const FASC=1.05;   // the bundles' least width, cm
   let mprog=null,MU_={},MA={},MB=null,MC=null,derivs=false;
   const layerOn=()=>!!(derivs&&mdl&&(mdl.base0||mdl).mus);
@@ -1202,11 +1348,13 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
       const st=ix.length; m.at.forEach(i=>{ const v=at(i); for(let j=cnt[v];j<cnt[v+1];j++){ const f=3*li[j],x=F.ix[f],y=F.ix[f+1],w=F.ix[f+2]; if(x===v&&mark[x]===k&&mark[y]===k&&mark[w]===k) ix.push(x,y,w); } });
       ms.push({s,st,n:ix.length-st,m}); });
     return F.sheet={slots,ix:Uint16Array.from(ix),ms}; }
-  function drawMuscles(v,dk){ if(!layerOn()||!MC) return; if(!mprog){ mprog=gl.createProgram(); gl.attachShader(mprog,sh(gl.VERTEX_SHADER,MVS)); gl.attachShader(mprog,sh(gl.FRAGMENT_SHADER,MFS)); gl.linkProgram(mprog); ["PV","R","O","bc","eye","dk","col","q","z","df","bz"].forEach(u=>{ MU_[u]=gl.getUniformLocation(mprog,u); }); ["p","n","m","a"].forEach(a=>{ MA[a]=gl.getAttribLocation(mprog,a); }); MB=null; }
+  function touchAt(u){ const h=!figSrc&&hitL; if(!h||!(h.e>0)||h.e>.8) return gl.uniform4f(u.tap,0,0,0,0); const O=ctrNow(),R=rot(),q=[0,1,2].map(c=>h.T.reduce((a,v,i)=>a+h.b[i]*P[3*v+c],0)-O[c]);
+    gl.uniform4f(u.tap,...[0,1,2].map(c=>R[c]*q[0]+R[3+c]*q[1]+R[6+c]*q[2]),h.e); gl.uniform3fv(u.tapc,new Float32Array(rgb(getComputedStyle(document.documentElement).getPropertyValue("--grad-a")||"#f26a00"))); }
+  function drawMuscles(v,dk){ if(!layerOn()||!MC) return; if(!mprog){ mprog=gl.createProgram(); gl.attachShader(mprog,sh(gl.VERTEX_SHADER,MVS)); gl.attachShader(mprog,sh(gl.FRAGMENT_SHADER,MFS)); gl.linkProgram(mprog); ["PV","R","O","bc","eye","dk","col","q","z","df","bz","tap","tapc"].forEach(u=>{ MU_[u]=gl.getUniformLocation(mprog,u); }); ["p","n","m","a"].forEach(a=>{ MA[a]=gl.getAttribLocation(mprog,a); }); MB=null; }
     const ms=sheets().ms,K=packsOf(fineOf(mdl)); if(!K.nx) return; if(!MB||MB.of!==K){ if(MB) ["p","n","m","a","ix"].forEach(b=>gl.deleteBuffer(MB[b])); MB={of:K,p:gl.createBuffer(),n:gl.createBuffer(),m:gl.createBuffer(),a:gl.createBuffer(),ix:gl.createBuffer()}; gl.bindBuffer(gl.ARRAY_BUFFER,MB.a); gl.bufferData(gl.ARRAY_BUFFER,K.al,gl.STATIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER,MB.m); gl.bufferData(gl.ARRAY_BUFFER,K.cl,gl.STATIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,MB.ix); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,K.ix,gl.STATIC_DRAW); K.dirty=true; }
     if(K.dirty){ gl.bindBuffer(gl.ARRAY_BUFFER,MB.p); gl.bufferData(gl.ARRAY_BUFFER,K.p,gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER,MB.n); gl.bufferData(gl.ARRAY_BUFFER,K.nx,gl.DYNAMIC_DRAW); K.dirty=false; }
     gl.useProgram(mprog); gl.uniformMatrix4fv(MU_.PV,false,new Float32Array(v.PV)); gl.uniformMatrix3fv(MU_.R,false,new Float32Array(rot())); gl.uniform3fv(MU_.O,new Float32Array(ctrNow())); gl.uniform3fv(MU_.eye,new Float32Array(v.eye)); gl.uniform1f(MU_.dk,dk?1:0);
-    gl.uniform3fv(MU_.bc,new Float32Array(rgb(getComputedStyle(document.documentElement).getPropertyValue("--av-base")||"#c9c9d0")));
+    touchAt(MU_); gl.uniform3fv(MU_.bc,new Float32Array(rgb(getComputedStyle(document.documentElement).getPropertyValue("--av-base")||"#c9c9d0")));
     [["p",3],["n",3],["m",4],["a",1]].forEach(([a,z])=>{ gl.bindBuffer(gl.ARRAY_BUFFER,MB[a]); gl.enableVertexAttribArray(MA[a]); gl.vertexAttribPointer(MA[a],z,gl.FLOAT,false,0,0); });
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,MB.ix); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA); gl.depthFunc(gl.LEQUAL);
     ms.forEach((e,k)=>{ const m=e.m,[st,n]=K.runs[k]; if(!n) return;
@@ -1216,32 +1364,35 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
   // ---- the skin over the muscles: a thin grey sheet one looks through, clearest where it faces the eye and closing toward the
   // outline. Its depth goes down first, so only the layer nearest the eye is drawn and an arm before the chest does not double ----
   const SVS="attribute vec3 p;attribute vec3 n;attribute vec3 c;varying vec3 vc;attribute float a;uniform mat4 PV;uniform mat3 R;uniform vec3 O;uniform vec3 eye;uniform float bz;varying vec3 vn;varying vec3 vw;varying float va;invariant gl_Position;void main(){va=a;vc=c;vw=R*(p-O);vn=R*n;gl_Position=PV*vec4(vw,1.0);vec4 q=PV*vec4(vw+normalize(eye-vw)*bz,1.0);gl_Position.z=q.z/q.w*gl_Position.w;}";
-  const SFS=HP+"varying vec3 vn;varying vec3 vw;varying float va;varying vec3 vc;uniform vec3 bc;uniform vec4 op;"+LIT+"void main(){if(va<.02)discard;vec3 N=normalize(vn),V=normalize(eye-vw);float e=pow(1.-clamp(abs(dot(N,V)),0.,1.),2.2),k=va*mix(op.x,op.y,e);vec3 c=lit(mix(bc,vc,op.w),N,vw,0.),K=normalize(vec3(-.62,.66,.46));float g=op.z*va*.16*pow(max(dot(N,normalize(K+V)),0.),22.);gl_FragColor=vec4(c*k+g,min(1.,k+g));}";
+  const SFS=HP+"varying vec3 vn;varying vec3 vw;varying float va;varying vec3 vc;uniform vec3 bc;uniform vec4 op;"+LIT+"void main(){if(va<.02)discard;vec3 N=normalize(vn),V=normalize(eye-vw);float e=pow(1.-clamp(abs(dot(N,V)),0.,1.),2.2),k=va*mix(op.x,op.y,e);vec3 c=touched(lit(mix(bc,vc,op.w),N,vw,0.),vw),K=normalize(vec3(-.62,.66,.46));float g=op.z*va*.16*pow(max(dot(N,normalize(K+V)),0.),22.);gl_FragColor=vec4(c*k+g,min(1.,k+g));}";
   // how transparent the person wants the skin: 0 solid, SKIN.std as designed, 1 no skin. Toward solid the muscles' colours
   // and the hollows between them, which it hides, come onto the skin itself (skinSolid: how much of them; SC: its colours)
   let skinT=SKIN.std,SC=null,scDirty=false; const skinSolid=()=>Math.max(0,1-skinT/SKIN.std);
   const skinOp=()=>{ const f=SKIN.op+SKIN.fat*(1-lean),s=skinSolid(),u=Math.min(1,(1-skinT)/(1-SKIN.std)); return s>0?[f+(1-f)*s,SKIN.rim+(1-SKIN.rim)*s,1]:[f*u,SKIN.rim*u,u]; };
   function setSkin(t){ t=Math.max(0,Math.min(1,t)); if(t===skinT) return; const was=skinSolid(); skinT=t; if(gl&&part){ if(!was!==!skinSolid()){ C=colors(); upC(); } kick(); } }
   let sprog=null,SU={},SA={},SB=null;
-  function drawSkin(v,dk){ if(!layerOn()||!MC||skinT>=.999) return; const K=packsOf(fineOf(mdl)).skin; if(!K.dirty&&!SB) return; if(!sprog){ sprog=gl.createProgram(); gl.attachShader(sprog,sh(gl.VERTEX_SHADER,SVS)); gl.attachShader(sprog,sh(gl.FRAGMENT_SHADER,SFS)); gl.linkProgram(sprog); ["PV","R","O","bc","eye","dk","op","bz"].forEach(u=>{ SU[u]=gl.getUniformLocation(sprog,u); }); ["p","n","a","c"].forEach(a=>{ SA[a]=gl.getAttribLocation(sprog,a); }); SB=null; }
+  function drawSkin(v,dk){ if(!layerOn()||!MC||skinT>=.999) return; const K=packsOf(fineOf(mdl)).skin; if(!K.dirty&&!SB) return; if(!sprog){ sprog=gl.createProgram(); gl.attachShader(sprog,sh(gl.VERTEX_SHADER,SVS)); gl.attachShader(sprog,sh(gl.FRAGMENT_SHADER,SFS)); gl.linkProgram(sprog); ["PV","R","O","bc","eye","dk","op","bz","tap","tapc"].forEach(u=>{ SU[u]=gl.getUniformLocation(sprog,u); }); ["p","n","a","c"].forEach(a=>{ SA[a]=gl.getAttribLocation(sprog,a); }); SB=null; }
     if(!SB||SB.of!==K){ if(SB) ["p","n","a","c","ix"].forEach(b=>gl.deleteBuffer(SB[b])); SB={of:K}; ["p","n","a","c","ix"].forEach(b=>{ SB[b]=gl.createBuffer(); }); scDirty=true; gl.bindBuffer(gl.ARRAY_BUFFER,SB.a); gl.bufferData(gl.ARRAY_BUFFER,K.a,gl.STATIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,SB.ix); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,K.ix,gl.STATIC_DRAW); K.dirty=true; }
     if(K.dirty){ gl.bindBuffer(gl.ARRAY_BUFFER,SB.p); gl.bufferData(gl.ARRAY_BUFFER,K.p,gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER,SB.n); gl.bufferData(gl.ARRAY_BUFFER,K.n,gl.DYNAMIC_DRAW); K.dirty=false; }
     if(scDirty){ gl.bindBuffer(gl.ARRAY_BUFFER,SB.c); gl.bufferData(gl.ARRAY_BUFFER,SC||new Float32Array(K.p.length),gl.DYNAMIC_DRAW); scDirty=false; }
     gl.useProgram(sprog); gl.uniformMatrix4fv(SU.PV,false,new Float32Array(v.PV)); gl.uniformMatrix3fv(SU.R,false,new Float32Array(rot())); gl.uniform3fv(SU.O,new Float32Array(ctrNow())); gl.uniform3fv(SU.eye,new Float32Array(v.eye)); gl.uniform1f(SU.dk,dk?1:0); gl.uniform1f(SU.bz,SKIN.bz);
-    gl.uniform3fv(SU.bc,new Float32Array(rgb(getComputedStyle(document.documentElement).getPropertyValue("--av-base")||"#c9c9d0"))); gl.uniform4f(SU.op,...skinOp(),SC?skinSolid():0);
+    touchAt(SU); gl.uniform3fv(SU.bc,new Float32Array(rgb(getComputedStyle(document.documentElement).getPropertyValue("--av-base")||"#c9c9d0"))); gl.uniform4f(SU.op,...skinOp(),SC?skinSolid():0);
     [["p",3],["n",3],["a",1],["c",3]].forEach(([a,z])=>{ gl.bindBuffer(gl.ARRAY_BUFFER,SB[a]); gl.enableVertexAttribArray(SA[a]); gl.vertexAttribPointer(SA[a],z,gl.FLOAT,false,0,0); }); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,SB.ix);
     gl.colorMask(false,false,false,false); gl.drawElements(gl.TRIANGLES,K.ix.length,gl.UNSIGNED_SHORT,0); gl.colorMask(true,true,true,true);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA); gl.depthFunc(gl.LEQUAL); gl.drawElements(gl.TRIANGLES,K.ix.length,gl.UNSIGNED_SHORT,0); gl.disable(gl.BLEND); gl.depthFunc(gl.LESS); gl.disableVertexAttribArray(SA.a); gl.disableVertexAttribArray(SA.c); }
   function sh(type,src){ const s=gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s); if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
   function init(canvas){ const g=canvas.getContext("webgl",{antialias:true,alpha:true,premultipliedAlpha:true})||canvas.getContext("experimental-webgl"); if(!g) return false; gl=g; cv=canvas; pprog=null; mprog=null; MB=null; sprog=null; SB=null; derivs=!!g.getExtension("OES_standard_derivatives"); B.ix=null;   // a new context: the equipment's shader is built again on it
     prog=gl.createProgram(); gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS)); gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS)); gl.linkProgram(prog); gl.useProgram(prog);
-    ["PV","R","O","bc","eye","dk"].forEach(u=>{ U[u]=gl.getUniformLocation(prog,u); }); ["p","n","c","gf"].forEach(a=>{ A[a]=gl.getAttribLocation(prog,a); B[a]=gl.createBuffer(); }); gl.enable(gl.DEPTH_TEST); return true; }
+    ["PV","R","O","bc","eye","dk","tap","tapc"].forEach(u=>{ U[u]=gl.getUniformLocation(prog,u); }); ["p","n","c","gf"].forEach(a=>{ A[a]=gl.getAttribLocation(prog,a); B[a]=gl.createBuffer(); }); gl.enable(gl.DEPTH_TEST); return true; }
   function upload(name,arr){ gl.bindBuffer(gl.ARRAY_BUFFER,B[name]); gl.bufferData(gl.ARRAY_BUFFER,arr,gl.DYNAMIC_DRAW); }
   const upC=()=>{ if(!gl) return; upload("c",C); upload("gf",GF); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,B.ix||(B.ix=gl.createBuffer())); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,fineOf(mdl).ix,gl.STATIC_DRAW); };
   function rot(){ const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch); return [cy,sp*sy,-cp*sy, 0,cp,sp, sy,-sp*cy,cp*cy]; }
   // zm: 1 the whole body, about .2 the face; the centre moves up to the head with it
-  function ctrNow(){ if(figVB) return figVB.c.map(x=>x*figK); if(zm>=.999||!J0) return ctr; const hy=J0[3*data.bi.Head+1]+.035*H,u=Math.min(1,(1-zm)/.8); return [0,ctr[1]+(hy-ctr[1])*u,0]; }
-  function view(){ const w=cv.clientWidth||300,h=cv.clientHeight||300,asp=w/h,tf=Math.tan(14*Math.PI/180),f=1/tf,fit=figVB&&FITP&&FITP.src===figSrc?fitView(asp,f):null,dist=fit?fit.D:figVB?Math.max(figVB.h[1]*1.1/tf,Math.hypot(figVB.h[0],figVB.h[2])*1.08/(tf*asp))*figK:Math.max(H*.585/tf,RW*1.08/(tf*asp))*zm,n=dist*.3,fa=dist*2;
+  // (room: the picture steps back while a movement reaches higher or wider than a standing body, 0 … 1 eased)
+  let room={y:0,r:0};
+  function roomStep(dt){ const p=idl.pose,g=p&&p.room&&p.end-p.e>.5?p.room:p&&p.fight&&p.end-p.e>.6&&(p.name==="combo"?[]:ROUNDS[p.name]||["kick"]).some(n=>/kick|teep/i.test(n))?[0,.76*H*Math.abs(Math.sin(yaw+p.turn*R3))]:[0,0],k=1-Math.exp(-dt*7); room.y+=(Math.max(0,g[0]-(ctr[1]+H*.57))-room.y)*k; room.r+=(Math.max(0,g[1]-RW)-room.r)*k; }
+  function ctrNow(){ if(figVB) return figVB.c.map(x=>x*figK); if(zm>=.999||!J0) return room.y>.05?[ctr[0],ctr[1]+room.y/2,ctr[2]]:ctr; const hy=J0[3*data.bi.Head+1]+.035*H,u=Math.min(1,(1-zm)/.8); return [0,ctr[1]+(hy-ctr[1])*u,0]; }
+  function view(){ const w=cv.clientWidth||300,h=cv.clientHeight||300,asp=w/h,tf=Math.tan(14*Math.PI/180),f=1/tf,fit=figVB&&FITP&&FITP.src===figSrc?fitView(asp,f):null,dist=fit?fit.D:figVB?Math.max(figVB.h[1]*1.1/tf,Math.hypot(figVB.h[0],figVB.h[2])*1.08/(tf*asp))*figK:Math.max((H*.585+room.y/2)/tf+room.r*.95,(RW+room.r)*1.08/(tf*asp))*zm,n=dist*.3,fa=dist*2;
     const P4=[f/asp,0,0,0, 0,f,0,0, 0,0,(fa+n)/(n-fa),-1, 0,0,2*fa*n/(n-fa),0], M=new Array(16);
     for(let c=0;c<4;c++) for(let r=0;r<4;r++) M[c*4+r]=P4[c*4+r]+(c===3?-dist*P4[8+r]-(fit?fit.ox*P4[r]+fit.oy*P4[4+r]:0):0);
     for(let c=0;c<4;c++){ M[4*c]=vz.z*M[4*c]+vz.x*M[4*c+3]; M[4*c+1]=vz.z*M[4*c+1]+vz.y*M[4*c+3]; }
@@ -1281,7 +1432,7 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
     gl.viewport(0,0,w,h); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     const v=view(),pm=figVB?propMesh():null,dk=isDark(); drawFloor(v,pm,dk,w,h); gl.useProgram(prog); gl.uniform3fv(U.eye,new Float32Array(v.eye)); gl.uniform1f(U.dk,dk?1:0); gl.uniformMatrix4fv(U.PV,false,new Float32Array(v.PV)); gl.uniformMatrix3fv(U.R,false,new Float32Array(rot())); gl.uniform3fv(U.O,new Float32Array(ctrNow()));
     ["p","n","c","gf"].forEach(a=>{ gl.bindBuffer(gl.ARRAY_BUFFER,B[a]); gl.enableVertexAttribArray(A[a]); gl.vertexAttribPointer(A[a],3,gl.FLOAT,false,0,0); });
-    gl.uniform3fv(U.bc,new Float32Array(rgb(getComputedStyle(document.documentElement).getPropertyValue("--av-base")||"#c9c9d0")));
+    touchAt(U); gl.uniform3fv(U.bc,new Float32Array(rgb(getComputedStyle(document.documentElement).getPropertyValue("--av-base")||"#c9c9d0")));
     gl.disable(gl.CULL_FACE); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,B.ix); gl.drawElements(gl.TRIANGLES,FINE.ix.length,gl.UNSIGNED_SHORT,0); drawMuscles(v,dk); drawSkin(v,dk); drawProps(v,pm,dk); }
   // the loop: 30 poses a second while the card is on screen; the first appearance turns the body in from the side
   function loop(now){ raf=0; let more=false;
@@ -1293,7 +1444,7 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
     const live=visible&&!document.hidden&&!reduce()&&!frozen;
     if(live&&now-lastPose>=1000/FPS-2){ const dt=Math.min(.1,(now-(lastPose||now))/1000); clock+=dt; idleStep(dt); lastPose=now; pose(clock); }
     if(!live) lastPose=0;
-    draw(); if(more||live||react) raf=requestAnimationFrame(loop); }
+    draw(); if(more||live) raf=requestAnimationFrame(loop); }
   const kick=()=>{ if(!raf) raf=requestAnimationFrame(loop); };
   // ---- picking: a ray from the camera against every drawn triangle (Möller–Trumbore); the head counts as the head, the neck as the Neck ----
   // the muscle drawn at a point of a triangle (u, vv: the shares of its second and third corner): the topmost sheet there that
@@ -1303,7 +1454,7 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
     return null; }
   let lastMus=null;
   // a tap that lands between two muscles (on the breastbone, along the midline) takes the one right beside it
-  function pickAt(x,y){ const g=pickOne(x,y); if(g!==0) return g; const t0=lastTri,m0=lastMus; for(const d of [3,-3]){ const q=pickOne(x+d,y); if(q>0&&q!==HEAD) return q; } lastTri=t0; lastMus=m0; return g; }
+  function pickAt(x,y){ const g=pickOne(x,y); if(g!==0) return g; const t0=lastTri,m0=lastMus,b0=lastBar; for(const d of [3,-3]){ const q=pickOne(x+d,y); if(q>0&&q!==HEAD) return q; } lastTri=t0; lastMus=m0; lastBar=b0; return g; }
   function pickOne(x,y){ lastTri=-1; lastMus=null; let lu=0,lv=0; const v=view(),w=cv.clientWidth,h=cv.clientHeight,dx=(2*x/w-1-vz.x)/vz.z*v.asp/v.f,dy=(1-2*y/h-vz.y)/vz.z/v.f,Rm=rot(),W=new Float32Array(3*nDraw);
     const C0=ctrNow(); for(let i=0;i<nDraw;i++){ const q=3*mdl.tri[i],a=P[q]-C0[0],b=P[q+1]-C0[1],c=P[q+2]-C0[2]; W[3*i]=Rm[0]*a+Rm[3]*b+Rm[6]*c; W[3*i+1]=Rm[1]*a+Rm[4]*b+Rm[7]*c; W[3*i+2]=Rm[2]*a+Rm[5]*b+Rm[8]*c; }
     const oz=v.dist; let best=1e9,hit=-1;
@@ -1311,30 +1462,51 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
       const px=dy*e2z+e2y,py=-e2x-dx*e2z,pz=dx*e2y-dy*e2x,det=e1x*px+e1y*py+e1z*pz; if(Math.abs(det)<1e-9) continue;   // p = D × e2 with D = (dx, dy, −1)
       const inv=1/det,sx=-W[a],sy=-W[a+1],sz=oz-W[a+2],u=(sx*px+sy*py+sz*pz)*inv; if(u<-1e-5||u>1+1e-5) continue;   // a little slack, so a ray along a shared edge can't slip through
       const qx=sy*e1z-sz*e1y,qy=sz*e1x-sx*e1z,qz=sx*e1y-sy*e1x,vv=(dx*qx+dy*qy-qz)*inv; if(vv<-1e-5||u+vv>1+1e-5) continue;
-      const tt=(e2x*qx+e2y*qy+e2z*qz)*inv; if(tt>0&&tt<best){ best=tt; lastTri=i/3; lu=u; lv=vv; if(part.code[i]===HEAD) hit=HEAD; else { const f=i/3,w0=1-u-vv,S_=part.st,sv=w0*S_[2*i]+u*S_[2*i+2]+vv*S_[2*i+4],tv=w0*S_[2*i+1]+u*S_[2*i+3]+vv*S_[2*i+5]; hit=mdl.quad[4*f+(tv>=0?(sv>=0?0:1):(sv>=0?2:3))]; } } }
+      const tt=(e2x*qx+e2y*qy+e2z*qz)*inv; if(tt>0&&tt<best){ best=tt; lastTri=i/3; lu=u; lv=vv; lastBar=[1-u-vv,u,vv]; if(part.code[i]===HEAD) hit=HEAD; else { const f=i/3,w0=1-u-vv,S_=part.st,sv=w0*S_[2*i]+u*S_[2*i+2]+vv*S_[2*i+4],tv=w0*S_[2*i+1]+u*S_[2*i+3]+vv*S_[2*i+5]; hit=mdl.quad[4*f+(tv>=0?(sv>=0?0:1):(sv>=0?2:3))]; } } }
     if(lastTri>=0&&hit!==HEAD&&!mdl.part[mdl.tri[3*lastTri]]){ lastMus=muscleAt(lastTri,lu,lv); if(lastMus) hit=lastMus.g; }
     return hit; }
-  // a poke: the reaction where it landed, then the muscle's panel
-  function poke(hit){ if(reduce()||!data) return;
-    const g=NAMES[hit]||"", share=tint[g]||0, arm=/Biceps|Triceps|Forearms|Delts/.test(g);
-    const r=hit===HEAD?{clip:"hitHead"}:hit<=0?{clip:"hitChest"}:share>=.8?(arm?{flex:1,dur:2.6}:{clip:"yes",dur:1.7}):share<=0?{clip:"no",dur:1.7}:{clip:"hitChest"};
-    react={clip:r.clip,flex:!!r.flex,start:clock,dur:r.dur||(data.clips[r.clip].dur+.25)}; local(); kick(); return r.flex?"flex":r.clip; }
-  // where the poke landed: that part gives way along the poke (into the screen) and springs back, then the head turns
-  // to look at the spot. An arm swings from the shoulder, the trunk from the middle of the spine, the head from the
-  // neck; a leg can't move without lifting a foot, so the weight shifts onto the other leg instead (the feet stay put).
-  function local(){ if(lastTri<0||!mdl||!idl) return; const v=mdl.tri[3*lastTri],nm=data.names[mdl.wi[4*v]],Rm=rot();
-    const m=nm.match(/^(upperarm|lowerarm|hand|index|middle|ring|pinky|thumb)_([lr])/),lg=nm.match(/^(thigh|calf|foot|ball)_([lr])/);
+  // ---- a tap: the spot itself answers at once (the skin gives way under the finger and rings out in a small wave, the
+  // muscle there tenses, and whatever was touched gives way along the poke: a hand from the wrist, elbow and shoulder, the
+  // trunk from every joint of the spine below the spot, so off the middle it twists, a hip sways, a foot is drawn up), the
+  // head looks at it; then, unless the body stands still to be looked at, it does what the muscle is for ----
+  const MOVE={Chest:"pushups","Front Delts":"press","Side Delts":"raises","Rear Delts":"fly","Upper Back":"fly",Lats:"pulldown","Lower Back":"hinge",Neck:"neck",Biceps:"curls",Triceps:"extension",Forearms:"wrists",Core:"crunch",Glutes:"kickback","Glute Med":"sideLeg",Quads:"squatJump",Adductors:"sideLunge",Hamstrings:"airplane",Calves:"calfHops"},
+    OTHER={head:"headspin",foot:"toprock",hand:["jab","cross","hook"],shin:["check","knee"]};
+  function poke(hit){ if(reduce()||!data||!idl||figSrc) return null; local(); kick(); if(!hitL) return null; const m=hit>0&&hit!==HEAD?MOVE[NAMES[hit]]:OTHER[hitL.zone]; return m&&perform(m)?m:null; }
+  // a movement asked for: at once from standing, a pose or a round (a hop takes the feet to where it starts); from the
+  // floor or upside down the way back onto the feet comes first
+  function perform(m){ const I=idl,p=I&&I.pose; if(!I||calm||vz.z>1.01||reduce()||figSrc) return false; const go=()=>{ if(Array.isArray(m)) startFight("combo",0,m); else startAct(m,!!I.pose||I.step>=0); };
+    if(p&&(p.name===m&&!p.gone||I.next&&I.next.m===m)) return true;
+    if(p&&(Array.isArray(m)||p.act&&!onFeet(p.act(p.e)))){ I.next={m,go}; letGo(p); } else { I.next=null; go(); } return true; }
+  const DENT=9;   // how far from the finger the skin moves, cm
+  function local(){ if(lastTri<0||!mdl||!idl||!S0) return; const s=H/170,T=[0,1,2].map(i=>mdl.tri[3*lastTri+i]),b=lastBar,q=[0,1,2].map(c=>T.reduce((a,v,i)=>a+b[i]*Q[3*v+c],0)),v=T[b.indexOf(Math.max(...b))],k=mdl.wi[4*v],nm=data.names[k],Rm=rot(),bi=data.bi;
+    const m=nm.match(/^(upperarm|lowerarm|hand|index|middle|ring|pinky|thumb)_.*([lr])$/),lg=nm.match(/^(thigh|calf|foot|ball)_([lr])/);
     // below the hip crease it is a leg whatever bone carries it (the top of the thigh is weighted to the pelvis)
-    const low=!m&&Q[3*v+1]<jp(J0,data.bi.thigh_l)[1]+2,kind=m?"arm":(lg||low)?"leg":/^(Head|neck_01)$/.test(nm)?"head":"trunk",side=(m||lg||[])[2]||(low?(Q[3*v]>=0?"l":"r"):"");
-    hitL={start:clock,kind,side,v,d:[-Rm[2],-Rm[5],-Rm[8]]};
-    const hd=jp(J0,data.bi.Head),q=[Q[3*v]-hd[0],Q[3*v+1]-hd[1],Q[3*v+2]-hd[2]],yw=Math.atan2(q[0],Math.max(4,q[2]))*180/Math.PI,pt=Math.atan2(-q[1],Math.hypot(q[0],q[2]))*180/Math.PI;
-    idl.lookTo=[Math.max(-55,Math.min(55,yw)),Math.max(-15,Math.min(38,pt))]; idl.lookHold=1.8; }
-  function recoil(S,time){ const h=hitL,e=time-h.start; if(e>1){ hitL=null; return 0; }
-    const w=e<.07?e/.07:Math.exp(-(e-.07)*5.5)*Math.cos((e-.07)*9),bi=data.bi;
-    if(h.kind==="leg") return w;
-    const k=h.kind==="arm"?bi["upperarm_"+h.side]:h.kind==="head"?bi.Head:bi.spine_02,A=h.kind==="arm"?16:h.kind==="head"?12:7,c=S.X[k],p=[P[3*h.v],P[3*h.v+1],P[3*h.v+2]],r=sub(p,c);
-    let ax=[r[1]*h.d[2]-r[2]*h.d[1],r[2]*h.d[0]-r[0]*h.d[2],r[0]*h.d[1]-r[1]*h.d[0]];const l=len(ax);if(l<1e-6) return 0;ax=ax.map(x=>x/l);
-    turn(S,k,qaa(ax,A*w),c); return 0; }
+    const low=!m&&Q[3*v+1]<jp(J0,bi.thigh_l)[1]+2,kind=m?"arm":(lg||low)?"leg":/^(Head|neck_01)$/.test(nm)?"head":"trunk",side=(m||lg||[])[2]||(q[0]>=0?"l":"r");
+    const zone=m?(m[1]==="upperarm"?"arm":m[1]==="lowerarm"?"forearm":"hand"):lg&&lg[1]!=="thigh"?(lg[1]==="calf"?"shin":"foot"):kind==="leg"?"thigh":kind==="head"?"head":/^clavicle/.test(nm)&&Math.abs(q[0])>.72*Math.abs(jp(J0,bi.upperarm_l)[0])?"shoulder":nm==="pelvis"||nm==="root"?"hip":"trunk";
+    // the skin round the spot, by the way along the surface (a hand beside the thigh is not touched with it)
+    const {off,li}=NB,D=new Map(),R=DENT*s,at=u=>[Q[3*u],Q[3*u+1],Q[3*u+2]]; let ring=[]; T.forEach(u=>{ const d=len(sub(at(u),q)); D.set(u,d); ring.push(u); });
+    while(ring.length){ const nx=new Set(); ring.forEach(u=>{ for(let i=off[u];i<off[u+1];i++){ const w=li[i],d=D.get(u)+len(sub(at(w),at(u))); if(d<R&&!(D.get(w)<=d+1e-6)){ D.set(w,d); nx.add(w); } } }); ring=[...nx]; }
+    WELD.forEach(g=>{ let d=1e9; for(const u of g) if(D.has(u)) d=Math.min(d,D.get(u)); if(d<1e9) for(const u of g) D.set(u,d); });
+    let n=[0,1,2].map(c=>T.reduce((a,u,i)=>a+b[i]*N[3*u+c],0)); n=nrm(n); const Bn={arm:1.4,forearm:1,hand:.3,shin:.9,foot:.3,thigh:2.1,head:.4,shoulder:1.4,hip:2.4,trunk:2.2}[zone]*s*(1.3-.45*lean);
+    // the muscle's own side tenses with it
+    const fx=FLEX&&{Chest:"chest",Lats:"lats",Biceps:"arms",Triceps:"arms",Forearms:"forearm",Quads:"quads",Calves:"calf","Front Delts":"delt","Side Delts":"delt","Rear Delts":"delt"}[lastMus?NAMES[lastMus.g]:""],tw=[]; if(fx) for(let u=0,o=FLEX[fx];u<mdl.n;u++) if((o[3*u]||o[3*u+1]||o[3*u+2])&&(Q[3*u]>=0)===(q[0]>=0)) tw.push(u);
+    hitL={start:clock,e:0,kind,side,zone,v,T,b,q,k,d:[-Rm[2],-Rm[5],-Rm[8]],near:[...D],into:qrot(qcon(S0.R[k]),n.map(x=>-x)),amp:Bn,fx,tw};
+    const hd=jp(J0,bi.Head),r=sub(q,hd),yw=Math.atan2(r[0],Math.max(4,r[2]))*180/Math.PI,pt=Math.atan2(-r[1],Math.hypot(r[0],r[2]))*180/Math.PI;
+    idl.lookTo=[Math.max(-55,Math.min(55,yw)),Math.max(-15,Math.min(32,pt))]; idl.lookHold=2.2; }
+  // the skin at the spot: pressed in and back, and a ring running outward from it; and the tensed muscle
+  function dent(S){ const h=hitL,e=h.e,s=H/170,o=qrot(S.R[h.k],h.into),t=e<.06?ss(e/.06):e<.1?1:Math.exp(-(e-.1)*6)*Math.cos((e-.1)*20);
+    for(const [v,d] of h.near){ const r=d/s,x=e-r*.012,a=h.amp*ss((DENT-r)/DENT*1.6)*(t*Math.exp(-r*r/9)-(x>0?.3*Math.exp(-x*7)*Math.sin(x*26)*Math.exp(-r/6):0)); P[3*v]+=o[0]*a; P[3*v+1]+=o[1]*a; P[3*v+2]+=o[2]*a; }
+    if(h.tw.length){ const w=1.2*(e<.12?ss(e/.12):Math.exp(-(e-.12)*3.5)*(.8+.2*Math.cos((e-.12)*38))),O=FLEX[h.fx]; for(const v of h.tw){ const r=qrot(S.R[mdl.wi[4*v]],[O[3*v]*w,O[3*v+1]*w,O[3*v+2]*w]); P[3*v]+=r[0]; P[3*v+1]+=r[1]; P[3*v+2]+=r[2]; } } }
+  // what was touched gives way along the poke and springs back; returns how far the weight leaves a leg that was touched
+  function recoil(S,time){ const h=hitL,e=h.e=time-h.start; h.sway=0; h.lift=0; if(e>1.5||e<0){ hitL=null; return 0; } const p=idl.pose; if(p&&p.act){ const v=p.act(p.e); if(!onFeet(v)) return 0; }
+    const bi=data.bi,wv=x=>x<=0?0:x<.08?ss(x/.08):Math.exp(-(x-.08)*5)*Math.cos((x-.08)*9),w=wv(e),w2=wv(e-.05),sd=h.side,sx=sd==="l"?1:-1;
+    // a joint turned so that the spot moves the way it was pushed; by how far off the joint it was hit
+    const give=(n,A)=>{ const k=bi[n],c=S.X[k],r=sub(addv(S.X[h.k],qrot(S.R[h.k],sub(h.q,jp(J0,h.k)))),c),x=cross(r,h.d),l=len(x),m=len(r); if(l<1e-6||m<1e-6) return; turn(S,k,qaa(x.map(v=>v/l),A*Math.min(1,l/m*1.3)),c); };
+    if(h.kind==="arm"){ const inw=Math.max(0,-sx*dot(h.d,qrot(S.R[bi.spine_03],[1,0,0]))),free=1-.85*inw,bend=(A)=>turn(S,bi["lowerarm_"+sd],qaa(qrot(S.R[bi["upperarm_"+sd]],hingeAxis(sd)),A),S.X[bi["lowerarm_"+sd]]);   // (an arm pushed toward the body has nowhere to go: the trunk leans with it)
+      give("spine_02",2+5*inw*w); give("clavicle_"+sd,3*w*free); give("upperarm_"+sd,(h.zone==="arm"?15:11)*w*free); if(h.zone!=="arm") bend((h.zone==="hand"?20:14)*Math.max(0,w2)*free); if(h.zone==="hand") give("hand_"+sd,22*w2*free); }
+    else if(h.kind==="head"){ give("neck_01",5*w); give("Head",10*w); }
+    else if(h.kind==="trunk"){ const y=h.q[1]; ["spine_01","spine_02","spine_03"].forEach((n,i)=>{ const j=jp(J0,bi[n])[1]; give(n,[4.6,5,5.4][i]*(i?w2*.4+w*.6:w)*ss((y-j)/(.05*H)+.6)); }); if(h.zone==="shoulder") give("clavicle_"+sd,6*w); h.sway=ss((jp(J0,bi.spine_02)[1]-y)/(.1*H))*3.4*w; }
+    if(h.kind!=="leg") return 0; h.sway=h.zone==="thigh"?1.8*w:0; if(h.zone==="shin"||h.zone==="foot") h.lift=Math.sin(Math.PI*Math.min(1,e/.75)); return Math.sin(Math.PI*Math.min(1,e/.9)); }
   // the button's steps: a standing body is enlarged about the chest, a movement about the middle of the card
   function zstep(){ const v=vzTo||vz,z=znext(v.z),k=v.z>1?z/v.z:1; zset(z===1?{z:1,x:0,y:0}:v.z>1?{z,x:v.x*k,y:v.y*k}:{z,x:0,y:figVB||zm<.999?0:-.4*z},true); }
   function setPick(r){ pick=r; C=colors(); upC(); kick(); onPick&&onPick(pick?NAMES[pick]:null); }
@@ -2104,7 +2276,7 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
   // proportions (trunk: the hip joints' middle to the shoulder joints' middle)
   function armRatio(){ if(!J0||!data) return null; const b=data.bi,p=n=>jp(J0,b[n]),d=(a,c)=>len(sub(p(a),p(c))),lg=d("thigh_l","calf_l")+d("calf_l","foot_l");
     return {ankle:p("foot_l")[1]/lg,ua:d("upperarm_l","lowerarm_l")/lg,fa:d("lowerarm_l","hand_l")/lg,torso:len(sub(midp(p("upperarm_l"),p("upperarm_r")),midp(p("thigh_l"),p("thigh_r"))))/lg}; }
-  return {supported, show, load, NAMES, armRatio, clear:()=>{ if(pick&&gl) setPick(0); },
+  return {supported, show, load, NAMES, armRatio, perform:g=>perform(MOVE[g]||g), clear:()=>{ if(pick&&gl) setPick(0); },
     // select: highlights a group quietly (no callback); turnTo: eases the body round to a yaw
     skin:t=>setSkin(t), _skinT:()=>({t:skinT,op:skinOp(),solid:skinSolid(),col:SC&&Array.from(SC.slice(0,3*mdl.n))}), pinch, zlabel, znext, zoom:z=>{ zset({z,x:0,y:0},true); },
     focusFace:on=>{ const z=on?.2:1; if(zmTo!==z){ zmTo=z; zset({z:1,x:0,y:0},true); if(on){ yawTo=0; } kick(); } },
@@ -2115,7 +2287,7 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
     _skin:()=>{ const F=fineOf(mdl); if(!layerOn()) return null; const K=packsOf(F),k0=leanCm(),{h,a}=K.skin,at=v=>h[v]*k0+SKIN.t*a[v]; let net=0,far=0,c=0,thru=-1e9; for(let v=0;v<F.nv;v++) if(a[v]>.5){ const d=at(v)-K.mean[v]*k0; net+=d; c++; far=Math.max(far,Math.abs(d)); } F.sheet.ms.forEach((e,k)=>{ const [,n,o0,nc,nl]=K.runs[k]; if(!n) return; const kk=leanCm(e.m); for(let o=o0;o<o0+(nc+1)*(nl+1);o++) if(K.al[o]>.3){ const q=3*o; thru=Math.max(thru,K.off[o]*kk-(K.tb[q]*at(K.tv[q])+K.tb[q+1]*at(K.tv[q+1])+K.tb[q+2]*at(K.tv[q+2]))); } }); return {net:net/c,far,thru,op:SKIN.op+SKIN.fat*(1-lean),n:c}; },
     // the muscle bellies as drawn: how high each stands over the bed it lies in, and over the skin as measured (cm)
     _bellies:()=>{ const F=fineOf(mdl); if(!layerOn()) return []; const K=packsOf(F),k0=leanCm(); return F.sheet.ms.map((e,k)=>{ const [,n,o0,nc,nl]=K.runs[k]; if(!n) return {name:e.m.name,n:0}; const kk=leanCm(e.m); let top=0,net=0,c=0,far=0; for(let o=o0;o<o0+(nc+1)*(nl+1);o++){ if(K.al[o]<.5) continue; const q=3*o,m=(K.tb[q]*K.mean[K.tv[q]]+K.tb[q+1]*K.mean[K.tv[q+1]]+K.tb[q+2]*K.mean[K.tv[q+2]])*k0,h=K.off[o]*kk; top=Math.max(top,h); net+=h-m; far=Math.max(far,h-m); c++; } return {name:e.m.name,grp:e.m.grp,ten:!!e.m.ten,n:c,top,net:c?net/c:0,far}; }); },
-    _pickAt:(x,y)=>pickAt(x,y), _poke:h=>poke(h), _react:(clip,flexOn)=>{ react={clip,flex:!!flexOn,start:clock,dur:flexOn?2.6:(data.clips[clip].dur+.25)}; return react; }, _sim:(sec,dtt)=>{ const out=[]; dtt=dtt||1/30; for(let t=0;t<sec;t+=dtt){ clock+=dtt; idleStep(dtt); const S=poseAt(clock); out.push({X:S.X.map(x=>x.slice()),step:idl.step,w:idl.w,feet:idl.feet.map(f=>f.p.slice()),pb:idl.pose?idl.pose.b:0,pose:idl.pose?idl.pose.name:null,psi:idl.pose?idl.pose.psi:0,heel:idl.feet.map(f=>f.heel||0),fyaw:idl.feet.map(f=>f.yaw),tg:Object.fromEntries(Object.entries(lastTargets).map(([k,v])=>[k,v.slice()]))}); } return out; }, _idle:()=>idl, _startPose:(n,a)=>{ startPose(n,a); return idl.pose; }, _targets:()=>lastTargets, _startFight:(n,a,only)=>{ startFight(n,a,only); return idl.pose; }, POSES:Object.keys(POSES), ROUNDS, TECHNIQUES:Object.keys(TECH), _shb:v=>{ SHB=v; }, _clb:v=>{ CLB=v; },  _freeze:v=>{ frozen=!!v; if(!v) kick(); }, _cat:v=>{ catMode=!!v; if(gl&&part){ C=colors(); upC(); kick(); } }, _pose:t=>{ pose(t); return {R:S0.R,X:S0.X,P,nR:data.nR}; }, _info:()=>({tri:mdl.tri,bi:data.bi,par:data.par,skel:data.names,J0,wi:mdl.wi,n:mdl.n,clips:Object.keys(data.clips).map(k=>[k,data.clips[k].dur]),react,clock,hit:hitL&&{kind:hitL.kind,side:hitL.side},lookTo:idl&&idl.lookTo,armx:ARMX}),
+    _pickAt:(x,y)=>pickAt(x,y), _poke:h=>poke(h), _sim:(sec,dtt)=>{ const out=[]; dtt=dtt||1/30; for(let t=0;t<sec;t+=dtt){ clock+=dtt; idleStep(dtt); const S=poseAt(clock); out.push({X:S.X.map(x=>x.slice()),step:idl.step,w:idl.w,feet:idl.feet.map(f=>f.p.slice()),pb:idl.pose?idl.pose.b:0,pose:idl.pose?idl.pose.name:null,psi:idl.pose?idl.pose.psi:0,heel:idl.feet.map(f=>f.heel||0),fyaw:idl.feet.map(f=>f.yaw),tg:Object.fromEntries(Object.entries(lastTargets).map(([k,v])=>[k,v.slice()]))}); } return out; }, _idle:()=>idl, _startPose:(n,a)=>{ startPose(n,a); return idl.pose; }, _targets:()=>lastTargets, _local:()=>local(), _frame:()=>{ const M=view().PV,R=rot(),O=ctrNow(),o={x:0,lo:0,hi:0}; for(let i=0;i<mdl.n;i++){ const p=[0,1,2].map(c=>P[3*i+c]-O[c]),q=[0,1,2].map(c=>R[c]*p[0]+R[3+c]*p[1]+R[6+c]*p[2]),g=k=>M[k]*q[0]+M[4+k]*q[1]+M[8+k]*q[2]+M[12+k],w=g(3),y=g(1)/w; o.x=Math.max(o.x,Math.abs(g(0)/w)); o.lo=Math.min(o.lo,y); o.hi=Math.max(o.hi,y); } return o; }, _startAct:(n,cut)=>startAct(n,cut), ACTS:Object.keys(ACTS), _startFight:(n,a,only)=>{ startFight(n,a,only); return idl.pose; }, POSES:Object.keys(POSES), ROUNDS, TECHNIQUES:Object.keys(TECH), _shb:v=>{ SHB=v; }, _clb:v=>{ CLB=v; },  _freeze:v=>{ frozen=!!v; if(!v) kick(); }, _cat:v=>{ catMode=!!v; if(gl&&part){ C=colors(); upC(); kick(); } }, _pose:t=>{ pose(t); return {R:S0.R,X:S0.X,P,nR:data.nR}; }, _info:()=>({tri:mdl.tri,bi:data.bi,par:data.par,skel:data.names,J0,wi:mdl.wi,n:mdl.n,clips:Object.keys(data.clips).map(k=>[k,data.clips[k].dur]),clock,hit:hitL&&{kind:hitL.kind,side:hitL.side,zone:hitL.zone,near:hitL.near.length,q:hitL.q,e:hitL.e,fx:hitL.fx,start:hitL.start},lookTo:idl&&idl.lookTo,armx:ARMX}),
     _state:()=>({zoom:Object.assign({},vzTo||vz),yaw,pitch,pick,H,n:mdl&&mdl.n,anim:!!(t0||raf),nDraw,sex:look.sex}), _names:()=>data&&data.names, _clear:(time,a,b,re)=>{ if(!figSrc||!data) return null; skin(figPose(time)); const rx=new RegExp(re||'^(Head|neck_01)$'),ax=sub(b,a),L=len(ax),u=ax.map(x=>x/L); let mn=1e9; for(let v=0;v<mdl.n;v++){ if(!rx.test(data.names[mdl.wi[4*v]])) continue; const d=[P[3*v]-a[0],P[3*v+1]-a[1],P[3*v+2]-a[2]],t=Math.max(0,Math.min(L,dot(d,u))),e=[d[0]-u[0]*t,d[1]-u[1]*t,d[2]-u[2]*t]; mn=Math.min(mn,len(e)); } return mn; }, _skinY:time=>{ skin(figPose(time)); const o=new Float32Array(mdl.n); for(let v=0;v<mdl.n;v++) o[v]=P[3*v+1]; return o; }, _skinP:time=>{ const S=figPose(time); skin(S); return {P:P.slice(),X:S.X,R:S.R}; }, _on:c=>cv===c, _armx:()=>ARMX, _armPts:time=>{ if(!figSrc||!data) return null; const S=figPose(time),bi=data.bi; return Object.fromEntries(["l","r"].map(q=>[q,["upperarm_","lowerarm_","hand_"].map(n=>S.X[bi[n+q]].slice())])); }, _elbows:time=>{ if(!figSrc||!data) return null; const S=figPose(time),bi=data.bi; return Object.fromEntries(["l","r"].map(s=>{ const Sh=S.X[bi["upperarm_"+s]],E=S.X[bi["lowerarm_"+s]],W=S.X[bi["hand_"+s]],a2=nrm(sub(E,Sh)),f=nrm(sub(W,E)),bend=Math.acos(Math.max(-1,Math.min(1,dot(a2,f))))/R3,nd=cross(a2,f),h=qrot(S.R[bi["upperarm_"+s]],hingeAxis(s));
     const off=len(nd)<.05?0:Math.acos(Math.max(-1,Math.min(1,dot(nrm(nd),nrm(sub(h,a2.map(x=>x*dot(h,a2))))))))/R3; return [s,{bend:Math.round(bend),off:Math.round(off),E:E.slice(),Sh:Sh.slice(),W:W.slice()}]; })); }, _joints:time=>{ if(!figSrc||!data) return null; const S=figPose(time),o={}; Object.keys(JOINT_RANGE).forEach(n=>{ const j=jointAngles(S,data.bi[n]); if(j) o[n]=[Math.round(j.swing),Math.round(j.twist)]; }); return o; }, _range:()=>JOINT_RANGE, _figView:(c,h)=>{ if(figVB){ figVB=Object.assign({},figVB,{c,h}); kick(); } }, _fig:time=>{ if(!figSrc||!data) return null; const S=figPose(time),bi=data.bi,g=n=>S.X[bi[n]].slice(); return {k:figK,hr:handRest(),rot:Object.fromEntries(data.names.map((n,i)=>[n,S.R[i].slice()])),gripErr:Object.assign({},gripErr),all:Object.fromEntries(data.names.map((n,i)=>[n,S.X[i].slice()])),props:figProps,X:{hand_l:g('hand_l'),hand_r:g('hand_r'),foot_l:g('foot_l'),foot_r:g('foot_r'),thigh_l:g('thigh_l'),upperarm_l:g('upperarm_l'),lowerarm_l:g('lowerarm_l')}}; }, _setYaw:v=>{ yaw=v; t0=0; vyaw=0; kick(); }, _span:()=>Q?span(Q):null, _hip:()=>HIP, _measure:()=>Q?measure(Q,J0,H):null, _face:()=>Q?faceMeasure(Q):null, _fdisp:fc=>{ if(!mdl) return 0; const a=faceShape({}),b=faceShape(fc); let m=0; for(let i=0;i<a.length;i+=3) m=Math.max(m,Math.hypot(b[i]-a[i],b[i+1]-a[i+1],b[i+2]-a[i+2])); return m; }, _width:(y0,y1)=>{ let lo=1e9,hi=-1e9; for(let i=0;i<Q.length;i+=3){ if(Q[i+1]<y0||Q[i+1]>y1) continue; lo=Math.min(lo,Q[i]); hi=Math.max(hi,Q[i]); } return hi-lo; }, _joint:n=>J0?jp(J0,data.bi[n]):null, _lm:()=>{ const y=n=>J0[3*data.bi[n]+1],k=H/(mdl?1:1); return {hips:y("pelvis"),waist:(y("spine_01")+y("spine_02"))/2}; }};
 })();

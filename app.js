@@ -1468,6 +1468,10 @@ let bvOpen=false, bvSel=null, bvTab="mus", bvRaf=0;
 const BV_GROUPS=[["Upper body",["Chest","Front Delts","Side Delts","Rear Delts","Lats","Upper Back","Biceps","Triceps","Forearms","Neck"]],
   ["Core",["Core","Lower Back"]],["Lower body",["Glutes","Glute Med","Quads","Adductors","Hamstrings","Calves"]]];
 const BV_FACE={Lats:Math.PI,"Upper Back":Math.PI,"Lower Back":Math.PI,"Rear Delts":Math.PI,Triceps:Math.PI,Hamstrings:Math.PI,Glutes:Math.PI,Calves:Math.PI,"Side Delts":Math.PI/2,"Glute Med":Math.PI/2};
+// where a muscle's movement is seen best: from behind a little to the side, where the leg goes back or the trunk bends
+const BV_MOVE={Chest:.9,"Rear Delts":Math.PI-.5,"Upper Back":Math.PI-.5,Lats:Math.PI-.3,"Lower Back":Math.PI-.95,Triceps:Math.PI-.95,Hamstrings:Math.PI-.95,Glutes:Math.PI-.8,Calves:Math.PI-.5,"Side Delts":.3,"Glute Med":.35,Quads:.5,Core:.4};
+// a muscle picked on the card or in the list: the body turns to it and does what that muscle is for
+function bvShowOff(g){ const on=!bvReduce()&&AV3.perform(g); bvTurn((on?BV_MOVE[g]:BV_FACE[g])||0); }
 // the view opens as the card's body growing to full size: the big canvas starts drawn over the card's (scaled and
 // moved there) and eases into place while the page fades in behind it; closing runs the same back
 const bvReduce=()=>!!(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -1477,9 +1481,9 @@ function bvFlip(cv,from,to,dur){ const a=cv.getBoundingClientRect(); if(!from||!
   cv.style.transition="none"; cv.style.transform=xf; cv.getBoundingClientRect(); cv.style.transition=`transform ${dur}ms cubic-bezier(.2,.8,.2,1)`; cv.style.transform=""; }
 function openBodyView(sel,tab){ if(av3Failed||!AV3.supported()){ openMuscles(); return; }
   const card=$("meBody"),src=card&&card.querySelector("canvas"),r0=src?src.getBoundingClientRect():null;
-  bvOpen=true; bvSel=sel||null; bvTab=tab||"mus"; openSheet("Body"); card&&card.classList.add("expanded"); bvDraw(); renderBodyTabs();
+  bvOpen=true; bvSel=sel||null; bvTab=tab||"mus"; openSheet("Body"); card&&card.classList.add("expanded"); const drawn=bvDraw(); renderBodyTabs();
   const cv=$("bvCanvas"); if(cv&&r0&&!bvReduce()) bvFlip(cv,r0,false,460);
-  bvMark(0); if(bvSel) setTimeout(()=>bvTurn(BV_FACE[bvSel]||0),400); }
+  bvMark(0); if(bvSel) Promise.all([drawn,new Promise(r=>setTimeout(r,400))]).then(()=>{ if(bvOpen&&bvTab==="mus"&&bvSel) bvShowOff(bvSel); }); }
 function closeBodyView(){ if(!bvOpen) return; AV3.focusFace(false); AV3.zoom(1); bvLight(null); const card=$("meBody"),src=card&&card.querySelector("canvas"),cv=$("bvCanvas");
   const done=()=>{ bvOpen=false; closeSheet("Body"); if(cv){ cv.style.transition="none"; cv.style.transform=""; } AV3.clear(); card&&card.classList.remove("expanded"); renderAvatar(); };
   if(cv&&src&&!bvReduce()){ bvFlip(cv,src.getBoundingClientRect(),true,320); $("sheetBody").classList.add("closing"); setTimeout(()=>{ $("sheetBody").classList.remove("closing"); done(); },300); }
@@ -1581,7 +1585,7 @@ function bvJump(id){ if(!id) return; bvPart="mus"; bvEach=true; renderBodyAdj();
   $("bvTabs").addEventListener("click",e=>{ const t=e.target.closest(".s[data-t]"); if(!t) return; bvGo(t.dataset.t); });
   $("bvTabs").addEventListener("keydown",e=>{ const t=e.target.closest(".s[data-t]"); if(t&&(e.key==="Enter"||e.key===" ")){ e.preventDefault(); bvGo(t.dataset.t); } });
   $("bvMus").addEventListener("click",e=>{ const act=e.target.closest("[data-act]"); if(act&&bvSel){ const g=bvSel; closeBodyView(); musMapAct(act.dataset.act,g); return; }
-    const r=e.target.closest(".bvrow"); if(!r) return; const g=r.dataset.g; bvSel=bvSel===g?null:g; AV3.select(bvSel); if(bvSel) bvTurn(BV_FACE[g]||0); renderBodyMus(); });
+    const r=e.target.closest(".bvrow"); if(!r) return; const g=r.dataset.g; bvSel=bvSel===g?null:g; AV3.select(bvSel); if(bvSel) bvShowOff(g); renderBodyMus(); });
   const adj=$("bvAdj"), redraw=()=>{ if(!bvRaf) bvRaf=requestAnimationFrame(()=>{ bvRaf=0; bvDraw(); }); };
   adj.addEventListener("input",e=>{ const r=e.target.closest("input.rng"); if(!r) return; const k=r.dataset.k,v=+r.value; AV3.focusFace(/^f_/.test(k)); bvLight(k); r.style.cssText=bvFill(+r.min,+r.max,v);
     if(k==="skin"){ settings.avatarSkin=v; $("bvSk").textContent=v+"%"; $("bvReset").hidden=false; AV3.skin(v/100); return; }
