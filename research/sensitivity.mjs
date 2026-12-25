@@ -1,6 +1,6 @@
 // sensitivity.mjs — threshold sensitivity analysis for the training-stimulus model.
 //
-// The state thresholds (maintenance floor, MEV, and the trend cutoffs 0.75 / 1.08 / 1.15) are hand-set.
+// The state thresholds (maintenance floor, MEV, the eased-off cutoff 0.75 and the certainty 0.92) are hand-set.
 // This script quantifies how fragile the classification is to each one: it builds a synthetic population,
 // perturbs one threshold at a time by +/-10%, and reports what fraction of muscles change state. A
 // load-bearing threshold flips many muscles (defend it carefully); a cosmetic one flips few.
@@ -47,9 +47,7 @@ const flipRate = (thr) => {
 const params = [
   ["maintenance floor (mv=2)", "mv", 2],
   ["min effective volume (mev=6)", "mev", 6],
-  ["sharp-drop cutoff (0.75)", "down", 0.75],
-  ["growth trend cutoff (1.08)", "up", 1.08],
-  ["climb cutoff (1.15)", "climb", 1.15],
+  ["eased-off cutoff (0.75)", "ease", 0.75],
 ];
 
 console.log(`\nSensitivity of muscle-state classification to each threshold (+/-10%), n=${POP.length}`);
@@ -61,6 +59,10 @@ for (const [label, key, val] of params) {
   const lo = flipRate({ [key]: val * 0.9 });
   const hi = flipRate({ [key]: val * 1.1 });
   console.log(`  ${label.padEnd(32)} ${lo.toFixed(1).padStart(5)}%  ${hi.toFixed(1).padStart(5)}%`);
+}
+{
+  const lo = flipRate({ p: 0.88 }), hi = flipRate({ p: 0.96 });
+  console.log(`  ${"certainty of a rise (0.88 / 0.96)".padEnd(32)} ${lo.toFixed(1).padStart(5)}%  ${hi.toFixed(1).padStart(5)}%`);
 }
 console.log("\nReading: higher = more load-bearing. A threshold that flips <2% of muscles is effectively");
 console.log("cosmetic; one that flips >10% deserves the most careful justification and the borderline band.");

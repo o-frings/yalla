@@ -43,13 +43,13 @@
 
 \title{Yalla: Estimating Muscle Growth, Maintenance, and Decline from Training Logs}
 \author{Oliver Frings}
-\date{Version 2.3 (v123) \quad 19 July 2026}
+\date{Version 2.4 (v315) \quad 25 December 2026}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-\noindent Yalla estimates, per muscle and for the body overall, whether recent training is enough to grow, hold, or slowly lose muscle size. The estimate reads \emph{training stimulus} from logged sets, loads, and reps; the app never sees the body itself. Two axes drive it: a \emph{dose} axis (effort-weighted weekly sets against volume landmarks) and a \emph{trend} axis (progressive overload measured as the better of a set trend and a load trend). Set effort is captured with a three-level control whose default is estimated from the load--rep relationship against the lifter's own best set. This document defines every quantity, the equations that combine them, the decision rules that produce a state, and the evidence each parameter rests on. It also states the model's assumptions, its validation status, and where it is deliberately conservative. A second, statistical layer --- the prediction ledger (Section~\ref{sec:ledger}) --- closes the loop on the strength axis: the model writes down a probabilistic strength forecast per exercise \emph{before} the outcome exists, grades it when the weeks have passed, and re-parameterizes itself per user from the errors. The specification corresponds to the functions \texttt{growthStatus()}, \texttt{inferEffort()}, \texttt{planForecast()}, and the \texttt{lg*} ledger functions in \texttt{app.js}.
+\noindent Yalla estimates, per muscle and for the body overall, whether recent training is enough to grow, hold, or slowly lose muscle size. The estimate reads \emph{training stimulus} from logged sets, loads, and reps; the app never sees the body itself. Two axes drive it: a \emph{dose} axis (effort-weighted weekly sets against volume landmarks) and a \emph{trend} axis (progressive overload, estimated from each lift's own history together with the uncertainty of that estimate). Set effort is captured with a three-level control whose default is estimated from the load--rep relationship against the lifter's own best set. This document defines every quantity, the equations that combine them, the decision rules that produce a state, and the evidence each parameter rests on. It also states the model's assumptions, its validation status, and where it is deliberately conservative. A second, statistical layer --- the prediction ledger (Section~\ref{sec:ledger}) --- closes the loop on the strength axis: the model writes down a probabilistic strength forecast per exercise \emph{before} the outcome exists, grades it when the weeks have passed, and re-parameterizes itself per user from the errors. The specification corresponds to the functions \texttt{growthStatus()}, \texttt{inferEffort()}, \texttt{planForecast()}, and the \texttt{lg*} ledger functions in \texttt{app.js}.
 \end{abstract}
 
 \section{Introduction}
@@ -117,11 +117,13 @@ where $w$ is the set's load (kg), $r$ its reps, and $K$ the rep denominator (pop
 
 Epley is one of several standard one-rep-max formulas (Brzycki, Lombardi, and Wathan are common alternatives), and all agree closely over the one-to-ten-rep range where the estimate is used. It is preferred here because it is the simplest --- linear in reps, with one parameter --- and that simplicity pays twice: the formula inverts in closed form to predict the reps a load allows \eqref{eq:rir}, and $K$ can be recovered from two of the lifter's own sets \eqref{eq:kcal} without curve fitting. A measured max would be more direct, but deliberate max attempts are risky, rarely performed, and go stale as the lifter progresses; the estimate reads strength from the sets a lifter logs anyway.
 
-The anchor $A_x$ for exercise $x$ is the best estimate over the lifter's \emph{prior} sessions for that exercise:
+The anchor $A_x$ for exercise $x$ is the best estimate over the lifter's prior sessions of the last twelve weeks for that exercise:
 \begin{equation}\label{eq:anchor}
-A_x=\max_{e\,\in\,\mathrm{hist}(x)}\varphi(w_e,r_e),
+A_x=\max_{e\,\in\,\mathrm{hist}_{12}(x)}\varphi(w_e,r_e),
 \end{equation}
-where $\mathrm{hist}(x)$ is the set of the lifter's prior logged entries for exercise $x$ (the current, in-progress session is excluded) and $w_e$, $r_e$ are each entry's load and reps. The anchor is simply the strongest set the lifter has shown on that exercise so far --- the yardstick today's sets are judged against.
+where $\mathrm{hist}_{12}(x)$ is the set of the lifter's prior logged entries for exercise $x$ from the last twelve weeks (84 days; the current, in-progress session is excluded) and $w_e$, $r_e$ are each entry's load and reps. The anchor is the strongest set the lifter has shown on that exercise recently: the yardstick today's sets are judged against. The twelve-week limit matters after a long break. A best from before the break describes a stronger lifter, and measured against it every honest hard set would look easy.
+
+Long sets get their own yardstick. People differ widely in how many reps they manage with a light weight, and the spread narrows as the weight approaches the maximum~\cite{nuzzo}, so an estimate from a set of 25 says less about strength than one from a set of 8. A set of up to twelve reps is therefore compared with the best among sets of up to twelve reps, and a longer set with the best among longer sets, whenever the lifter has logged that kind.
 
 \subsection{Reps in reserve and classification}
 Inverting \eqref{eq:epley} gives the reps a lifter should complete at load $w$ before failure; subtracting the reps actually done estimates the reps in reserve (RIR):
@@ -137,7 +139,7 @@ f=
 1\ (\text{Hard}) & \text{otherwise.}
 \end{cases}
 \end{equation}
-The bands are deliberately coarse: day-to-day strength varies by a rep or two, so finer distinctions would mostly be noise. The anchor is recomputed on every estimate. Because it rolls, it adapts to deloads and off days and cannot lock in a wrong baseline, the failure mode of a one-time calibration. When there is no prior baseline for the lift, or the exercise carries no external load (bodyweight or timed holds), \eqref{eq:rir} is not evaluated and the default stays Hard.
+The bands are deliberately coarse: day-to-day strength varies by a rep or two, so finer distinctions would mostly be noise. The anchor is recomputed on every estimate. Because it rolls, it adapts to deloads, off days and layoffs and cannot lock in a wrong baseline, the failure mode of a one-time calibration. When there is no baseline for the lift in the last twelve weeks, or the exercise carries no external load (bodyweight or timed holds), \eqref{eq:rir} is not evaluated and the default stays Hard.
 
 \subsection{Self-calibrated rep denominator}\label{sec:kcal}
 The denominator $K$ --- the reps-to-load exchange rate of \eqref{eq:epley} --- varies by lifter and by lift. A set logged as Max is a near-true failure point, so two Max sets of the same exercise at different loads pin $K$: setting $\varphi$ equal for both, $w_1(1+r_1/K)=w_2(1+r_2/K)$, which solves to
@@ -173,13 +175,13 @@ The four landmarks discretise a continuous relationship~\cite{sch17,drr}. We mod
 where $s$ is the muscle's effective weekly set count and the scale $s_0$ is fixed by requiring $\rho(\text{target})=0.8$ at the practical target of 10 sets. The curve encodes diminishing returns: the first few weekly sets buy the most stimulus, each added set buys less, and past twenty there is almost nothing left to buy. The landmarks are read off this single curve: $\rho(\MV)\approx0.28$, $\rho(\MEV)\approx0.62$, $\rho(\text{target})\approx0.80$, and $\rho(\MAV)\approx0.96$. So MEV is the $\approx0.6$ knee, target the $0.8$ point, and MAV the $\approx0.95$ near-plateau. This replaces four independent thresholds with one meta-analytic function; the growth signal also reports $\rho(D_g)$ as a per-muscle share of the attainable growth stimulus.
 
 \subsection{Temporal windows}
-Both axes compare a recent window against an earlier one, each a three-week mean over the 10-week series. For any weekly series $X_g$, the window means $\recent(X_g)$ and $\earlier(X_g)$ are:
+The dose, and the change in weekly sets, use three-week windows on the 10-week series. For any weekly series $X_g$, the window means $\recent(X_g)$ and $\earlier(X_g)$ are:
 \begin{equation}\label{eq:windows}
 \recent(X_g)=\frac{1}{3}\sum_{k=7}^{9} X_{g,k},
 \qquad
 \earlier(X_g)=\frac{1}{3}\sum_{k=4}^{6} X_{g,k},
 \end{equation}
-where $X_{g,k}$ is the series value for muscle $g$ in week $k$, with week indices running $k=0,\dots,9$ and $k=9$ the current week. The comparison simply asks how the last three weeks stack up against the three before them. The three-week mean smooths single missed or heavy sessions. The recent window is weeks 8--10 (the last three), the earlier window is weeks 5--7; the oldest three weeks provide history for charts but do not enter the comparison. Because the window is recent, the signal responds within about three weeks of a genuine change in training.
+where $X_{g,k}$ is the series value for muscle $g$ in week $k$, with week indices running $k=0,\dots,9$ and $k=9$ the current week. The three-week mean smooths single missed or heavy sessions. The recent window is weeks 8--10 (the last three), the earlier window is weeks 5--7; the oldest weeks enter through the trend slopes of the next section. Because the window is recent, the signal responds within about three weeks of a genuine change in training.
 
 \subsection{Dose}
 The current dose $D_g$ for muscle $g$ is the recent mean of effective weekly sets:
@@ -189,39 +191,61 @@ D_g=\recent(S_g),
 where $S_g$ is the effective-set series \eqref{eq:S} and $\recent$ the window mean of \eqref{eq:windows}. This is the model's answer to ``how much is this muscle being trained right now?''
 
 \subsection{Trend: progressive overload two ways}
-Overload can come from more effective sets or from heavier load; either counts as progress~\cite{plotkin,sch10}. A set trend $T^{S}_{g}$ and a load trend $T^{L}_{g}$ are formed as recent-over-earlier ratios. The load series $L_{g,k}$ is the best estimated one-rep max reached in week $k$ on exercises for which $g$ is the primary mover:
-\begin{equation}\label{eq:trends}
-T^{S}_{g}=\frac{\recent(S_g)}{\earlier(S_g)},
-\qquad
-T^{L}_{g}=\frac{\recent(L_g)}{\earlier(L_g)},
-\end{equation}
-where $S_g$ is the effective-set series \eqref{eq:S}, $L_g$ the load series just defined, and $\recent$ and $\earlier$ the window means of \eqref{eq:windows}. Each ratio is defined only when its earlier window is positive; otherwise it is treated as absent. The combined trend $\tau_g$ takes the better of the two:
-\begin{equation}\label{eq:tau}
-\tau_g=\max\!\left(T^{S}_{g},\,T^{L}_{g}\right),
-\end{equation}
-with an absent ratio contributing $0$ to the maximum, and $\tau_g$ itself absent only when both ratios are absent (a muscle just started, with no earlier baseline). In words: is the muscle doing more sets, or lifting heavier, than it did a month ago? Whichever answer is more favourable is the trend. Taking the maximum prevents classic strength progression (add load, drop reps) from being misread as a decline: raw tonnage would fall there while $T^{L}$ rises.
+Overload can come from heavier load, more reps, or more effective sets; each counts as progress~\cite{plotkin,sch10}. Training numbers scatter from week to week, so the model asks two questions of every trend: how fast is it moving, and how sure can we be that it is moving at all?
 
-An earlier version used tonnage, $V=w\,r\,n$, as the sole trend signal. Tonnage rewards total kilograms moved, so lighter high-rep work inflates it while heavier low-rep work deflates it; it is a poor proxy for stimulus, and \eqref{eq:tau} replaces it.
+\emph{One lift.} For each exercise $x$, let $L_{x,k}$ be the best estimated one-rep max \eqref{eq:epley} reached in week $k$, taken from sets of up to twelve reps if at least three weeks have such a set. The lift's growth rate $b_x$ is the slope of a straight line through $\ln L_{x,k}$ over the weeks $k$ in which the lift was trained:
+\begin{equation}\label{eq:trends}
+b_x=\frac{\sum_k \omega_k\,(k-\bar{k})\,(\ln L_{x,k}-\bar{\ell}_x)}{\sum_k \omega_k\,(k-\bar{k})^2},
+\qquad
+\omega_k=2^{-(9-k)/5},
+\end{equation}
+where $\omega_k$ is the weight of week $k$, which halves every five weeks back from the current week $k=9$, $\bar{k}$ is the weighted mean week and $\bar{\ell}_x$ the weighted mean of $\ln L_{x,k}$. A slope on the logarithm is a rate: $b_x=0.01$ means the lift rises by about 1\% per week. An untrained week has no value and is left out of the sums, so missing a week neither raises nor lowers the slope. A slope needs three trained weeks, one of them among the last three.
+
+The slope's squared standard error $v_x$ measures how far it could be off:
+\begin{equation}\label{eq:trendvar}
+v_x=s_x^2\,\frac{\sum_k \omega_k^2\,(k-\bar{k})^2}{\left(\sum_k \omega_k\,(k-\bar{k})^2\right)^2},
+\qquad
+s_x^2=\frac{\nu\,s_0^{\prime 2}+n_x\,\overline{e^2_x}}{\nu+n_x-2},
+\end{equation}
+where $n_x$ is the number of trained weeks, $\overline{e^2_x}$ the weighted mean squared distance of the points from the line, $s'_0=0.025$ the usual week-to-week scatter of an estimated maximum, and $\nu=3$ how many weeks of data that usual value is worth. With few points the scatter $s_x$ leans on the usual value; with many it follows the lifter's own.
+
+\emph{One muscle.} The slopes of the $n$ lifts for which $g$ is the primary mover are combined, each weighted by its precision (one over its squared standard error), and pulled toward zero by a prior, the model's expectation before seeing data:
+\begin{equation}\label{eq:tau}
+\tau_g=\frac{\frac{1}{c}\sum_x b_x/v_x}{P_g},
+\qquad
+P_g=\frac{1}{c}\sum_x \frac{1}{v_x}+\frac{1}{\sigma_b^2},
+\qquad
+c=1+\tfrac{1}{2}(n-1),
+\end{equation}
+where $\tau_g$ is the muscle's estimated weekly strength change, $P_g$ its precision, $\sigma_b=0.0075$ the spread of weekly gains the model expects among lifters, and $c$ a discount because lifts trained in the same week share its good or bad form. In words: every lift votes on whether the muscle is getting stronger, steady lifts have more say than erratic ones, and with little evidence the answer stays near ``no change''. Each lift is compared only with itself, so moving from the leg extension to the leg press, where the numbers are far larger, is neither a gain nor a loss. The probability that strength is rising follows from the normal distribution:
+\begin{equation}\label{eq:pup}
+\pi_g=\Phi\!\left(\tau_g\sqrt{P_g}\right),
+\end{equation}
+where $\Phi$ is the standard normal distribution function. A value of $0.5$ means the data favour neither direction, and $0.92$ that a rise is 92\% probable.
+
+\emph{Sets.} The change in weekly sets is the ratio $T^{S}_{g}$ of the recent to the earlier three-week mean \eqref{eq:windows}. It is formed twice, once over all three weeks of each window and once over the trained weeks only. When both ratios point the same way the one closer to 1 is used, and otherwise $T^{S}_{g}=1$. A single missed week moves only the first ratio, so it counts as no change. Sets are called \emph{rising} when $T^{S}_{g}>1$ and the slope of the logarithm of weekly sets, estimated as in \eqref{eq:trends}--\eqref{eq:pup}, is at least 2\% per week with a probability of at least $0.95$.
+
+Until version 2.3 the trend was the better of two ratios of three-week means, with a rise of 8\% read as growth. Section~\ref{sec:verification} reports how that rule and the present one behave when the true gain is known.
 
 \subsection{Per-muscle state}
-The state $\sigma_g$ is a function of the dose $D_g$ and the trend $\tau_g$, evaluated top to bottom (first matching rule wins):
+The state $\sigma_g$ depends on the dose $D_g$ \eqref{eq:dose}, the change in sets $T^{S}_{g}$, and the probability of rising strength $\pi_g$ \eqref{eq:pup}. A muscle is \emph{progressing} if $\pi_g\geq0.92$ or its sets are rising, and \emph{declining} if $\pi_g\leq0.08$. The first matching rule wins:
 \begin{enumerate}[label=\arabic*.,leftmargin=*]
 \item \textbf{Under-stimulated} if $D_g < \MV$ (below the maintenance floor of 2).
-\item \textbf{Under-stimulated} if $\tau_g$ exists and $\tau_g < 0.75$ (training eased off sharply).
-\item Otherwise, if $D_g \geq \MEV$ (adequate dose, ${\geq}\,6$): \textbf{growing} if $\tau_g$ is absent or $\tau_g \geq 1.08$; \textbf{holding} otherwise ($0.75 \leq \tau_g < 1.08$).
-\item Otherwise (maintenance band, $2 \leq D_g < 6$): \textbf{growing} if $\tau_g \geq 1.15$ and $D_g \geq 5$ (climbing toward a growth dose); \textbf{holding} otherwise.
+\item \textbf{Under-stimulated} if $T^{S}_{g}<0.75$ and the muscle is declining: far fewer sets, and the lifts confirm the loss.
+\item If $D_g \geq \MEV$ (adequate dose, ${\geq}\,6$): \textbf{growing} if the muscle is progressing, or if there is no history yet to compute a trend from; \textbf{holding} otherwise.
+\item If $\MV \leq D_g < \MEV$: \textbf{growing} if the muscle is progressing and $D_g \geq 5$ (climbing toward a growth dose); \textbf{holding} otherwise.
 \end{enumerate}
-The asymmetry is intentional: a muscle grows only with both an adequate dose and a rising trend, but it can be flagged under-stimulated by a low dose alone. Holding is the wide middle band: enough volume to keep size, below the dose that adds it.
+A muscle grows with both an adequate dose and a rising trend, while a low dose alone is enough to flag it as under-stimulated. Holding is the wide middle band: enough volume to keep size, without clear evidence of a gain. A muscle that declines on six or more weekly sets is reported as holding, with the advice to rest, because more sets are unlikely to be what it lacks.
 
 \subsection{Borderline states}\label{sec:borderline}
-The inputs carry known noise: effort-weighted sets to about $\pm 1$ set, and each trend ratio to about $\pm 0.06$. When a muscle's dose or trend sits within that range of a decision boundary, it is flagged \emph{borderline} and shown with a tilde to mark the verdict as provisional. The sensitivity analysis (Section~\ref{sec:verification}) shows the growth-trend boundary is where this matters most.
+A state is flagged \emph{borderline}, and shown with a tilde to mark it as provisional, when the dose is within one set of $\MV$ or $\MEV$, or when $\pi_g$ lies between $0.80$ and $0.96$, close to the cutoff that separates holding from growing.
 
 \subsection{Overall verdict}\label{sec:overall}
-Let $n_{\text{grow}}$, $n_{\text{hold}}$, $n_{\text{shrink}}$ count trained muscles in each state, and $m$ be the number of trained muscles. Let $\tau_{\text{all}}$ be the recent-over-earlier ratio of whole-body weekly volume. The headline is:
+Let $n_{\text{grow}}$, $n_{\text{hold}}$, $n_{\text{shrink}}$ count trained muscles in each state, and $m$ be the number of trained muscles. Let $T^{S}_{\text{all}}$ be the change in whole-body effective sets, computed as $T^{S}_{g}$ above from the sum of all muscles' sets. The headline is:
 \begin{enumerate}[label=\arabic*.,leftmargin=*]
 \item \textbf{Need more data} if fewer than 3 weeks show any training, or $m=0$.
 \item \textbf{At risk} if $n_{\text{shrink}} > n_{\text{grow}}$ and $n_{\text{shrink}} \geq \lceil m/3 \rceil$.
-\item \textbf{Growing} if $n_{\text{grow}} \geq \max\!\left(1,\ \mathrm{round}(0.4\,m)\right)$ and $\tau_{\text{all}}$ is absent or ${\geq}\,0.95$.
+\item \textbf{Growing} if $n_{\text{grow}} \geq \max\!\left(1,\ \mathrm{round}(0.4\,m)\right)$ and $T^{S}_{\text{all}}$ is absent or ${\geq}\,0.75$.
 \item \textbf{Holding} otherwise.
 \end{enumerate}
 The ``at risk'' headline requires under-stimulated muscles to both outnumber growing ones and reach a third of those trained, so a few neglected small muscles do not flip the whole read. It resolves to ``at risk'' chiefly when most of recent training is genuinely sparse.
@@ -333,7 +357,7 @@ At most once per exercise per week --- when a workout is saved --- the model emi
 \begin{equation}\label{eq:ledgermu}
 \mu_{x,k}=H\, r_0\, m_u\, \rho_S(D_g)\, \eta\, o(\tau_g),
 \end{equation}
-where $H$ is the horizon (4 weeks), $r_0$ the population base rate of weekly log-strength gain at full stimulus ($0.0075$, i.e.\ about $0.75\%$ per week), $m_u$ the lifter's personal response multiplier (the learned quantity, prior centred on 1), $\rho_S(D_g)$ the \emph{strength} dose--response at the primary muscle's recent effective weekly dose $D_g$, $\eta$ the mean effort factor \eqref{eq:eps} of the recent sets, and $o(\tau_g)$ an overload factor that is 1 while the trend $\tau_g$ \eqref{eq:tau} shows progression, $0.5$ when flat, and $0.15$ after a sharp drop. The dose--response here is \emph{not} the hypertrophy curve \eqref{eq:doseresp}: strength saturates with volume faster than size (Pelland et~al.~\cite{drr} report ``considerably more pronounced diminishing returns'' for strength), so the ledger uses its own $\rho_S(s)=1-e^{-s/s_{0,S}}$ with $s_{0,S}=\text{target}_S/\ln 5\approx3.11$ at a strength practical target of $\text{target}_S=5$ effective sets/wk (versus 10 for hypertrophy). Thus $\rho_S(5)=0.8$ where $\rho(5)\approx0.55$: the same volume reads as ``most of the available strength benefit'' but only ``more than half'' the size benefit. The effort factor $\eta$ is kept identical to Part~I --- strength is somewhat less failure-sensitive than hypertrophy, but that difference sits below the resolution of the three coarse effort bands, and strength's load-dependence already enters through the e1RM outcome and $o(\tau_g)$. The forecast's standard deviation combines the posterior uncertainty about $m_u$, a residual term, and the measurement noise of the weekly peak (estimated per exercise from median-detrended week-to-week variation). In words: the predicted gain is the base rate, scaled by who you are, how much you train the muscle, how hard the sets are, and whether the load is still moving; the band around it says how sure the model is entitled to be. The multiplier $m_u$ is the learned counterpart of the response multiplier the Monte Carlo forecast draws at random (Section~\ref{sec:mc}): what the growth projection samples from the population distribution because it cannot know the individual, the ledger estimates for the individual from their own graded forecasts.
+where $H$ is the horizon (4 weeks), $r_0$ the population base rate of weekly log-strength gain at full stimulus ($0.0075$, i.e.\ about $0.75\%$ per week), $m_u$ the lifter's personal response multiplier (the learned quantity, prior centred on 1), $\rho_S(D_g)$ the \emph{strength} dose--response at the primary muscle's recent effective weekly dose $D_g$, $\eta$ the mean effort factor \eqref{eq:eps} of the recent sets, and $o(t_g)$ an overload factor that depends on the ledger's own trend ratio $t_g$: 1 while $t_g\geq0.97$ (keeping up or progressing), $0.5$ down to $0.75$, and $0.15$ below. The ratio $t_g$ is the larger of the change in sets $T^{S}_{g}$ and the load ratio, which compares each lift's mean weekly peak over the last three trained weeks' window with its own mean over the window before and averages these comparisons on the log scale. In this forecast the stimulus is computed for each of the last three weeks and then averaged; the curve flattens, so evaluating it at the average dose would credit a skipped week almost in full. The dose--response here is \emph{not} the hypertrophy curve \eqref{eq:doseresp}: strength saturates with volume faster than size (Pelland et~al.~\cite{drr} report ``considerably more pronounced diminishing returns'' for strength), so the ledger uses its own $\rho_S(s)=1-e^{-s/s_{0,S}}$ with $s_{0,S}=\text{target}_S/\ln 5\approx3.11$ at a strength practical target of $\text{target}_S=5$ effective sets/wk (versus 10 for hypertrophy). Thus $\rho_S(5)=0.8$ where $\rho(5)\approx0.55$: the same volume reads as ``most of the available strength benefit'' but only ``more than half'' the size benefit. The effort factor $\eta$ is kept identical to Part~I --- strength is somewhat less failure-sensitive than hypertrophy, but that difference sits below the resolution of the three coarse effort bands, and strength's load-dependence already enters through the e1RM outcome and $o(t_g)$. The forecast's standard deviation combines the posterior uncertainty about $m_u$, a residual term, and the measurement noise of the weekly peak (estimated per exercise from median-detrended week-to-week variation). In words: the predicted gain is the base rate, scaled by who you are, how much you train the muscle, how hard the sets are, and whether the load is still moving; the band around it says how sure the model is entitled to be. The multiplier $m_u$ is the learned counterpart of the response multiplier the Monte Carlo forecast draws at random (Section~\ref{sec:mc}): what the growth projection samples from the population distribution because it cannot know the individual, the ledger estimates for the individual from their own graded forecasts.
 
 \subsection{The ledger}
 Each forecast is appended to a ledger with its inputs and the parameter posterior \emph{frozen} at emission. Scoring, when week $k{+}H$ completes, writes only the outcome block: the realised $Y$, the probability integral transform (PIT --- where the outcome landed in the forecast distribution), the continuous ranked probability score (CRPS --- a proper scoring rule that rewards being both right and appropriately confident~\cite{gneiting}), and whether the central 80\% interval covered the outcome. Predictions are never edited after the fact; records that cannot be scored (the lifter stopped logging that exercise) are labelled unscorable and kept, because silently dropping them would flatter the statistics. Backfilled ``predictions'' over pre-ledger history are labelled retrodictions and never feed calibration.
@@ -394,12 +418,32 @@ Ledger scoring (CRPS, PIT, coverage) & Gneiting \& Raftery~\cite{gneiting}, prop
 \end{table}
 
 \section{Verification}\label{sec:verification}
-No body-composition study validates the model (see the limitations that follow). Three reproducible checks accompany the training-stimulus signal (the \texttt{research/} folder in the repository), each raising rigor without new measurement; the prediction ledger carries its own verification suite (Section~\ref{sec:ledgerval}), including simulation-based calibration and a walk-forward backtest.
+No body-composition study validates the model (see the limitations that follow). Four reproducible checks accompany the training-stimulus signal (the \texttt{research/} folder in the repository), each raising rigor without new measurement; the prediction ledger carries its own verification suite (Section~\ref{sec:ledgerval}), including simulation-based calibration and a walk-forward backtest.
 \begin{itemize}[leftmargin=*]
 \item \textbf{Known-answer tests.} Canonical scenarios --- a returning lifter, a deload, easy versus hard sets, a hard stop --- paired with domain-expected verdicts, so miscalibration or later drift is caught in code.
-\item \textbf{Sensitivity analysis.} Perturbing each threshold by $\pm 10\%$ over a synthetic population shows the growth-trend cutoff is the most load-bearing parameter (about a quarter of muscles change state), while the maintenance floor and sharp-drop cutoff are nearly cosmetic. This is why the borderline band sits on the trend boundary.
+\item \textbf{Simulated lifters with a known gain.} A seeded simulation (\texttt{research/trend-sim.mjs}) generates ten weeks of logs for lifters whose true weekly gain is set in advance, with two sessions a week, one in ten of them skipped, and realistic scatter. Table~\ref{tab:trendsim} gives the share that the model calls growing. The rule used until version 2.3 said ``growing'' for about 30\% of them whether they gained or lost strength, and for all of them after a single missed week. The present rule says it for one in ten lifters without any gain and for more than eight in ten who gain 1\% a week.
+\item \textbf{Sensitivity analysis.} Each threshold is moved by $\pm10\%$ (the certainty cutoff between $0.88$ and $0.96$) over a synthetic population. The minimum effective volume matters most, changing the state of about 4\% of muscles; the others change 1.4\% or fewer.
 \item \textbf{Predictive-coherence backtest.} On a training log, muscles labelled growing should precede larger subsequent gains in estimated 1RM than those labelled holding or under-stimulated. This one-off check matured into the prediction ledger (Section~\ref{sec:ledger}), where the same idea runs continuously. Strength change is only a proxy for hypertrophy; a body-composition study remains the standard these checks cannot replace.
 \end{itemize}
+
+\begin{table}[!htb]\centering\small
+\caption{Share of simulated lifters called growing, by their true weekly strength gain (2{,}000 lifters per cell, at least six weekly sets).}\label{tab:trendsim}
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+\textbf{True gain per week} & \textbf{One lift} & \textbf{Two lifts} & \textbf{Rule until v2.3}\\
+\midrule
+$-0.50\%$ & 1\% & 1\% & 30\%\\
+$0$ & 9\% & 10\% & 29\%\\
+$0.25\%$ & 23\% & 29\% & 29\%\\
+$0.50\%$ & 44\% & 55\% & 29\%\\
+$0.75\%$ & 66\% & 80\% & 31\%\\
+$1.00\%$ & 84\% & 93\% & 31\%\\
+$1.50\%$ & 97\% & 98\% & 36\%\\
+\midrule
+$0$, one week missed & 9\% & & 100\%\\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \section{Assumptions and limitations}
 \begin{itemize}[leftmargin=*]
@@ -408,8 +452,8 @@ No body-composition study validates the model (see the limitations that follow).
 \item \textbf{Effort is self-reported.} Reps in reserve is not recoverable from load and reps alone; \eqref{eq:rir} sets only a default. Day-to-day max-rep variability ($\pm 1$--3 reps) sits at the resolution of the effort bands, so the estimate is noisy near failure and the manual override remains the ground truth.
 \item \textbf{Top-set inference.} History stores each exercise's top set and its set count, without the reps of every set, so within-session rep drop-off is not yet used as an effort cue.
 \item \textbf{One landmark set for all muscles.} Chosen for legibility; real landmarks vary by muscle and training age.
-\item \textbf{Load trend needs external load.} Bodyweight and timed work do not contribute to $T^{L}$; those muscles rely on the set trend alone.
-\item \textbf{Residual tonnage use.} The overall verdict's $\tau_{\text{all}}$ still uses whole-body volume; the per-muscle trend does not.
+\item \textbf{Load trend needs external load.} Bodyweight and timed work have no estimated maximum and do not contribute to $\tau_g$; those muscles rely on the change in sets alone.
+\item \textbf{Slow gains need time to show.} A true gain of $0.25\%$ to $0.5\%$ per week, common in trained lifters, is hard to tell from scatter within ten weeks, and such a lifter is often reported as holding (Table~\ref{tab:trendsim}).
 \item \textbf{Conservative by design.} The maintenance floor and the ``at risk'' threshold are set conservatively, biasing the model toward under-reporting muscle loss.
 \end{itemize}
 
@@ -427,6 +471,7 @@ No body-composition study validates the model (see the limitations that follow).
 \bibitem{peterson} Peterson MD, Sen A, Gordon PM. Influence of resistance exercise on lean body mass in aging adults: a meta-analysis. \emph{Med Sci Sports Exerc}. 2011;43(2):249--258. doi:10.1249/MSS.0b013e3181eb6265
 \bibitem{roberts} Roberts BM, Nuckols G, Krieger JW. Sex differences in resistance training: a systematic review and meta-analysis. \emph{J Strength Cond Res}. 2020;34(5):1448--1460. doi:10.1519/JSC.0000000000003521
 \bibitem{drr} Pelland JC, Remmert JF, Robinson ZP, Hinson SR, Zourdos MC. The resistance training dose response: meta-regressions exploring the effects of weekly volume and frequency on muscle hypertrophy and strength gains. \emph{Sports Med}. 2026. doi:10.1007/s40279-025-02344-w
+\bibitem{nuzzo} Nuzzo JL, Pinto MD, Nosaka K, Steele J. Maximal number of repetitions at percentages of the one repetition maximum: a meta-regression and moderator analysis of sex, age, training status, and exercise. \emph{Sports Med}. 2024;54(2):303--321. doi:10.1007/s40279-023-01937-7
 \bibitem{plotkin} Plotkin D, Coleman M, Van Every D, et al. Progressive overload without progressing load? The effects of load or repetition progression on muscular adaptations. \emph{PeerJ}. 2022;10:e14142. doi:10.7717/peerj.14142
 \bibitem{failureprox} Refalo MC, Helms ER, Trexler ET, Hamilton DL, Fyfe JJ. Influence of resistance training proximity-to-failure on skeletal muscle hypertrophy: a systematic review with meta-analysis. \emph{Sports Med}. 2023;53(3):649--665. doi:10.1007/s40279-022-01784-y
 \bibitem{sch10} Schoenfeld BJ. The mechanisms of muscle hypertrophy and their application to resistance training. \emph{J Strength Cond Res}. 2010;24(10):2857--2872. doi:10.1519/JSC.0b013e3181e840f3
@@ -446,13 +491,15 @@ $\alpha(x,g)$ & Muscle attribution weight: 1 primary, 0.5 secondary, 0 otherwise
 $\eps(f)$ & Effort factor: 0.5 / 1 / 1 for Easy / Hard / Max \eqref{eq:eps}\\
 $S_{g,k}$ & Effective weekly sets, muscle $g$, week $k$ \eqref{eq:S}\\
 $\varphi(w,r),\ K$ & Epley estimated one-rep max and its rep denominator, the reps-to-load exchange rate ($K{=}30$ default, self-calibrated) \eqref{eq:epley},\,\eqref{eq:kcal}\\
-$A_x$ & Anchor: best prior $\varphi$ over $\mathrm{hist}(x)$, the prior logged entries for exercise $x$ \eqref{eq:anchor}\\
+$A_x$ & Anchor: best prior $\varphi$ over $\mathrm{hist}_{12}(x)$, the entries for exercise $x$ in the last twelve weeks \eqref{eq:anchor}\\
 $\rir$ & Estimated reps in reserve of a set \eqref{eq:rir}\\
-$L_{g,k}$ & Weekly peak $\varphi$ on primary exercises for $g$\\
+$L_{x,k}$ & Best $\varphi$ of exercise $x$ in week $k$\\
+$b_x,\ v_x$ & Weekly growth rate of lift $x$ and its squared standard error \eqref{eq:trends},\,\eqref{eq:trendvar}\\
 $D_g$ & Recent dose: recent mean of $S_g$ \eqref{eq:dose}\\
 $\rho(s),\ s_0$ & Hypertrophy dose--response stimulus fraction and its scale \eqref{eq:doseresp}\\
 $\rho_S(s),\ s_{0,S}$ & Strength dose--response and its scale ($s_{0,S}\approx3.11$; earlier plateau) \eqref{eq:ledgermu}\\
-$T^{S},\ T^{L},\ \tau_g$ & Set trend, load trend, combined trend \eqref{eq:trends}--\eqref{eq:tau}\\
+$\tau_g,\ P_g,\ \pi_g$ & Muscle's weekly strength change, its precision, and the probability that it is positive \eqref{eq:tau},\,\eqref{eq:pup}\\
+$T^{S}_{g}$ & Change in weekly sets, recent over earlier; a missed week alone leaves it at 1\\
 $\sigma_g$ & Per-muscle state (growing / holding / under-stimulated)\\
 $\MV,\MEV,\text{target},\MAV$ & Landmarks 2, 6, 10, 20 effective sets/muscle/week\\
 \midrule
@@ -463,7 +510,7 @@ $Y_{x,k}$ & Realised 4-week log-gain, symmetric 2-week endpoint windows \eqref{e
 $r_0$ & Population base rate of weekly log-strength gain at full stimulus\\
 $m_u,\ \theta_u$ & Personal response multiplier and its log, the learned parameter\\
 $\mu_{x,k}$ & Forecast mean \eqref{eq:ledgermu}: mechanistic offset $\times\ m_u$\\
-$o(\tau_g)$ & Overload factor: 1 progressing / 0.5 flat / 0.15 after a sharp drop\\
+$o(t_g),\ t_g$ & Overload factor (1 / 0.5 / 0.15) and the ledger's trend ratio it depends on \eqref{eq:ledgermu}\\
 $c$ & Effective-information correction $1/(H{+}2)$ in \eqref{eq:ledgerupdate}\\
 $\sigma^{2}_{\text{tot}}$ & Non-parameter forecast variance: residual + $2\times$ peak measurement noise\\
 $\theta_S,\theta_H$ & Strength / hypertrophy log response-multipliers; bridged by \eqref{eq:bridge}\\
@@ -474,7 +521,7 @@ $\sigma_S,\sigma_H$ & Log-scale spreads of the strength / hypertrophy multiplier
 \end{center}
 
 \section{Parameter values}
-Every numeric constant in the model, its value, and where it enters. These are the values used in production (v122); the sensitivity analysis (Section~\ref{sec:verification}) quantifies how much each one matters.
+Every numeric constant in the model, its value, and where it enters. These are the values used in production (v315); the sensitivity analysis (Section~\ref{sec:verification}) quantifies how much each one matters.
 \begin{center}
 \small
 \begin{tabular}{@{}p{5.2cm}p{4.7cm}p{4.3cm}@{}}
@@ -492,12 +539,18 @@ Maintenance volume $\MV$ & 2 effective sets/wk & state rule 1\\
 Min.\ effective volume $\MEV$ & 6 effective sets/wk & state rules 3--4\\
 Practical target & 10 effective sets/wk & radar goal; sets $s_0$\\
 Upper bound $\MAV$ & 20 effective sets/wk & plan forecast\\
-Sharp-drop trend cutoff & $\tau_g < 0.75$ & state rule 2\\
-Growth trend cutoff & $\tau_g \geq 1.08$ & state rule 3\\
-Maintenance-band climb & $\tau_g \geq 1.15$ and $D_g \geq 5$ & state rule 4\\
-Borderline margins & $\pm 1$ set; trend within 0.06 of $\{0.75, 0.92, 1.08\}$ & Section~\ref{sec:borderline}\\
+Eased-off cutoff & $T^{S}_{g} < 0.75$ with $\pi_g\leq0.08$ & state rule 2\\
+Certainty of a rise & $\pi_g \geq 0.92$ & state rules 3--4\\
+Rising sets & slope ${\geq}\,2\%$/wk with probability ${\geq}\,0.95$ & state rules 3--4\\
+Maintenance-band climb & progressing and $D_g \geq 5$ & state rule 4\\
+Trend half-life & 5 weeks & $\omega_k$ \eqref{eq:trends}\\
+Usual weekly scatter $s'_0$, its worth $\nu$ & 0.025 (sets: 0.2); 3 weeks & \eqref{eq:trendvar}\\
+Prior spread of weekly gains $\sigma_b$ & 0.0075 (sets: 0.05) & \eqref{eq:tau}\\
+Shared form of a week's lifts & correlation $0.5$ & $c$ in \eqref{eq:tau}\\
+Anchor window; long sets & 12 weeks; more than 12 reps & \eqref{eq:anchor}\\
+Borderline margins & $\pm 1$ set; $0.80\leq\pi_g<0.96$ & Section~\ref{sec:borderline}\\
 Overall ``at risk'' & $n_{\text{shrink}} > n_{\text{grow}}$ and $n_{\text{shrink}} \geq \lceil m/3 \rceil$ & Section~\ref{sec:overall}\\
-Overall ``growing'' & $n_{\text{grow}} \geq \max(1,\,\mathrm{round}(0.4m))$, $\tau_{\text{all}}$ absent or ${\geq}0.95$ & Section~\ref{sec:overall}\\
+Overall ``growing'' & $n_{\text{grow}} \geq \max(1,\,\mathrm{round}(0.4m))$, $T^{S}_{\text{all}}$ absent or ${\geq}0.75$ & Section~\ref{sec:overall}\\
 ``Need more data'' & fewer than 3 active weeks & Section~\ref{sec:overall}\\
 Plan frequency cap & $\min(1.2,\ p/W)$ & \eqref{eq:plan}\\
 \midrule
@@ -509,7 +562,7 @@ Prior on $\theta_u=\log m_u$ & $\mathcal{N}(0,\,0.35^2)$ & \eqref{eq:ledgerupdat
 Posterior clamp on $m_u$ & $[\times0.2,\ \times3]$ & \eqref{eq:ledgerupdate}\\
 Effective-information $c$ & $1/(H{+}2)=1/6$ & \eqref{eq:ledgerupdate}\\
 Per-muscle deviation prior & $\mathcal{N}(0,\,0.15^2)$, applied from 6 scored records & second update stage\\
-Overload factor $o$ & 1 / 0.5 / 0.15 (progressing / flat / sharp drop) & \eqref{eq:ledgermu}\\
+Overload factor $o$ & 1 / 0.5 / 0.15 for $t_g\geq0.97$ / $\geq0.75$ / below & \eqref{eq:ledgermu}\\
 Residual variance $\sigma^2_u$ & starts $0.025^2$, re-estimated every 8 scored, floor $0.005^2$ & forecast sd\\
 Peak measurement sd & median-detrended MAD of weekly log-diffs$/\sqrt{2}$; default 0.02, floor 0.005 & forecast sd\\
 Emission gate & ${\geq}3$ prior loaded weeks; trained this week; baseline exists & ledger protocol\\

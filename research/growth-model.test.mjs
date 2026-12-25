@@ -8,8 +8,10 @@
 
 import {
   classifyMuscle, overallVerdict, inferEffort, effortRepDenom, doseStimulus,
-  flat, ramp, MV, MEV, TARGET, MAV,
+  flat, ramp, MV, MEV, TARGET, MAV, rollingAnchor,
 } from "./growth-core.mjs";
+import { share } from "./trend-sim.mjs";
+import { readFileSync } from "node:fs";
 
 let pass = 0, fail = 0;
 const eq = (name, got, want) => {
@@ -42,6 +44,29 @@ eq("volume down, strength held", classifyMuscle([12,12,12,12,11,10,5,4,3,3], fla
 eq("cliff: volume AND strength crater",
   classifyMuscle([8,8,8,8,8,8,8,2,2,2], [120,120,120,120,120,120,120,75,75,75]).state, "shrink");
 
+// A missed week is no information: neither a rise when it was among the earlier weeks nor a fall when it was recent.
+const skip = (a, i) => a.map((v, k) => (k === i ? 0 : v));
+eq("a missed week earlier is no rise", classifyMuscle(skip(flat(8), 5), skip(flat(100), 5)).state, "hold");
+eq("a missed week lately is no fall", classifyMuscle(skip(flat(9), 8), skip(flat(100), 8)).vol.r, 1);
+// Another machine: each lift is compared with itself.
+const upTo = (v, k) => flat(v).map((x, i) => (i < k ? x : 0)), from = (v, k) => flat(v).map((x, i) => (i >= k ? x : 0));
+eq("leg extension 60 kg to leg press 200 kg is no gain", classifyMuscle(flat(8), [upTo(80, 7), from(267, 7)]).state, "hold");
+eq("leg press to leg extension is no loss", classifyMuscle(flat(8), [upTo(267, 7), from(80, 7)]).state, "hold");
+// One very good or bad last session does not decide it.
+eq("one great day", classifyMuscle(flat(8), flat(100).map((v, i) => (i === 9 ? 104 : v + (i % 2)))).state, "hold");
+// Back to a growth dose after a break: nothing to compare with yet.
+eq("three weeks back after a break", classifyMuscle([0, 0, 0, 0, 0, 0, 0, 8, 8, 8], [0, 0, 0, 0, 0, 0, 0, 90, 90, 91]).state === "shrink", false);
+
+console.log("\n== Trend on simulated lifters (trend-sim.mjs) ==");
+{ const f = share(0, { lifts: 2 }), g = share(0.0075, { lifts: 2 }), d = share(-0.005, { lifts: 2 });
+  eq(`no real gain is called growing in under 15% (${(100 * f.now).toFixed(0)}%)`, f.now < 0.15, true);
+  eq(`0.75% a week is recognised in over 70% (${(100 * g.now).toFixed(0)}%)`, g.now > 0.7, true);
+  eq(`getting weaker is called growing in under 5% (${(100 * d.now).toFixed(0)}%)`, d.now < 0.05, true); }
+
+console.log("\n== The app runs the same text ==");
+{ const part = (p) => { const s = readFileSync(new URL(p, import.meta.url), "utf8"); return s.slice(s.indexOf("const TREND={"), s.indexOf("// ---- end of the trend model ----")); };
+  const a = part("../app.js"), b = part("./growth-core.mjs"); eq("trend model identical in app.js and growth-core.mjs", a.length > 1000 && a === b, true); }
+
 console.log("\n== Overall verdict ==");
 // Big movers trained, a few small muscles neglected -> still growing overall.
 eq("neglected small muscles only",
@@ -68,6 +93,11 @@ eq("match best (100x8) -> Max", inferEffort({ anchorE1RM: A, w: 100, r: 8, K: 30
 eq("100x5 -> Hard", inferEffort({ anchorE1RM: A, w: 100, r: 5, K: 30 }), 1);
 eq("90x8 (lighter) -> Easy", inferEffort({ anchorE1RM: A, w: 90, r: 8, K: 30 }), 0);
 eq("no anchor -> null", inferEffort({ anchorE1RM: 0, w: 100, r: 8, K: 30 }), null);
+
+{ const D = 86400000, now = 400 * D, E = [{ d: 70 * D, w: 100, r: 8 }, { d: 390 * D, w: 80, r: 8 }];
+  approx("the anchor rolls: a best from eleven months ago is out", rollingAnchor(E, now), 80 * (1 + 8 / 30), 0.001);
+  eq("so 80x8 after a long break is Max again", inferEffort({ anchorE1RM: rollingAnchor(E, now), w: 80, r: 8 }), 2);
+  eq("first session after a break of a year -> no anchor", inferEffort({ anchorE1RM: rollingAnchor(E.slice(0, 1), now), w: 80, r: 8 }), null); }
 
 console.log("\n== Self-calibrated denominator ==");
 // Build failure sets consistent with a true 1RM of 120 and denominator 25; recovery should land near 25.

@@ -164,7 +164,7 @@ function restRender(){ const t=rest.elapsed; $("restTime").textContent=tmrFmt(t)
   $("restProg").style.width=(rest.target?Math.max(0,Math.min(100,(t/rest.target)*100)):0)+"%"; }
 // counts UP from 0; called fresh every time a set is finished so rest never carries over between sets
 function restStart(sec){ _lastSetEl=tmrElapsed(); _lastSetAt=Date.now(); _absenceAsked=false;
-  rest.target=Math.max(5, sec||settings.restSec||180); rest.elapsed=0; rest.startedAt=Date.now(); rest.alerted=false; ensureNotifyPerm();
+  rest.target=Math.max(5, sec||(shortOn()?Math.min(SHORT_REST,settings.restSec||180):settings.restSec)||180); rest.elapsed=0; rest.startedAt=Date.now(); rest.alerted=false; ensureNotifyPerm();
   $("restBar").classList.remove("done"); restRender(); restShow(true); acquireWake();
   if(rest.iv) clearInterval(rest.iv);
   rest.iv=setInterval(()=>{ rest.elapsed=Math.max(0,Math.round((Date.now()-rest.startedAt)/1000)); restRender(); if(!rest.alerted && rest.elapsed>=rest.target) restReached(); }, 250); }
@@ -183,9 +183,9 @@ function restReached(){ rest.alerted=true;
   try{ if(window.Notification && Notification.permission==="granted") new Notification("Rest done 💪", {body:"Time for your next set.", tag:"yalla-rest", renotify:true}); }catch(e){}
   beep(); toast("Rest target reached — next set!", true);
   $("restBar").classList.add("done"); }  // keep counting up until the next set restarts it (or skip)
-function restAdjust(d){ if(!$("restBar").classList.contains("show")) return; rest.target=Math.max(15,Math.min(1800,rest.target+d)); settings.restSec=rest.target; sset("settings",settings); if(rest.elapsed<rest.target){ rest.alerted=false; $("restBar").classList.remove("done"); } restRender(); }
+function restAdjust(d){ if(!$("restBar").classList.contains("show")) return; rest.target=Math.max(15,Math.min(1800,rest.target+d)); if(!shortOn()){ settings.restSec=rest.target; sset("settings",settings); } if(rest.elapsed<rest.target){ rest.alerted=false; $("restBar").classList.remove("done"); } restRender(); }
 // set the rest target to an exact value (also the saved default for next time)
-function restSetTarget(sec){ rest.target=Math.max(5,Math.min(1800,Math.round(sec))); settings.restSec=rest.target; sset("settings",settings);
+function restSetTarget(sec){ rest.target=Math.max(5,Math.min(1800,Math.round(sec))); if(!shortOn()){ settings.restSec=rest.target; sset("settings",settings); }
   if(rest.elapsed<rest.target){ rest.alerted=false; $("restBar").classList.remove("done"); } restRender(); }
 // Parse a rest duration. With a colon it's mm:ss. Without one — the case a numeric keypad forces, since
 // it has no colon — digits are read microwave-style (last two = seconds, the rest = minutes): "300" → 3:00,
@@ -310,6 +310,10 @@ function applyRotation(){
   const cnt=(settings.slotDone&&settings.slotDone[p.id+"|"+w.name])||0;
   w.ex.forEach((e,xi)=>{ if(e.rot&&e.rot.length>1){ const pick=e.rot[cnt%e.rot.length]; if(pick&&pick!==e.n) rot[xi]=pick; } });
 }
+// recompute the pick only when the slot (or its completion count) changes, so a manual swap or "keep" re-render doesn't
+// reshuffle the variety or wipe the user's pins
+function syncRotation(){ const p=activePlan(), w=p&&p.workouts[curWk]; if(!w) return; const rsig=p.id+"#"+curWk+"#"+((settings.slotDone&&settings.slotDone[p.id+"|"+w.name])||0);
+  if(rsig!==_rotSig){ _rotSig=rsig; applyRotation(); } }
 function rotateList(p){ return p.workouts.filter(w=>w.rotate!==false); }
 function nextRotateIndex(p){
   const ptr=settings.pointers[p.id]||0; const rl=rotateList(p);
@@ -611,9 +615,9 @@ function growthRingTargets(){
 }
 function renderRingsDetail(){
   const box=$("ringsBody"); if(!box) return;
-  const cut=Date.now()-7*86400000; let setsWk=0; const musWk=new Set();
+  const cut=starWeekRange(starWeekId())[0]; let setsWk=0; const musWk=new Set();   // Monday to Sunday, as the home bars
   Object.keys(hist).forEach(n=>{ const gs=muscleFor(n); (hist[n]||[]).forEach(e=>{ if(e.d>=cut){ setsWk+=(e.n!=null?e.n:1)*effortOf(e); gs.forEach(g=>{ if(MGROUPS.indexOf(g)>=0) musWk.add(g); }); } }); });
-  const f7=sessionCredit(7), _gt=growthRingTargets(), sessTarget=_gt.sess, setsTarget=_gt.sets;
+  const f7=weekSessions(), _gt=growthRingTargets(), sessTarget=weekSessTarget(), setsTarget=_gt.sets, dose=cardioDoseWeek(weekSoFar());
   let h="";
   h+=ringRow("#ff6b3d","Sessions",f7,sessTarget,"Session-equivalents this week — a short session counts in proportion to the work done, so a couple of micro sessions add up to a full one. Aim for "+sessTarget+" to spread enough weekly volume for your goal.",null,true);
   h+=ringRow("#4dabf7","Hard sets",setsWk,setsTarget,"Working sets across every muscle this week — quality sets taken near failure are what drive growth.");
@@ -628,10 +632,10 @@ function renderRingsDetail(){
     +'<div class="muschips">'+missing.map(g=>'<span class="muschip">'+esc(MSHORT[g]||g)+'</span>').join('')+'</div>'; }
   h+=ringRow("#51cf66","Muscles",musWk.size,12,"Distinct muscle groups you've trained this week. Spreading the work keeps you balanced and injury-resistant.").replace(/<\/div>$/, ()=>chips+'</div>');
   const cTgt=cardioTargetMins();
-  if(cTgt>0) h+=ringRow("#9775fa","Cardio",cardioDoseWeek(7),cTgt,"Effort-adjusted aerobic minutes — a vigorous minute counts up to ~2× an easy one (you logged "+cardioMinsWeek(7)+" actual min).","min");
+  if(cTgt>0) h+=ringRow("#9775fa","Cardio",dose,cTgt,"Effort-adjusted aerobic minutes — a vigorous minute counts up to ~2× an easy one (you logged "+cardioMinsWeek(weekSoFar())+" actual min).","min");
   h+='<div class="libteaser" id="ringsToMus" style="margin-top:8px;">See your full muscle balance →</div>';
   box.innerHTML=h;
-  const done=[f7>=sessTarget, setsWk>=setsTarget, musWk.size>=12].concat(cTgt>0?[cardioDoseWeek(7)>=cTgt]:[]), shut=done.filter(Boolean).length;
+  const done=[f7>=sessTarget, setsWk>=setsTarget, musWk.size>=12].concat(cTgt>0?[dose>=cTgt]:[]), shut=done.filter(Boolean).length;
   const lead=$("ringsLead"); if(lead){ lead.className="lh"+(shut===done.length?" good":""); lead.textContent=shut+" of "+done.length+" rings closed"; }
   const link=$("ringsToMus"); if(link) link.onclick=()=>{ closeSheet("Rings"); openMuscles(); };
 }
@@ -963,110 +967,150 @@ function decideTip(){
   }
   ssetQuiet("settings", settings);   // launch bookkeeping: never makes this row look newer before the reconcile
 }
-function renderOverview(){
-  const host=$("ovBody"); if(!host) return;
+// ================= home: today's session, how you feel, the week, one next step =================
+let _ovAll=false, _step=null, _stepDone=null;
+const ovLoad=(o,name)=> o ? (o.w ? o.w+" kg × "+o.r : o.r+(isTimed(name)?" s":" reps")) : "";
+const ovList=a=>a.length<2 ? a.join("") : a.slice(0,-1).join(", ")+" and "+a[a.length-1];
+// an exercise with today's numbers and what changed since last time
+function ovRow(name, t){ const prev=last[name]||[], ov=overloadPlan(name, t, prev), top=topSet(ov.sets.filter(x=>parseInt(x.r)>0));
+  return { name, load:ovLoad(top,name)||"First time, pick a weight", diff: !top ? "" : ov.chip ? ov.chip.label : "as last time", up:!!ov.chip }; }
+// why this session looks the way it does, in one or two short sentences
+function ovWhy(rows, list){ const v=feelToday(), out=[];
+  if(easyWeek()) out.push("Easy week: the same weights, fewer sets.");
+  else if(v<0) out.push("Worn out: last time’s weights"+(rows.some(r=>r.cut)?" and one set less.":"."));
+  else if(v>0) out.push("Fresh: one more set on the first two lifts.");
+  const off=resolveInjuryNames(activePlan().workouts[curWk]).filter(r=>r.drop).length; if(off) out.push(off+(off===1?" exercise rests":" exercises rest")+" for your "+ovList(activeInjuries().map(k=>INJ_LABEL[k]||k))+".");
+  if(shortOn()) out.push((["","One lift","The two lifts","The three lifts"][rows.length]||"The lifts")+" that cover"+(rows.length===1?"s":"")+" the most, two sets each.");
+  if(out.length) return out.join(" ");
+  const r=rows.length && last[rows[0].name] && last[rows[0].name].length ? readiness(daysSince((hist[rows[0].name]||[]).reduce((m,e)=>Math.max(m,e.d),0))) : "progress";
+  if(r==="return") return "Some time off from these lifts: match last time first.";
+  if(r==="undertrained") return "The last weeks were light: repeat last time and find your rhythm.";
+  if(r==="overreached") return holdWhy()+": hold the weights this week.";
+  const seen={}; rows.slice(0,3).forEach(x=>{ const g=muscleFor(x.name)[0]; if(g && !seen[g]){ let t=0; Object.keys(hist).forEach(n=>{ if(muscleFor(n)[0]===g) (hist[n]||[]).forEach(e=>{ if(e.d>t) t=e.d; }); }); if(t) seen[g]=daysSince(t); } });
+  const g=Object.keys(seen).sort((a,b)=>seen[b]-seen[a])[0], d=seen[g], up=list.filter(x=>x.up).length;
+  if(g) out.push(g+": last trained "+(d<1?"today":d<2?"yesterday":d+" days ago")+".");
+  if(up) out.push(up===list.length ? "Every lift goes up a step." : up+" of "+list.length+" lifts go"+(up===1?"es":"")+" up a step.");
+  return out.join(" ") || "Pick weights you could lift one or two more times."; }
+// what today's card shows: {kind, title, list, why, mt (sets per muscle for the body), mins, chips}
+function ovToday(){ const surprise=!!settings.surprise, fd=draft["free"]||null, w=activePlan()&&activePlan().workouts[curWk], next=w?w.name:"", mt={};
+  const add=(name,s)=>muscleFor(name).forEach((g,i)=>{ mt[g]=(mt[g]||0)+s*(i?.5:1); });
+  if(sessionUnderway()){ let done=0,n=0; document.querySelectorAll("#exlist .group[data-ex]").forEach(g=>{ g.querySelectorAll(".setrow:not(.warm)").forEach(r=>{ n++; if(setRowDone(r,g.dataset.ex)) done++; }); const k=g.querySelectorAll(".setrow.done").length; if(k) add(g.dataset.ex,k); }); if(!done) document.querySelectorAll("#exlist .group[data-ex]").forEach(g=>add(g.dataset.ex,2));   // nothing done yet: what is coming
+    const mins=Math.floor(tmrElapsed()/60);
+    return { kind:"on", title:freeMode ? (fd&&fd.name)||"Free workout" : next||"Workout", list:[], why:(mins<1?"Just started":mins+" min in")+", "+done+" of "+n+" sets done.", mt }; }
+  if(sessionToday()){ const t0=new Date().setHours(0,0,0,0), list=[]; let sets=0; Object.keys(hist).forEach(n=>(hist[n]||[]).forEach(e=>{ if(e.d<t0) return; const k=e.n!=null?+e.n||0:1; sets+=k; add(n,k); list.push({ name:n, load:ovLoad(e,n), diff:k+(k===1?" set":" sets"), up:false }); }));
+    return { kind:"done", title:"Done for today", list, why:sets+" sets. Eat, sleep, and let it grow."+(next?" Next: "+next+".":""), mt }; }
+  if(settings.restDay===todayKey()) return { kind:"rest", title:"Rest day", list:[], why:"Muscle is built between sessions."+(next?" Next: "+next+".":""), mt };
+  if(surprise){ const names=fd&&fd.spon&&fd.s?Object.keys(fd.s):[]; names.forEach(n=>add(n,(fd.s[n]||[]).length||3));
+    const list=names.map(n=>ovRow(n)); return { kind:"plan", surprise, title:names.length&&fd.name||"A session, picked for you", list, why:names.length?"Picked for you from what your muscles are due.":"Built from what your muscles are due.", mt, mins:names.length?sponMins(names.length):0 }; }
+  if(!w) return { kind:"none", title:"Pick a plan to begin", list:[], why:"Your days, your time, your goal: I choose the exercises.", mt };
+  const rows=dayRows(); resolveInjuryNames(w).forEach((r,xi)=>{ const x=rows.find(y=>y.xi===xi); if(x) x.cut=x.s<(parseInt(w.ex[xi].s)||3); });
+  rows.forEach(r=>add(r.name,r.s)); const list=rows.map(r=>ovRow(r.name,r.t));
+  return { kind:"plan", title:w.name, list, why:rows.length?ovWhy(rows,list):"Everything here is on hold for your injury. Pick another day, or rest.", mt, mins:rows.length?dayMinutes(rows):0, full:workoutMinutes(w), rows:rows.length }; }
+function ovTodayHTML(T){ const all=_ovAll||T.list.length<=4, show=all?T.list:T.list.slice(0,3), off=daysOff();
+  let h='<div class="group hday"><div class="htop'+(show.length?'':' sm')+'"><div class="hfig" id="ovFig"></div><div class="hk">'+(T.kind==="on"?"In progress":easyWeek()&&T.kind==="plan"?"Today · easy week":"Today")+'</div><h2 class="ht">'+esc(T.title)+'</h2>';
+  if(show.length) h+='<ul class="hlist">'+show.map(x=>'<li><b>'+esc(x.name)+'</b><span>'+esc(x.load)+(x.diff?' <em'+(x.up?' class="up"':'')+'>'+esc(x.diff)+'</em>':'')+'</span></li>').join('')+'</ul>';
+  if(!all) h+='<button class="hmore" type="button" data-h="all">'+(T.list.length-3)+' more</button>';
+  h+='<p class="hwhy">'+esc(T.why)+'</p></div>';
+  const chip=(k,l)=>'<button class="hchip" type="button" data-h="'+k+'">'+l+'</button>';
+  if(T.kind==="plan"){ h+='<button class="btn wide" type="button" data-h="start">Start'+(T.mins?' · '+T.mins+' min':'')+'</button><div class="hchips">'
+      +(T.surprise?'':shortOn()?chip("full","All "+T.full+" min"):T.full>SHORT_MIN+5&&T.rows>SHORT_N?chip("short",SHORT_MIN+" min"):'')+(off>=2?chip("home","At home"):'')+chip("cardio","Cardio")+chip("rest","Rest today")+'</div>'; }
+  else if(T.kind==="on") h+='<button class="btn wide" type="button" data-h="go">Carry on</button>';
+  else if(T.kind==="none") h+='<button class="btn wide" type="button" data-h="build">Build a plan</button>';
+  else h+='<div class="hchips">'+(T.kind==="rest"?chip("train","Train after all"):'')+chip("cardio","Log cardio")+'</div>';
+  return h+'</div>'; }
+// the week so far, Monday to Sunday: sessions against the plan's days, and the cardio target split into easy and hard
+// minutes. A hard minute counts about double (cardioZoneW), so an eighth of the target done hard plus the rest easy makes it up.
+function weekSoFar(){ return Math.max(1/1440, (Date.now()-starWeekRange(starWeekId())[0])/86400000); }   // days since Monday 00:00
+function weekSessions(){ const r=starWeekRange(starWeekId()), m=starDayMap(r[0],r[1]); let c=0; Object.keys(m).forEach(k=>{ c+=Math.min(1,m[k].s/QUALIFY_SETS); }); return Math.floor(c*10+1e-6)/10; }
+function weekSessTarget(){ return Math.max(1,Math.min(6,Math.round(planSessionsPerWeek(activePlan()))||3)); }
+function weekCardio(){ const from=starWeekRange(starWeekId())[0], T=cardioTargetMins(), r5=x=>Math.max(5,Math.round(x/5)*5), hardT=r5(T*.13); let easy=0,hard=0;
+  cardioList().forEach(e=>{ if(e.d<from) return; const m=cardioMinsOf(e)*cardioFracOf(e); if(e.zone==="z3"||e.zone==="z4"||e.zone==="z5") hard+=m; else easy+=m; });
+  return { easy:Math.round(easy), hard:Math.round(hard), easyT:r5(T-hardT*1.9), hardT }; }
+function ovWeekHTML(){ const c=weekCardio(), left=7-Math.floor(weekSoFar()), row=(k,l,v,t,u)=>'<button class="hbar" type="button" data-h="'+k+'"><span>'+l+'</span><i><b style="width:'+Math.min(100,Math.round(v/t*100))+'%"></b></i><em>'+v+' / '+t+u+'</em></button>';
+  return '<div class="ed-label edrow">This week<span class="edmeta">'+(left<=1?'last day':left+' days left')+'</span></div><div class="group"><div class="pad hweek">'
+    +row("wk","Strength",weekSessions(),weekSessTarget(),"")+row("cd","Easy cardio",c.easy,c.easyT," min")+row("cd","Hard cardio",c.hard,c.hardT," min")+'</div></div>'; }
+// ---- best next step: one thing that would help most, with a button that does it. "Not now" puts it away for a week and
+// brings the next one. Each step: {id, u (urgency), t, s, btn, go()}; go() may return how to undo it. ----
+function ovAddMove(name, wk){ const e={ n:name, t:"3 × 8–12", s:3 }; wk.ex.push(e); sset("plans",plans); planTouched(); return ()=>{ const i=wk.ex.indexOf(e); if(i>=0) wk.ex.splice(i,1); sset("plans",plans); planTouched(); }; }
+function planTouched(){ renderSeg(); if(!freeMode) renderWorkout(); renderDash(); }
+function ovSteps(){ const out=[], push=(id,u,t,s,btn,go,o)=>out.push(Object.assign({ id,u,t,s,btn,go },o)), w=activePlan()&&activePlan().workouts[curWk], logged=Object.keys(hist).length>0, left=7-Math.floor(weekSoFar());
+  if(!settings.objective) push("goal",100,"Choose your goal","Every session then counts toward it.","Choose",()=>ovAct("objective"));
+  if((settings.sinceDeload||0)>=DELOAD_AT && !easyWeek()) push("easy",95,"Take an easy week","The same weights, about 40% fewer sets. "+settings.sinceDeload+" sessions since the last one.","Start",startEasyWeek,{ did:"Easy week on for seven days" });
+  if(cloudAvailable() && !cloudReady()) push("account",60,"Sign in","Your log is then safe if this phone is lost.","Sign in",()=>ovAct("account"));
+  if(settings.goalTarget==null || settings.heightCm==null || !settings.sex) push("body",55,"Add your height, weight and goal","For your body, your weight trend and your calories.","Add",()=>ovAct("body"));
+  if(w && w.ex && logged && !freeMode){ const perWk=sessionCredit(28)/Math.min(4,Math.max(1,histSpanWeeks())), want=weekSessTarget(), often=perWk>=want*.7, span=histSpanWeeks()>=3;
+    if(span && !often && !shortOn() && !sessionUnderway() && !sessionToday() && w.ex.length>SHORT_N) push("short",70,"Try a "+SHORT_MIN+"-minute session today","About "+round1(perWk)+" of "+want+" sessions a week lately. Short ones keep the habit and most of the gains.","Use it",()=>{ setShort(true); return ()=>setShort(false); },{ did:"Today is a "+SHORT_MIN+"-minute session" });
+    if(span && often){ const wk=weeklyEquiv(muscleVolume(28,"sets").totals,28), under=ovUnderMuscles().sort((a,b)=>(wk[a]||0)-(wk[b]||0));
+      for(const g of under){ const x=suggestAdd(g).find(n=>allowsAt(n,equipLevel)); if(!x) continue; push("mus:"+g,45+Math.round(45*(1-(wk[g]||0)/WEEKLY_SET_MIN)),"Add "+x+" to "+w.name,g+": "+(wk[g]?round1(wk[g])+" sets a week lately":"no sets lately")+"; "+WEEKLY_SET_MIN+" or more a week make it grow.","Add",()=>ovAddMove(x,w),{ did:"Added "+x+" to "+w.name }); break; } }
+    if(lastWorkoutTs()>Date.now()-14*86400000 && Date.now()-lastRotationalTs()>7*86400000 && !w.ex.some(e=>isRotational(e.n))){ const x=["Pallof Press","Cable Woodchopper","Russian Twist"].find(n=>!blockingInjury(n)&&allowsAt(n,equipLevel)); if(x) push("rot",38,"Add "+x+" to "+w.name,"Nothing has trained your trunk against twisting for a week.","Add",()=>ovAddMove(x,w),{ did:"Added "+x+" to "+w.name }); }
+    if(settings.planStartAt && Date.now()-settings.planStartAt>42*86400000){ const taken={ names:new Set(w.ex.map(e=>e.n)), fams:new Set(w.ex.map(e=>familyKey(e.n))) };
+      for(let i=w.ex.length-1;i>1;i--){ const e=w.ex[i]; if(e.rot&&e.rot.length>1) continue; const x=rotationPool(e.n,equipLevel,activeInjuries(),settings.exp||"intermediate",taken)[1]; if(!x) continue;
+        push("fresh",30,"Swap "+e.n+" for "+x,"The same muscle from a new angle, after "+Math.floor((Date.now()-settings.planStartAt)/(7*86400000))+" weeks on this plan.","Swap",()=>{ const was=e.n, at=settings.planStartAt; e.n=x; settings.planStartAt=Date.now(); sset("plans",plans); sset("settings",settings); planTouched(); return ()=>{ e.n=was; settings.planStartAt=at; sset("plans",plans); sset("settings",settings); planTouched(); }; },{ did:x+" is in "+w.name }); break; } } }
+  const c=weekCardio(); if(logged && left<=4){ const behind=1-c.easy/c.easyT, inWk=!freeMode&&w&&sessCardio().length;
+    if(c.hard<c.hardT*.5 && !activeInjuries().length) push("hard",42,"Fit in "+(c.hardT-c.hard)+" min of hard cardio",(c.hard?c.hard+" of "+c.hardT+" min":"None")+" so far this week. Intervals are the quickest way.","Log",()=>goCardio("z4",c.hardT-c.hard));
+    if(behind>.35){ const n=Math.min(40,Math.max(10,Math.round((c.easyT-c.easy)/Math.max(1,left-1)/5)*5)), act=usualCardio();
+      if(w && !freeMode && !inWk && !sessionToday()) push("easycd",40+Math.round(10*behind),"Finish "+w.name+" with "+act.toLowerCase(),c.easy+" of "+c.easyT+" easy minutes so far. About "+n+" min would do.","Add",()=>{ cdEdit(L=>{ L.push({ n:act, end:1 }); }); return ()=>cdEdit(L=>{ const i=L.map(x=>x.n).lastIndexOf(act); if(i>=0) L.splice(i,1); }); },{ did:act+" is at the end of "+w.name });
+      else push("easycd",40+Math.round(10*behind),"Do "+n+" min of easy cardio",c.easy+" of "+c.easyT+" easy minutes so far this week.","Log",()=>goCardio("z2",n)); } }
+  if((settings.objective==="fatloss"||settings.objective==="muscle") && settings.goalTarget!=null){ const d=bw.length?daysSince(bw[bw.length-1].d):null;
+    if(d==null || d>10) push("weight",d==null?40:35,"Weigh in",d==null?"Your first one starts the trend.":"The last one was "+d+" days ago.","Save",null,{ input:1 }); }
+  const skip=settings.stepSkip||{}; return out.filter(s=>!(skip[s.id]>Date.now()-7*86400000)).sort((a,b)=>b.u-a.u); }
+function usualCardio(){ const n={}; cardioList().slice(-12).forEach(e=>{ if((e.cat||"cardio")==="cardio" && actsInCat("cardio").some(a=>a.n===e.name)) n[e.name]=(n[e.name]||0)+1; }); return Object.keys(n).sort((a,b)=>n[b]-n[a])[0]||"Cycling"; }
+function goCardio(z, mins){ showTab("workout"); if(sessionUnderway()) return; cdZone=z||cdZone; cdActSel=usualCardio(); setTrainMode("cardio"); if(mins && $("cdMin")){ $("cdMin").placeholder=String(mins); } }
+function startEasyWeek(){ const was={ s:settings.sinceDeload, a:settings.deloadAt, n:settings.deloadsTaken||0 }; settings.easyUntil=new Date().setHours(0,0,0,0)+EASY_DAYS*86400000; settings.sinceDeload=0; settings.deloadAt=Date.now(); settings.deloadsTaken=was.n+1; if(settings.stars) delete settings.stars.deloadDueWk;
+  dayChanged(); renderDash(); return ()=>{ delete settings.easyUntil; settings.sinceDeload=was.s; settings.deloadAt=was.a; settings.deloadsTaken=was.n; dayChanged(); renderDash(); }; }
+function ovStepHTML(){ let h='<div class="ed-label">Best next step</div><div class="group"><div class="pad hstep">';
+  if(_stepDone) return h+'<p><b>'+esc(_stepDone.t)+'</b></p>'+(_stepDone.undo?'<button class="btn tinted sm" type="button" data-h="undo">Undo</button>':'')+'</div></div>';
+  const s=_step=ovSteps()[0]||null; if(!s) return h+'<p>'+(Object.keys(hist).length?'<b>Nothing to fix</b><small>Your plan covers what you are after. Train, eat, sleep.</small>':'<b>Log your first session</b><small>From then on the advice here is about you.</small>')+'</p></div></div>';
+  return h+'<p><b>'+esc(s.t)+'</b><small>'+esc(s.s)+'</small></p>'+(s.input?'<input id="ovKg" type="number" inputmode="decimal" placeholder="kg" aria-label="Weight in kg">':'')+'<button class="btn tinted sm" type="button" data-h="step">'+esc(s.btn)+'</button><button class="hnot" type="button" data-h="skip">Not now</button></div></div>'; }
+function ovTipHTML(){ if(!currentTip) return "";
+  // observational ('linked') tips are flagged "Linked in research"; causal ('do') tips "Backed by research"
+  const linked=currentTip.tone==="linked", url=TIP_DOI[currentTip.id];
+  const inner='<div class="pad"><div class="ovbig sm">'+(linked?'🌱':'💡')+' Did you know?</div>'
+    +'<p class="ovp" style="margin-top:8px;">'+esc(currentTip.t)+'</p>'
+    +'<div class="tipsrc">'+(linked?'Linked in research — ':'Backed by research — ')+esc(currentTip.src)+'</div>'
+    +(url?'<div class="tiplink">Read the study ↗</div>':'')
+    +'<div class="libteaser" id="ovLibLink">Browse all coaching tips →</div></div>';
+  return '<div class="ed-label">'+(linked?'Health note':'Coach tip')+'</div>'+(url ? '<a class="group tipcard" href="'+esc(url)+'" target="_blank" rel="noopener">'+inner+'</a>' : '<div class="group">'+inner+'</div>'); }
+let _ovT=null, _ovDay="";
+document.addEventListener("visibilitychange", ()=>{ if(!document.hidden && _ovDay && _ovDay!==todayKey() && $("pageFeed").classList.contains("active")) renderOverview(); });   // reopened on another day: yesterday's card and answer go
+function renderOverview(){ const host=$("ovBody"); if(!host) return; _ovDay=todayKey();
   $("ovGreet").textContent=ovGreeting();
-  const due=(settings.sinceDeload||0)>=DELOAD_AT, p=activePlan(), w=p&&p.workouts[curWk], did=sessionToday();
-  let h="";
-  // --- Train-at-home nudge (2+ days since the last workout) ---
-  const off=daysOff();
-  if(off>=2){
-    h+='<div class="ed-label">'+off+' days off</div>';
-    h+='<div class="group ovnudge"><div class="pad"><div class="ovbig sm">No gym access right now? Train at home!</div>'
-      +'<p class="ovp" style="margin-top:8px;">A quick bodyweight session counts too, no equipment needed.</p>'
-      +'<button class="btn wide ovhome" style="margin-top:16px;">Start a home workout</button></div></div>';
-  }
-  // a one-line motivator in the Today card (the full stats live on Me) — session-equivalents, so micro sessions count too
-  const f7=sessionCredit(7);
-  const motiv = f7>=4?"Strong week — you’re putting in the work." : f7>=2?"Good momentum — keep it rolling." : f7>=1?"You’ve started — every session adds to the week." : "Fresh week. The first session is the hardest — let’s go.";
-  // --- Today --- one label per card: the section label is the card's kicker
-  h+='<div class="ed-label">'+(due?'Deload week':did?'Today':settings.surprise?'Surprise session':w?'Next session':'Today')+'</div>';
-  if(due){
-    h+='<div class="group"><div class="pad"><div class="ovbig sm">Take it lighter</div><p class="ovp" style="margin-top:8px;">You’ve trained hard for a while. One easier week (~40% less) lets your body catch up — you’ll come back stronger.</p><div class="ovmeta">'+motiv+'</div></div></div>';
-  } else if(did){
-    h+='<div class="group"><div class="pad"><div class="ovbig sm">Done for today 💪</div><p class="ovp" style="margin-top:8px;">You’ve logged a session. Rest and refuel — showing up consistently is what builds it.</p><div class="ovmeta">'+motiv+'</div></div></div>';
-  } else if(settings.surprise){
-    // one adaptive start — reflects the mode chosen on the Workout tab (here: Surprise)
-    h+='<div class="group ovtap ovstart"><div class="pad ovstartpad"><div class="ovstarttext"><div class="ovbig">A session, picked for you</div><div class="ovmeta">Tap to see today’s surprise</div><div class="ovmeta">'+motiv+'</div></div><span class="ovchev">›</span></div></div>';
-  } else if(w){
-    h+='<div class="group ovtap ovstart"><div class="pad ovstartpad"><div class="ovstarttext"><div class="ovbig">'+esc(w.name)+'</div><div class="ovmeta">≈'+workoutMinutes(w)+' min · '+w.ex.length+' exercise'+(w.ex.length===1?'':'s')+'</div><div class="ovmeta">'+motiv+'</div></div><span class="ovchev">›</span></div></div>';
-  } else {
-    h+='<div class="group ovtap ovstart"><div class="pad ovstartpad"><div class="ovstarttext"><div class="ovbig">Pick a plan to begin</div><div class="ovmeta">'+motiv+'</div></div><span class="ovchev">›</span></div></div>';
-  }
-  h+=ovStarsHTML();   // --- Stars --- the sky in progress and this week's line; tap → the Stars sheet
-  // --- Spotlight — the single most notable thing right now, with a real graph; celebrate a win or flag a gap ---
-  const spot=spotlight();
-  if(spot){
-    // the rings card header gets a small star once this week's star is in (nothing before: no partial meter here)
-    h+='<div class="ed-label spotlbl '+spot.kind+'"><span class="spotico">'+spot.ico+'</span>'+esc(spot.tag)
-      +(spot.rings && starWeekIn() ? '<span class="spotstar" role="img" aria-label="'+esc(STAR_COPY.spotlight)+'">'+starIcon()+'</span>' : '')+'</div>';
-    h+='<div class="group ovtap ovspot '+spot.kind+'" id="ovSpot"><div class="pad">'
-      +'<div class="spotbig">'+esc(spot.title)+'</div>'
-      +'<div class="spotcap">'+esc(spot.detail)+'</div>'
-      +'<canvas id="ovSpotC" width="640" height="150"></canvas>'
-      +'<span class="ovchev">›</span></div></div>';
-  }
-  // (the strength trend and weekly rings now surface through the single Spotlight card above;
-  //  Discover moved to the Me tab — the home stays to today's job + one signal + coaching.)
-  // --- Coach tip --- an occasional research-backed pointer (shown ~every 3rd open; see decideTip).
-  // Health tips are observational, so they're flagged "Linked in research"; training tips "Backed by research".
-  if(currentTip){
-    // observational ('linked') tips are flagged "Linked in research"; causal ('do') tips "Backed by research"
-    const linked = currentTip.tone==="linked", url = TIP_DOI[currentTip.id];
-    h+='<div class="ed-label">'+(linked?'Health note':'Coach tip')+'</div>';
-    const inner='<div class="pad"><div class="ovbig sm">'+(linked?'🌱':'💡')+' Did you know?</div>'
-      +'<p class="ovp" style="margin-top:8px;">'+esc(currentTip.t)+'</p>'
-      +'<div class="tipsrc">'+(linked?'Linked in research — ':'Backed by research — ')+esc(currentTip.src)+'</div>'
-      +(url?'<div class="tiplink">Read the study ↗</div>':'')
-      +'<div class="libteaser" id="ovLibLink">Browse all coaching tips →</div></div>';
-    // whole panel taps through to the study, like the "Watch a how-to video" button
-    h+= url ? '<a class="group tipcard" href="'+esc(url)+'" target="_blank" rel="noopener">'+inner+'</a>'
-            : '<div class="group">'+inner+'</div>';
-  }
-  // --- Needs attention --- ordered by urgency (severity first); maps to your objective
-  const obj=planObjective(activePlan()), todo=[], under=ovUnderMuscles();
-  const push=(u,t,act)=> todo.push({u,t,act});
-  if(cloudAvailable() && !cloudReady()) push(60,"Lock in your progress — sign in to sync across devices.","account");
-  if(!settings.objective) push(82,"Tell me your goal and every session starts counting toward it.","objective");
-  if(settings.goalTarget==null || settings.heightCm==null || !settings.sex) push(55,"Add your details to unlock weight & body tracking.","body");
-  if(under.length){ const ms=esc(listWords(under.slice(0,3).map(g=>MSHORT[g]||g)));
-    const wk=weeklyEquiv(muscleVolume(28,"sets").totals,28);
-    const worst=under.reduce((m,g)=>Math.max(m,(WEEKLY_SET_MIN-(wk[g]||0))/WEEKLY_SET_MIN),0);   // 0 (just under) … 1 (untrained)
-    push(45+Math.round(50*worst), "Easy win: give "+ms+" a couple more sets a week (aim ~"+WEEKLY_SET_MIN+"+) and watch it grow.", "balance"); }
-  if((settings.objective==="fatloss"||settings.objective==="muscle") && settings.goalTarget!=null){
-    if(!bw.length) push(40,"Pop in a weigh-in so I can chart your goal.","weight");
-    else if(daysSince(bw[bw.length-1].d)>10) push(35,"Quick weigh-in? It's been "+daysSince(bw[bw.length-1].d)+" days — keeps your trend sharp.","weight");
-  }
-  // rotational work at least once a week — nudge active users who've skipped the twisting plane
-  if(lastWorkoutTs() > Date.now()-14*86400000){ const rotTs=lastRotationalTs();
-    if((Date.now()-rotTs) > 7*86400000) push(38, rotTs
-      ? "No rotational work in over a week — add a Pallof press, woodchopper or twist to train your core in the twisting plane."
-      : "Train your core in the twisting plane this week — a Pallof press, woodchopper or twist builds rotation strength crunches miss.", "workout"); }
-  if(due) push(72,"You've earned an easy week — a deload now and you'll come back stronger.","workout");
-  if(settings.planStartAt && (Date.now()-settings.planStartAt) > 42*86400000 && Object.keys(hist).length)
-    push(30,"Six strong weeks on this plan 💪 swap 1–2 accessories to keep the gains coming.","workout");
-  todo.sort((a,b)=> b.u-a.u);   // most urgent first
-  const shown=todo.slice(0,2), more=todo.length-shown.length;   // keep the start page lean — top 2 only
-  h+='<div class="ed-label edrow">Your next wins<span class="edmeta">For '+esc(obj.label)+'</span></div>';
-  if(shown.length){ h+='<div class="group"><div class="pad"><ul class="ovtodo">'+shown.map(it=>'<li class="ovtap" data-act="'+it.act+'">'+it.t+'<span class="ovchev">›</span></li>').join('')
-    +(more>0?'<li class="ovmore">+'+more+' more</li>':'')+'</ul></div></div>'; }
-  else { h+='<div class="group"><div class="pad"><p class="ovp">On track for '+esc(obj.label)+' — every muscle your plan targets is getting enough volume. Keep showing up. 👏</p></div></div>'; }
-  host.innerHTML=h;
-  const sb=host.querySelector(".ovstart"); if(sb) sb.onclick=()=>showTab("workout");
-  const hb=host.querySelector(".ovhome"); if(hb) hb.onclick=startHomeWorkout;
-  const sp=host.querySelector(".ovspon"); if(sp) sp.onclick=openSpontaneous;
-  const ll=host.querySelector("#ovLibLink"); if(ll) ll.onclick=e=>{ e.preventDefault(); e.stopPropagation(); openLibrary(); };   // sits inside the tip card's study link
-  host.querySelectorAll(".ovtodo .ovtap").forEach(li=> li.onclick=()=>ovAct(li.dataset.act));
-  const os=$("ovStars"); if(os){ os.onclick=openStarsSheet; os.onkeydown=e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); openStarsSheet(); } }; }
-  if(spot && $("ovSpot")){
-    if(spot.rings) drawSpotRings("ovSpotC", spot.rings);
-    else if(spot.unders) drawSpotBalance("ovSpotC", spot.unders);
-    else drawSpotChart("ovSpotC", spot.series, spot.kind);
-    $("ovSpot").onclick=()=> spot.rings ? openRingsDetail() : ovAct(spot.act);
-  }
-  if(settings.objective && !document.querySelector("#onboardWrap.show")) coach("swipe","Swipe left or right to move between your three pages — Overview, Workout and Me.");
-}
-// route a Needs-attention item to where the user acts on it
+  const T=_ovT=ovToday(), v=feelToday(), box=homeFigBox();
+  host.innerHTML=ovTodayHTML(T)
+    +(T.kind==="plan" ? '<div class="ed-label">How recovered do you feel?</div><div class="hfeel" role="group" aria-label="How recovered do you feel?">'+FEEL_LBL.map(([k,l])=>'<button type="button" data-feel="'+k+'" aria-pressed="'+(v===k)+'">'+l+'</button>').join('')+'</div>' : '')
+    +ovWeekHTML()+ovStepHTML();
+  $("ovFig").replaceWith(box); renderHomeFig();
+  const more=$("ovMore"); if(more){ more.innerHTML=ovStarsHTML()+ovTipHTML(); const ll=$("ovLibLink"); if(ll) ll.onclick=e=>{ e.preventDefault(); e.stopPropagation(); openLibrary(); };   // sits inside the tip card's study link
+    const os=$("ovStars"); if(os){ os.onclick=openStarsSheet; os.onkeydown=e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); openStarsSheet(); } }; } }
+  if(settings.objective && !document.querySelector("#onboardWrap.show")) coach("swipe","Swipe left or right to move between your three pages — Overview, Workout and Me."); }
+// the body on Today's card, with today's muscles in colour (what was trained, once it is done). Its box outlives the card's
+// re-renders, so the 3D view is not started again on every tap; a tap on a muscle shows its movement.
+let _homeFig=null;
+function homeFigBox(){ if(!_homeFig){ _homeFig=document.createElement("div"); _homeFig.className="hfig avfig"; _homeFig.id="ovFig"; } return _homeFig; }
+function renderHomeFig(){ const b=homeFigBox(), tint=sessTints((_ovT||{}).mt||{}), use3d=!av3Failed && AV3.supported(); b.classList.toggle("av3",use3d);
+  if(!use3d){ b.innerHTML=FIG.avatar(tint); return; }
+  let cv=b.querySelector("canvas"); if(!cv){ b.innerHTML='<div class="avflat"></div><canvas aria-label="Your body with today’s muscles in colour: drag to turn it"></canvas>'; cv=b.querySelector("canvas"); }
+  if(!b.classList.contains("ready")) b.querySelector(".avflat").innerHTML=FIG.avatar(tint);   // the flat figure stands in while the mesh loads
+  if(!$("pageFeed").classList.contains("active") || bvOpen) return; const fresh=!AV3._on(cv);
+  AV3.show(cv, avatarBody(), tint, ()=>{}, renderHomeFig, { onTap:g=>{ if(!bvReduce()) AV3.perform(g); } }).then(()=>{ b.classList.add("ready"); const k=JSON.stringify(tint); if(!AV3._on(cv) || (!fresh && b._k===k)) return; b._k=k;   // new muscles, or just come back to this page (and still here once it has loaded): the side that shows more of them comes to the front
+      const w=Object.keys(tint).filter(g=>MGROUPS.includes(g)), sum=back=>w.reduce((n,g)=>n+((BV_FACE[g]>3)===back&&BV_FACE[g]!==Math.PI/2?tint[g]:0),0); AV3.turnTo(sum(true)>sum(false)?Math.PI-.5:.35); }).catch(()=>{ av3Failed=true; b.innerHTML=""; b.classList.remove("ready"); renderHomeFig(); }); }
+$("ovBody").addEventListener("click", e=>{ const f=e.target.closest("[data-feel]"); if(f){ setFeel(+f.dataset.feel); return; }
+  const b=e.target.closest("[data-h]"); if(!b) return; const k=b.dataset.h;
+  if(k==="start"){ if(!settings.surprise && freeMode) setStartMode("plan"); if(trainMode!=="strength") setTrainMode("strength"); showTab("workout"); }
+  else if(k==="go"){ if(trainMode!=="strength") setTrainMode("strength"); showTab("workout"); }
+  else if(k==="all"){ _ovAll=true; renderOverview(); }
+  else if(k==="short"||k==="full") setShort(k==="short");
+  else if(k==="home") startHomeWorkout();
+  else if(k==="cardio") goCardio();
+  else if(k==="rest"||k==="train"){ if(k==="rest") settings.restDay=todayKey(); else delete settings.restDay; sset("settings",settings); renderOverview(); }
+  else if(k==="build") ovAct("build");
+  else if(k==="wk") openRingsDetail();
+  else if(k==="cd") openCardioDetail();
+  else if(k==="skip"){ if(_step){ const s=settings.stepSkip=settings.stepSkip||{}; s[_step.id]=Date.now(); sset("settings",settings); } renderOverview(); }
+  else if(k==="undo"){ const u=_stepDone&&_stepDone.undo; _stepDone=null; if(u) u(); renderOverview(); }
+  else if(k==="step"&&_step){ const s=_step; if(s.input){ const kg=parseFloat($("ovKg").value); if(isNaN(kg)||kg<30||kg>250){ toast("Enter a valid weight"); return; } $("bwInput").value=kg; $("bwBtn").click(); renderOverview(); return; }
+    const u=s.go(); if(s.did){ _stepDone={ t:s.did, undo:typeof u==="function"?u:null }; renderOverview(); } } });
+// route a next step to where the user acts on it
 function ovAct(act){
   const goto=(id,focus)=>{ showTab("me"); setTimeout(()=>{ const el=$(id); if(el){ el.scrollIntoView({behavior:"smooth",block:"center"}); if(focus) el.focus(); } },80); };
   if(act==="weight") goto("bwInput", true);
@@ -1455,7 +1499,7 @@ function renderAvatar(){ const box=$("meBody"); if(!box) return;
   if(!box.querySelector(".avfig")) box.innerHTML='<div class="avfig'+(use3d?' av3':'')+'">'+(use3d?'<div class="avflat"></div><canvas aria-label="Your body in 3D: drag to turn it, tap to open"></canvas>':'')+'</div><div class="avtxt"></div>';
   const fig=box.querySelector(".avfig"), cv=fig.querySelector("canvas");
   box.classList.toggle("is3d", !!cv);
-  if(cv && !bvOpen){ const flat=fig.querySelector(".avflat"); if(!fig.classList.contains("ready")) flat.innerHTML=FIG.avatar(tint);   // the flat figure stands in while the mesh loads
+  if(cv && !bvOpen && $("pageMe").classList.contains("active")){ const flat=fig.querySelector(".avflat"); if(!fig.classList.contains("ready")) flat.innerHTML=FIG.avatar(tint);   // the flat figure stands in while the mesh loads
     AV3.show(cv, avatarBody(), tint, ()=>{}, renderAvatar, {onTap:g=>openBodyView(g)}).then(()=>fig.classList.add("ready"))
       .catch(()=>{ av3Failed=true; avPick=null; box.innerHTML=""; renderAvatar(); }); }
   else if(!cv) fig.innerHTML=FIG.avatar(tint);
@@ -1721,76 +1765,88 @@ function progMuscleWeekly(metric){
   });
   return series;
 }
-// per-muscle weekly best estimated 1RM (Epley φ with the self-calibrated denominator — same e1rm() the
-// PRs chart, effort model and prediction ledger use), attributed to the PRIMARY muscle only. Load
-// progression is exercise-specific, so this tracks "are the lifts for this muscle getting heavier?"
-// — the other half of progressive overload alongside added sets/reps (Plotkin 2022).
-function progMuscleLoad(){
-  const wkMs=7*86400000, now=Date.now(), N=PROG_WEEKS;
-  const idx=d=>{ const k=Math.floor((now-d)/wkMs); return (k>=0 && k<N) ? (N-1-k) : -1; };
-  const series={}; MGROUPS.forEach(g=> series[g]=new Array(N).fill(0));
-  Object.keys(hist).forEach(name=>{ const g=muscleFor(name)[0]; if(!g||!series[g]) return;
-    (hist[name]||[]).forEach(e=>{ const i=idx(e.d); if(i<0) return;
-      const x=e1rm(e.w,e.r); if(x>series[g][i]) series[g][i]=x; }); });   // 0 for bodyweight/timed (no external load)
-  return series;
+// each lift's weekly best estimated 1RM (Epley φ with the self-calibrated denominator: the same e1rm() the PRs chart,
+// effort model and prediction ledger use), listed under its PRIMARY muscle only. Kept apart by lift, because a heavier
+// number on another machine is not more strength.
+// how many reps a person gets at a given share of their best varies more the lighter the weight (Nuzzo et al. 2024, Sports
+// Med 54:303), so an estimated 1RM from a long set says less about strength than one from up to twelve reps
+const EST_REPS=12;
+function progLifts(){
+  const wkMs=7*86400000, now=Date.now(), N=PROG_WEEKS, by={}; MGROUPS.forEach(g=> by[g]=[]);
+  Object.keys(hist).forEach(name=>{ const g=muscleFor(name)[0]; if(!g||!by[g]) return; const all=new Array(N).fill(0), low=new Array(N).fill(0);
+    (hist[name]||[]).forEach(e=>{ const k=Math.floor((now-e.d)/wkMs); if(k<0||k>=N) return; const x=e1rm(e.w,e.r), i=N-1-k; if(x>all[i]) all[i]=x; if(+e.r<=EST_REPS && x>low[i]) low[i]=x; });
+    const y=low.filter(v=>v>0).length>=TREND.MINW ? low : all;   // long sets are left out where shorter ones say enough
+    if(y.some(v=>v>0)) by[g].push(y); });   // (nothing for bodyweight and timed moves: no external load)
+  return by;
 }
+// ---- trend model: the same text as in research/growth-core.mjs (the test compares them) ----
+// How a weekly series moves, with its uncertainty: the slope of its logarithm over the weeks that were trained (a missed
+// week is no information, so it moves nothing), recent weeks counting more, and the variance of that slope.
+const TREND={HL:5,S0:.025,NU:3,PRI:.0075,RHO:.5,P:.92,SS0:.2,SPRI:.05,SP:.95,SUP:.02,EASE:.75,MINW:3};
+const trendCdf=z=>{ const t=1/(1+.3275911*Math.abs(z)/Math.SQRT2), e=1-t*(.254829592+t*(-.284496736+t*(1.421413741+t*(-1.453152027+t*1.061405429))))*Math.exp(-z*z/2); return z>=0?.5*(1+e):.5*(1-e); };
+function trendSlope(y,s0){ const n=y.length, T=[]; for(let i=0;i<n;i++) if(y[i]>0) T.push([i, Math.log(y[i]), Math.pow(.5,(n-1-i)/TREND.HL)]);
+  if(T.length<TREND.MINW || T[T.length-1][0]<n-3) return null;      // three trained weeks at least, one of them recent
+  let w=0,mt=0,my=0; T.forEach(([t,l,k])=>{ w+=k; mt+=k*t; my+=k*l; }); mt/=w; my/=w;
+  let sxx=0,sxy=0; T.forEach(([t,l,k])=>{ sxx+=k*(t-mt)*(t-mt); sxy+=k*(t-mt)*(l-my); }); const b=sxy/sxx;
+  let rs=0,v=0; T.forEach(([t,l,k])=>{ const e=l-my-b*(t-mt); rs+=k*e*e; v+=k*k*(t-mt)*(t-mt); });
+  const s2=(TREND.NU*s0*s0+rs/w*T.length)/(TREND.NU+T.length-2);    // the scatter, steadied by what is usual (s0)
+  return {b, v:s2*v/(sxx*sxx)}; }
+// A muscle's lifts together, each compared only with itself (so changing machines is no gain and no loss): their slopes by
+// precision, less sure than independent ones (a good or bad week shows in all of them), pulled toward "no change" by how
+// much lifters gain in general. pUp: how sure it is that strength is rising.
+function loadTrend(lifts){ const L=lifts.map(y=>trendSlope(y,TREND.S0)).filter(Boolean), n=L.length; if(!n) return null;
+  let p=0,q=0; L.forEach(s=>{ p+=1/s.v; q+=s.b/s.v; }); const c=1+(n-1)*TREND.RHO; p/=c; q/=c; p+=1/(TREND.PRI*TREND.PRI);
+  return {b:q/p, pUp:trendCdf(q/Math.sqrt(p)), n}; }
+// Weekly sets, the last three weeks against the three before: a change counts only when the trained weeks show it too, so
+// a missed week is neither a rise nor a fall. Null while the earlier weeks hold fewer than two trained ones.
+function setTrend(S){ const N=S.length, mean=a=>a.reduce((x,y)=>x+y,0)/a.length, R=S.slice(N-3), E=S.slice(N-6,N-3), r0=R.filter(x=>x>0), e0=E.filter(x=>x>0);
+  if(e0.length<2 || !r0.length) return null;
+  const a=mean(R)/mean(E), b=mean(r0)/mean(e0), r=a>1&&b>1?Math.min(a,b):a<1&&b<1?Math.max(a,b):1, g=trendSlope(S,TREND.SS0); let up=false;
+  if(g){ const p=1/g.v+1/(TREND.SPRI*TREND.SPRI), q=g.b/g.v; up=r>1 && q/p>=TREND.SUP && trendCdf(q/Math.sqrt(p))>=TREND.SP; }
+  return {r, up}; }
+// The state of one muscle from its weekly effective sets S and its lifts' weekly best estimated 1RMs
+function muscleState(S,lifts,o){ const mv=o.mv, mev=o.mev, P=o.p||TREND.P, ez=o.ease||TREND.EASE, N=S.length, sets=(S[N-1]+S[N-2]+S[N-3])/3;
+  const load=loadTrend(lifts), vol=setTrend(S), rise=!!(load&&load.pUp>=P)||!!(vol&&vol.up), fall=!!(load&&load.pUp<=1-P), ease=!!(vol&&vol.r<ez), first=!load&&!vol;
+  const state = sets<mv || (ease&&fall) ? "shrink" : sets>=mev ? (first||rise?"grow":"hold") : (rise&&sets>=mev-1?"grow":"hold");
+  const near=(x,y)=>Math.abs(x-y)<1, unsure=!!load && !(vol&&vol.up) && load.pUp>=P-.12 && load.pUp<P+.04;
+  return {state, sets, load, vol, rise, fall, ease, first, borderline: near(sets,mv)||near(sets,mev)||(sets>=mev-1&&unsure)}; }
+// ---- end of the trend model ----
 // ===== Growth signal: is each muscle (and the body overall) being trained enough to grow, hold, or lose size? =====
 // Two evidence-based axes, combined per muscle:
 //   DOSE  — recent weekly *effort-weighted* sets vs landmarks. Growth needs ~6–10+ fractional sets/muscle/wk
 //           (sch17, drr, rpvol), and only sets taken near failure count fully — easy sets are halved
 //           (robinson/refalo). Size is *maintained* on very little (bickel); under that, it slowly declines (mujika).
-//   TREND — progressive overload, which can come from more effective sets OR heavier load (plotkin, sch10). We
-//           take the better of two ratios: recent-vs-earlier effort-weighted sets, and recent-vs-earlier best
-//           estimated 1RM. So adding weight while dropping reps still reads as progress, not a decline.
+//   TREND — progressive overload, from heavier load or more reps (each lift's estimated 1RM against itself, week by
+//           week) or from more effective sets (plotkin, sch10). "Growing" needs a rise that is 92% sure given how much the
+//           numbers scatter. Checked on simulated lifters (research/trend-sim.mjs).
 // Output is an estimate of the TRAINING STIMULUS, not measured muscle size — the app can't see your body.
 function growthStatus(){
-  const setsS=progMuscleWeekly("sets"), loadS=progMuscleLoad(), N=PROG_WEEKS;
-  const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
-  const recent=a=>mean(a.slice(N-3)), earlier=a=>mean(a.slice(Math.max(0,N-6),N-3));
+  const setsS=progMuscleWeekly("sets"), lifts=progLifts(), N=PROG_WEEKS;
   let activeWeeks=0; for(let i=0;i<N;i++){ if(MGROUPS.some(g=>setsS[g][i]>0)) activeWeeks++; }
-  const per=[];
-  MGROUPS.forEach(g=>{
+  const per=[], total=new Array(N).fill(0);
+  MGROUPS.forEach(g=>{ setsS[g].forEach((v,i)=>{ total[i]+=v; });
     if(NO_TARGET.has(g) || !setsS[g].some(v=>v>0)) return;   // exempt (Neck) or never trained → not shown
-    const sets=recent(setsS[g]);                       // current effort-weighted weekly-set dose (last-3-week mean)
-    // Progressive overload via EITHER more effective sets OR heavier load — take the better of the two ratios,
-    // so classic strength progression (add weight, drop reps) isn't misread as a decline.
-    const rs=recent(setsS[g]), es=earlier(setsS[g]), tSets = es>0 ? rs/es : null;
-    const rl=recent(loadS[g]), el=earlier(loadS[g]), tLoad = el>0 ? rl/el : null;
-    const trend = (tSets==null && tLoad==null) ? null : Math.max(tSets!=null?tSets:0, tLoad!=null?tLoad:0);
-    let state, why;
-    if(sets < WEEKLY_SET_MAINT){
-      state="shrink"; why = sets<0.5 ? "barely trained lately — below what's needed to keep it"
-                                     : "under-stimulated — below the volume needed to hold size";
-    } else if(trend!==null && trend < 0.75){
-      state="hold"; why="above maintenance so size holds, but training has eased off sharply — add sets or load to keep progressing";
-    } else if(sets >= WEEKLY_SET_MIN){                  // adequate growth dose
-      if(trend===null || trend >= 1.08){ state="grow"; why="enough hard sets and still building — a growth stimulus"; }
-      else if(trend >= 0.92){ state="hold"; why="plenty of hard sets but it's been flat — maintaining; add a rep or a little load to push growth"; }
-      else { state="hold"; why="good volume but easing off — holding for now"; }
-    } else {                                            // WEEKLY_SET_MAINT..WEEKLY_SET_MIN: maintenance dose
-      if(trend!==null && trend >= 1.15 && sets >= WEEKLY_SET_MIN-1){ state="grow"; why="climbing toward a growth dose"; }
-      else { state="hold"; why="around maintenance volume — enough to hold size, under the ~"+WEEKLY_SET_MIN+"–"+WEEKLY_SET_TARGET+" sets that drive growth"; }
-    }
-    // Uncertainty: flag a muscle as borderline when its dose or trend sits within input-noise range of a
-    // decision boundary (fractional-set noise ~1 set; trend noise ~0.06), so a near-miss isn't shown as a
-    // crisp verdict. stim = fraction of attainable growth stimulus at this dose (continuous backbone).
-    const stim = doseStimulus(sets);
-    const near=(a,b,d)=>Math.abs(a-b)<d;
-    const borderline = near(sets,WEEKLY_SET_MAINT,1) || near(sets,WEEKLY_SET_MIN,1)
-      || (trend!==null && (near(trend,0.75,0.06) || near(trend,0.92,0.06) || near(trend,1.08,0.06)));
-    per.push({g, state, sets, trend, why, stim, borderline});
+    const m=muscleState(setsS[g], lifts[g], {mv:WEEKLY_SET_MAINT, mev:WEEKLY_SET_MIN}), {state,sets,load,vol}=m;
+    const pct=load?Math.round(load.b*400*10)/10:null;         // strength change over four weeks, in percent
+    let why;
+    if(sets<WEEKLY_SET_MAINT) why = sets<0.5 ? "barely trained lately — below what's needed to keep it" : "under-stimulated — below the volume needed to hold size";
+    else if(state==="shrink") why="far fewer sets than before and the lifts are getting lighter — bring the sets back";
+    else if(state==="grow") why = m.first ? "a growth dose — a few more weeks will show whether you are getting stronger" : sets<WEEKLY_SET_MIN ? "climbing toward a growth dose" : "enough hard sets and still building — a growth stimulus";
+    else if(sets>=WEEKLY_SET_MIN) why = m.fall ? "plenty of hard sets but your lifts are going down — an easier week, sleep and food come first" : "plenty of hard sets but no clear rise yet — add a rep or a little load to push growth";
+    else why = m.ease ? "above maintenance so size holds, but training has eased off sharply — add sets to keep progressing" : "around maintenance volume — enough to hold size, under the ~"+WEEKLY_SET_MIN+"–"+WEEKLY_SET_TARGET+" sets that drive growth";
+    per.push({g, state, sets, trend:load?Math.exp(3*load.b):null, pct, load, vol, fall:m.fall, why, stim:doseStimulus(sets), borderline:m.borderline});
   });
   const rank={shrink:0, hold:1, grow:2};               // surface what needs attention first
   per.sort((a,b)=> rank[a.state]-rank[b.state] || b.sets-a.sets);
   const cnt=s=>per.filter(p=>p.state===s).length;
   const nGrow=cnt("grow"), nHold=cnt("hold"), nShrink=cnt("shrink"), active=per.length;
-  const tot=progWeeklyData("volume"); const trendAll = earlier(tot)>0 ? recent(tot)/earlier(tot) : null;
+  const all=setTrend(total), trendAll = all ? all.r : null;   // the whole body's effective sets: a missed week alone does not count
   let cstate, cmsg;
   if(activeWeeks<3 || active===0){
     cstate="more"; cmsg="Log a few weeks of training and this will estimate, per muscle, whether your current training is enough to grow, hold, or slowly lose size.";
   } else if(nShrink>nGrow && nShrink>=Math.ceil(active/3)){
     cstate="shrink"; cmsg=nShrink+" of "+active+" trained muscles are under-stimulated — too little to hold size. Bump their weekly hard sets back up before you lose ground.";
-  } else if(nGrow>=Math.max(1,Math.round(active*0.4)) && (trendAll===null || trendAll>=0.95)){
+  } else if(nGrow>=Math.max(1,Math.round(active*0.4)) && (trendAll===null || trendAll>=TREND.EASE)){
     cstate="grow"; cmsg=nGrow+" of "+active+" trained muscles are getting a growth stimulus"+(nHold?", "+nHold+" holding":"")+(nShrink?", "+nShrink+" slipping":"")+". Keep the progressive overload going.";
   } else {
     cstate="hold"; cmsg="You're mostly maintaining — "+nHold+" of "+active+" holding"+(nGrow?", "+nGrow+" growing":"")+(nShrink?", "+nShrink+" slipping":"")+". To grow, nudge load, reps or sets up on the flat groups.";
@@ -2229,14 +2285,57 @@ function starPostedUpTo(st, n0){ const n=starCount(), P=new Set(st.posted||[]), 
   st.posted=[...P]; }
 // Progression follows an inverse-U over recent training frequency:
 //  • too sparse (after a layoff) → hold and rebuild   • regular & recovered → push
-//  • very frequent / fatigue stacked up → hold or ease off toward a deload
+//  • most lifts down, or a deload near → hold or ease off toward a deload
+// How the lifts are going right now: of those trained in the last ten days (and three times before that in the last eight
+// weeks), how many came in at least 4% under their own recent average, twice the usual day-to-day scatter
+const DIP=0.04;
+function liftDips(){ const now=Date.now(), day=86400000; let n=0, down=0;
+  Object.keys(hist).forEach(name=>{ const h=(hist[name]||[]).filter(e=>now-e.d<56*day && e1rm(e.w,e.r)>0).sort((a,b)=>a.d-b.d); if(h.length<4) return; const l=h[h.length-1]; if(now-l.d>10*day || l.ef===0) return;
+    const p=h.slice(-4,-1).reduce((s,e)=>s+Math.log(e1rm(e.w,e.r)),0)/3; n++; if(Math.log(e1rm(l.w,l.r))<p-DIP) down++; });
+  return {n, down, most:n>=3 && down>=n/2}; }
+// ================= today's session as it will be done: how recovered the person feels, a short or an easy one =================
+// One tap a day (settings.feel: day -> -1 worn out, 0 okay, 1 fresh; the last 60 days are kept) sets today's work. Asking the
+// person is a good way to judge recovery: self-ratings followed training load more consistently than the usual measured
+// markers in the review of Saw, Main and Gastin (2016, Br J Sports Med 50:281).
+const todayKey=()=>starDayKey(Date.now()), FEEL_LBL=[[-1,"Worn out"],[0,"Okay"],[1,"Fresh"]], SHORT_N=3, SHORT_MIN=20, SHORT_REST=90, EASY_DAYS=7;
+function feelToday(){ const f=settings.feel; return f && f[todayKey()]!=null ? f[todayKey()] : null; }
+function wornDays(){ const f=settings.feel||{}, from=starDayKey(Date.now()-9*86400000); return Object.keys(f).filter(k=>k>=from && f[k]<0).length; }   // in the last ten days
+function easyWeek(){ return (settings.easyUntil||0)>Date.now(); }
+function planSig(){ const p=activePlan(), w=p&&p.workouts[curWk]; return w ? p.id+"|"+w.name : ""; }
+function shortOn(){ const s=settings.shortDay; return !!s && !freeMode && s.d===todayKey() && s.sig===planSig(); }
+// how many sets of an exercise today (nth: its place in the session)
+function daySets(n, nth){ n=Math.max(1,parseInt(n)||3); const v=feelToday();
+  if(easyWeek()) n=Math.max(1,Math.round(n*.6));
+  else if(v<0) n=Math.max(Math.min(n,2), n-1);
+  else if(v>0 && nth<2) n=Math.max(n,Math.min(5,n+1));
+  return shortOn() ? Math.min(2,n) : n; }
+// the short session (Iversen et al. 2021, Sports Med 51:2079: with little time, big lifts and a few sets per muscle): the three exercises that between them train the most, in the plan's order. Big lifts for muscles not
+// yet covered come first (a muscle's first set counts most, so spread them).
+function shortPick(rows){ const have={}, out=[]; const worth=r=>muscleFor(r.name).reduce((s,g,i)=>s+(have[g]?.15:1)*(i?.5:1),0);
+  const left=rows.slice(); while(out.length<SHORT_N && left.length){ let b=0; left.forEach((r,i)=>{ if(worth(r)>worth(left[b])+1e-9) b=i; }); const r=left.splice(b,1)[0]; out.push(r); muscleFor(r.name).forEach(g=>have[g]=1); }
+  return new Set(out.map(r=>r.xi)); }
+// the plan day on screen as rows [{xi, name, t, s}], after injuries, swaps, rotation, the short session and today's sets
+function dayRows(){ const p=activePlan(), w=p&&p.workouts[curWk]; if(!w) return []; syncRotation();
+  let rows=resolveInjuryNames(w).map((r,xi)=>({ xi, name:r.name, t:w.ex[xi].t, s:w.ex[xi].s, ss:w.ex[xi].ss, drop:r.drop })).filter(r=>!r.drop);
+  if(shortOn()){ const keep=shortPick(rows); rows=rows.filter(r=>keep.has(r.xi)); }
+  rows.forEach((r,i)=>{ r.s=daySets(r.s,i); }); return rows; }
+function dayMinutes(rows){ return shortOn() ? SHORT_MIN : workoutMinutes({ ex:rows.map(r=>({ n:r.name, s:r.s, ss:r.ss })) }); }
+// a change to today's session: an untouched draft of it would bring the old sets back, so it goes
+function dayChanged(){ if(!freeMode && !workoutHasEntries()){ delete draft[draftSig()]; sset("draft",draft); } sset("settings",settings);
+  if(freeMode){ if(!workoutHasEntries() || (draft["free"]&&draft["free"].spon&&!sessionUnderway())) renderFree(); } else renderWorkout(); renderOverview(); }
+function setFeel(v){ const f=settings.feel=settings.feel||{}, k=todayKey(); if(f[k]===v) delete f[k]; else f[k]=v;
+  Object.keys(f).sort().slice(0,-60).forEach(x=>delete f[x]); dayChanged(); }
+function setShort(on){ if(on) settings.shortDay={ d:todayKey(), sig:planSig() }; else delete settings.shortDay; dayChanged(); }
 function readiness(days){
-  const recent=trainingDays(FREQ_RECENT), past=trainingDays(FREQ_PAST), since=settings.sinceDeload||0;
+  const recent=trainingDays(FREQ_RECENT), past=trainingDays(FREQ_PAST), since=settings.sinceDeload||0, dips=liftDips();
   if(days>=14) return "return";                         // this lift specifically has gone stale
   if(recent<=2 && past>=4) return "undertrained";       // trained regularly before, sparse lately
-  if(recent>=16 || since>=DELOAD_AT-3) return "overreached"; // training very hard/often, or deload near
+  // fatigue shows in the lifts: most of them down, or training very often with a third of them down, or a deload near.
+  // Training often alone is a habit, and with lifts that hold it is one that works.
+  if(dips.most || wornDays()>=3 || (recent>=16 && dips.down>=1 && dips.down>=dips.n/3) || since>=DELOAD_AT-3) return "overreached";
   return "progress";
 }
+function holdWhy(){ return liftDips().most ? "Most of your lifts are a little down" : wornDays()>=3 ? "You felt worn out on three of the last ten days" : "You've trained hard for a while"; }
 function suggestion(name, t){
   const h=hist[name]||[];
   if(!h.length) return { last:null, soft:true, show:true, cue:"First session — pick a weight you can handle for the target reps with 1–2 in reserve." };
@@ -2251,7 +2350,7 @@ function suggestion(name, t){
   let cue, soft=false, show=false, over=null;
   if(regime==="return"){ soft=true; show=true; cue="Back after "+days+" days — match "+fmtSet(lt)+" to find your groove, then build from there."; }
   else if(regime==="undertrained"){ soft=true; show=true; cue="Training's been light lately — repeat "+fmtSet(lt)+" and rebuild your rhythm before adding load."; }
-  else if(regime==="overreached"){ soft=true; show=true; cue="You've trained hard and often — hold around "+fmtSet(lt)+" this week and let your body catch up."; }
+  else if(regime==="overreached"){ soft=true; show=true; cue=holdWhy()+" — hold around "+fmtSet(lt)+" this week and let your body catch up."; }
   else if(overStreak){ show=true;
     const range=bumpRange(rng.low+"–"+rng.high);
     over={ w: w>0?nextLoad(name,w):0, range };
@@ -2272,9 +2371,11 @@ function overloadPlan(name, t, prev){
   const s=suggestion(name,t), rng=parseReps(t), timed=isTimed(name);
   const P=(prev||[]).map(p=>({w:p&&p.w!=null?String(p.w):"", r:p&&p.r!=null?String(p.r):""}));
   if(!s.last) return { sets:P, chip:null, note:"First time: pick a weight you could do 1–2 more reps with." };
+  if(easyWeek()) return { sets:P, chip:null, note:"Easy week: last time's weights, fewer sets." };
+  if(feelToday()<0) return { sets:P, chip:null, note:"Worn out today: last time's weights are enough." };
   if(s.regime==="return") return { sets:P, chip:null, note:"Back after "+s.days+" days: match last time first." };
   if(s.regime==="undertrained") return { sets:P, chip:null, note:"Light weeks lately: repeat last time." };
-  if(s.regime==="overreached") return { sets:P, chip:null, note:"Hard weeks lately: hold last time's numbers." };
+  if(s.regime==="overreached" && !(feelToday()>0 && !liftDips().most)) return { sets:P, chip:null, note:holdWhy()+": hold last time's numbers." };   // feeling fresh with lifts that hold: go on
   // double progression: add weight only once EVERY working set reached the top of the range last time (the best set
   // alone isn't enough); until then, add reps
   const lw=parseFloat(s.last.w)||0, lr=parseInt(s.last.r)||0, done=P.filter(p=>parseInt(p.r)>0);
@@ -2371,22 +2472,21 @@ function renderWorkout(){
   if(settings.surprise && !freeMode && !sessionUnderway() && !(draft["free"]&&draft["free"].spon)){ loadSurprise(); return; }
   if(typeof renderTravelBanner==="function") renderTravelBanner();
   const p=activePlan(), w=p.workouts[curWk], list=$("exlist"); list.innerHTML=""; list.classList.toggle("norise", _noRise); _noRise=false;
-  // recompute the auto-rotation pick only when the slot (or its completion count) changes, so a manual
-  // swap or "keep" re-render doesn't reshuffle the variety or wipe the user's pins.
-  const rsig=p.id+"#"+curWk+"#"+((settings.slotDone&&settings.slotDone[p.id+"|"+w.name])||0);
-  if(rsig!==_rotSig){ _rotSig=rsig; applyRotation(); }
+  syncRotation();
   renderWkHeader();
   renderInjuryBanner();
   const injRes=resolveInjuryNames(w); let shown=0;
   const cdl=sessCardio();
   cdl.forEach((c,ci)=>{ if(!c.end) list.appendChild(buildCardioCard(c.n, ci, 0)); });   // warm-ups lead
+  const rows=dayRows(), short=shortOn(), easy=!short&&easyWeek();   // today's exercises and sets
+  if(short||easy){ const n=document.createElement("div"); n.className="daynote"; n.innerHTML='<span>'+(short?'Short session: '+rows.length+' of '+w.ex.length+' exercises, two sets each, '+SHORT_REST+' s rest.':'Easy week: the same weights, fewer sets.')+'</span>'+(short?'<button class="hmore" type="button">Show all</button>':''); if(short) n.querySelector("button").onclick=()=>setShort(false); list.appendChild(n); }
   w.ex.forEach((e,xi)=>{
-    const r=injRes[xi];
+    const r=injRes[xi], day=rows.find(x=>x.xi===xi);
     if(r.drop) return;                                        // severe: this body part is off-limits — omit the move
-    shown++;
+    shown++; if(!day) return;                                 // left out of a short session
     const blocker=r.blocker, isub=r.sub?r.name:null, name=r.name;
     const ssPrev=xi>0?w.ex[xi-1].ss:null, ssNext=xi<w.ex.length-1?w.ex[xi+1].ss:null;
-    const inSS=e.ss && (e.ss===ssPrev || e.ss===ssNext), ssStart=inSS && e.ss!==ssPrev;
+    const inSS=!short && e.ss && (e.ss===ssPrev || e.ss===ssNext), ssStart=inSS && e.ss!==ssPrev;
     if(ssStart){ const lbl=document.createElement("div"); lbl.className="sslabel"; lbl.innerHTML=ICON.flame+"Superset · alternate moves, rest once per round"; list.appendChild(lbl); }
     const prev=last[name]||[], top=topSet(prev);
     const q="https://www.youtube.com/results?search_query="+encodeURIComponent("how to "+name);
@@ -2410,9 +2510,9 @@ function renderWorkout(){
          : rotKept ? '<div class="swapnote rot muted">'+ICON.swap+'<button class="rotlnk rotuse" data-i="'+xi+'">try '+esc(rot[xi])+'</button> for variety</div>'
          : blocker ? '<div class="swapnote warn">'+ICON.warn+'tough on your '+esc(INJ_LABEL[blocker]||'injury')+' — ease off or swap</div>' : '' }
       ${metaLine}${ov.note?'<div class="ovnote">'+esc(ov.note)+'</div>':''}</div>`;
-    let rows="";
-    for(let i=0;i<e.s;i++){ rows+=buildSetRow(i+1, prev[i], name, ov.sets[i]); }
-    g.innerHTML=head+rows+cardFoot(name); list.appendChild(g);
+    let setsHTML="";
+    for(let i=0;i<day.s;i++){ const k=Math.min(i,ov.sets.length-1); setsHTML+=buildSetRow(i+1, prev[i]||prev[k], name, ov.sets[k]); }   // a set more than last time repeats the last one
+    g.innerHTML=head+setsHTML+cardFoot(name); list.appendChild(g);
     wireEffortBar(g);
     g.querySelector(".addset").onclick=()=>{ const n=g.querySelectorAll(".setrow").length+1;
       const tmp=document.createElement("div"); tmp.innerHTML=freeSetRow(n, null, name);
@@ -2480,7 +2580,7 @@ function renderSessionRose(){
 $("sessView").addEventListener("click", e=>{ const o=e.target.closest(".s"); if(!o||o.classList.contains("active")) return;
   settings.sessView=o.dataset.v; sset("settings", settings); renderSessionRose(); });
 // the 3D view after an exercise figure gave it up: back to the session card while the Workout page shows it, else the Me card
-function heroBody(){ if($("pageWorkout").classList.contains("active") && settings.sessView==="body") renderSessionRose(); else renderAvatar(); }
+function heroBody(){ if($("pageFeed").classList.contains("active")) renderHomeFig(); else if($("pageWorkout").classList.contains("active") && settings.sessView==="body") renderSessionRose(); else renderAvatar(); }
 // fill ONE exercise from its own last session (tap the "↻ Last …" chip on that exercise)
 function fillExerciseLast(name){
   const g=[...document.querySelectorAll("#exlist .group")].find(x=>x.dataset.ex===name);
@@ -3100,7 +3200,7 @@ function showTab(name){
     if(settings.surprise && !sessionUnderway() && !(draft["free"]&&draft["free"].spon)) loadSurprise();
     coach("workout","Tap a set to log your weight × reps. The coach tracks each exercise across all your plans, so progress carries over.");
   } else if(name==="overview"){
-    _spotSeed=Math.random();   // fresh spotlight pick each time you land on the home
+    _stepDone=null; _ovAll=false;
     renderOverview(); renderAccount();
     const t=Date.now(); setTimeout(()=>maybeStarIntro(t), 450);
   }
@@ -3883,123 +3983,17 @@ function drawSummarySpark(id, series, opts){
   series.forEach((v,i)=>{ const px=x(i),py=y(v); i?ctx.lineTo(px,py):ctx.moveTo(px,py); }); ctx.stroke();
   ctx.beginPath(); ctx.arc(x(n-1),y(series[n-1]),3.5,0,7); ctx.fillStyle=ac; ctx.fill();
 }
-// ---- Home spotlight: pick the single most notable thing right now and show it with a real graph ----
-function spotColor(kind){ const dk=document.documentElement.classList.contains("dark"); return kind==="win" ? (dk?"#51cf66":"#2b8a3e") : kind==="watch" ? (dk?"#ffa94d":"#e8890c") : accentHex(); }
-// weekly bars, latest highlighted, dashed mean baseline
-function drawSpotChart(id, series, kind){
-  const c=$(id); if(!c) return; const ctx=c.getContext("2d"), W=c.width, H=c.height;
-  series=(series||[]).filter(v=>v!=null); if(series.length<2) return;
-  const col=spotColor(kind), n=series.length, mn=Math.min(...series,0), mx=Math.max(...series), sp=(mx-mn)||1;
-  const padX=10, top=12, bot=14, gap=(W-padX*2)/n, bw=Math.min(36, gap*0.6), baseY=H-bot;
-  const y=v=> baseY-((v-mn)/sp)*(H-top-bot);
-  const mean=series.reduce((a,b)=>a+b,0)/n;
-  const reduce=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const start=Date.now(), dur=reduce?0:760;
-  (function frame(){
-    const p=dur?Math.min(1,(Date.now()-start)/dur):1, e=1-Math.pow(1-p,4);   // bars grow in from the baseline
-    ctx.clearRect(0,0,W,H);
-    ctx.globalAlpha=e; ctx.strokeStyle=hexAlpha(col,.30); ctx.lineWidth=1.5; ctx.setLineDash([5,6]);
-    ctx.beginPath(); ctx.moveTo(padX,y(mean)); ctx.lineTo(W-padX,y(mean)); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha=1;
-    series.forEach((v,i)=>{ const x=padX+gap*i+(gap-bw)/2, full=y(v), yy=baseY-(baseY-full)*e;
-      ctx.fillStyle = i===n-1 ? col : hexAlpha(col,.34); ctx.fillRect(x, yy, bw, Math.max(2,baseY-yy)); });
-    if(p<1) requestAnimationFrame(frame);
-  })();
-}
-// horizontal bars of the under-dosed muscles vs the weekly target (dashed line = target)
-function drawSpotBalance(id, unders){
-  const c=$(id); if(!c) return; const ctx=c.getContext("2d"), W=c.width, H=c.height; ctx.clearRect(0,0,W,H);
-  const wk=weeklyEquiv(muscleVolume(7,"sets","total").totals,7), rows=(unders||[]).slice(0,4);
-  if(!rows.length) return;
-  const lab=(getComputedStyle(document.documentElement).getPropertyValue("--l3")||"#888").trim();
-  const x0=170, bw=W-x0-26, rh=H/rows.length;
-  ctx.textBaseline="middle"; ctx.font=cfont(W,"label");
-  rows.forEach((g,i)=>{ const y=i*rh+rh/2, v=wk[g]||0, frac=Math.max(0,Math.min(1,v/WEEKLY_SET_TARGET)), col=MCOLOR[g]||accentHex();
-    ctx.fillStyle=lab; ctx.textAlign="right"; ctx.fillText(MSHORT[g]||g, x0-14, y);
-    ctx.fillStyle=hexAlpha(col,.16); ctx.fillRect(x0, y-10, bw, 20);
-    ctx.fillStyle=col; ctx.fillRect(x0, y-10, Math.max(3,bw*frac), 20); });
-  const l2=(getComputedStyle(document.documentElement).getPropertyValue("--l2")||"#888").trim();
-  ctx.strokeStyle=hexAlpha(l2,.5); ctx.lineWidth=2; ctx.setLineDash([4,4]);   // target line in --l2: an accent here could match a muscle colour
-  ctx.beginPath(); ctx.moveTo(x0+bw, 6); ctx.lineTo(x0+bw, H-6); ctx.stroke(); ctx.setLineDash([]);
-}
 // the week's activity rings (session-credit, hard sets, muscles hit, optional cardio) vs growth-scaled targets
 function weekRings(){
   if(!(Object.keys(hist).length || cardioList().length)) return null;
-  const cut=Date.now()-7*86400000; let setsWk=0; const musWk=new Set();
+  const cut=starWeekRange(starWeekId())[0]; let setsWk=0; const musWk=new Set();   // Monday to Sunday, as the home bars
   Object.keys(hist).forEach(n=>{ const gs=muscleFor(n); (hist[n]||[]).forEach(e=>{ if(e.d>=cut){ setsWk+=(e.n!=null?e.n:1)*effortOf(e); gs.forEach(g=>{ if(MGROUPS.indexOf(g)>=0) musWk.add(g); }); } }); });
   const _gt=growthRingTargets();
-  const rings=[ {label:"Sessions", val:sessionCredit(7), target:_gt.sess, color:"#ff6b3d"},
+  const rings=[ {label:"Sessions", val:weekSessions(), target:weekSessTarget(), color:"#ff6b3d"},
                 {label:"Sets", val:setsWk, target:_gt.sets, color:"#4dabf7"},
                 {label:"Muscles", val:musWk.size, target:12, color:"#51cf66"} ];
-  const cTgt=cardioTargetMins(); if(cTgt>0) rings.push({label:"Cardio", val:cardioDoseWeek(7), target:cTgt, color:"#9775fa", unit:"min"});
+  const cTgt=cardioTargetMins(); if(cTgt>0) rings.push({label:"Cardio", val:cardioDoseWeek(weekSoFar()), target:cTgt, color:"#9775fa", unit:"min"});
   return rings;   // (the closed-rings feed post is sent from the log handlers via consistPost, never from render)
-}
-// the week's rings drawn in a row (fits the wide spotlight canvas): progress arc + value + label under each
-function drawSpotRings(id, rings){
-  const c=$(id); if(!c) return; const ctx=c.getContext("2d"), W=c.width, H=c.height; ctx.clearRect(0,0,W,H);
-  const n=rings.length, slot=W/n, R=Math.min(slot*0.30, H*0.34), thick=Math.max(6,R*0.28), cy=H*0.42;
-  const l3=(getComputedStyle(document.documentElement).getPropertyValue('--l3')||'#888').trim();
-  rings.forEach((rg,i)=>{ const cx=slot*(i+0.5), pct=Math.max(0,Math.min(1, rg.target?rg.val/rg.target:0));
-    ctx.lineWidth=thick; ctx.lineCap="round";
-    ctx.beginPath(); ctx.arc(cx,cy,R,0,Math.PI*2); ctx.strokeStyle=hexAlpha(rg.color,.18); ctx.stroke();
-    if(pct>0){ const a0=-Math.PI/2; ctx.beginPath(); ctx.arc(cx,cy,R,a0,a0+Math.PI*2*pct); ctx.strokeStyle=rg.color; ctx.stroke(); }
-    ctx.fillStyle=rg.color; ctx.font=cfont(W,"value"); ctx.textAlign="center"; ctx.textBaseline="middle";
-    ctx.fillText((rg.label==="Sessions"?round1(rg.val):Math.round(rg.val))+"", cx, cy);
-    ctx.fillStyle=l3; ctx.font=cfont(W,"tick"); ctx.textBaseline="alphabetic"; ctx.fillText(rg.label, cx, H-8);
-  });
-}
-let _spotSeed=Math.random();   // re-rolled each time the Overview opens, so the spotlight varies per app-open
-function spotlight(){
-  const c=[];
-  const prs=(typeof progWeeklyData==="function")?progWeeklyData("prs"):[];
-  const recPR=prs.slice(-2).reduce((a,b)=>a+(b||0),0);
-  if(recPR>=1) c.push({ kind:"win", score:2+recPR*1.2, ico:"🏅", tag:"Milestone",
-    title:recPR+" new PR"+(recPR>1?"s":"")+" in the last two weeks",
-    detail:"Records are falling — your training is landing. Hold the intensity here and keep logging.", series:prs, act:"strength" });
-  const si=strengthIndex();
-  if(si && si.series.length>=2){ const p=si.series[si.series.length-1].idx-100, ser=si.series.map(s=>Math.round(s.idx));
-    if(p>=4) c.push({ kind:"win", score:1.6+p/4, ico:"📈", tag:"On the up",
-      title:"Strength up "+p.toFixed(1)+"% overall",
-      detail:"Your lifts are trending up across "+si.lifts+" exercise"+(si.lifts>1?"s":"")+". Momentum like this is the moment to add a little load.", series:ser, act:"strength" });
-    else if(p<=-3) c.push({ kind:"watch", score:2.2+Math.abs(p)/3, ico:"👀", tag:"Worth a look",
-      title:"Strength slipped "+p.toFixed(1)+"%",
-      detail:"A few lifts are drifting down. Check sleep and recovery, and make sure the loads didn't creep too high.", series:ser, act:"strength" });
-  }
-  const vol=(typeof progWeeklyData==="function")?progWeeklyData("volume").filter(v=>v>0):[];
-  if(vol.length>=6){ const pr=vol.slice(-6,-3), rc=vol.slice(-3);
-    const pm=pr.reduce((a,b)=>a+b,0)/pr.length, rm=rc.reduce((a,b)=>a+b,0)/rc.length, d=pm>0?(rm-pm)/pm*100:0;
-    if(d<=-20) c.push({ kind:"watch", score:2+Math.abs(d)/12, ico:"📉", tag:"Slipping",
-      title:"Training volume down "+Math.round(-d)+"%",
-      detail:"You're doing less work than a few weeks ago. A couple more sets, or one more session, brings it back up.", series:vol, act:"vol" });
-    else if(d>=25) c.push({ kind:"win", score:1.4+d/25, ico:"🔥", tag:"Building",
-      title:"Training volume up "+Math.round(d)+"%",
-      detail:"More quality work than a few weeks back — a strong base for growth.", series:vol, act:"vol" });
-  }
-  const under=(typeof ovUnderMuscles==="function")?ovUnderMuscles():[];
-  if(under.length){ const names=under.slice(0,3).map(g=>MSHORT[g]||g);
-    c.push({ kind:"watch", score:1.8+under.length*0.3, ico:"🎯", tag:"Easy win",
-      title:names.join(", ")+(under.length>3?" +"+(under.length-3):"")+" under target",
-      detail:under.length+" muscle group"+(under.length>1?"s are":" is")+" below the weekly volume to grow. A couple of extra sets closes the gap.", unders:under, act:"balance" });
-  }
-  const rings=weekRings();
-  if(rings){ const closed=rings.filter(r=>r.val>=r.target).length, all=closed===rings.length, dow=(new Date().getDay()+6)%7;   // Mon=0 … Sun=6
-    if(all) c.push({ kind:"win", score:2.4, ico:"✅", tag:"Week done",
-      title:"You closed every ring this week", detail:"Sessions, sets and muscles all hit their target — a complete week. Enjoy it.", rings, act:"rings" });
-    else c.push({ kind:"watch", score:1.3+dow*0.18, ico:"◎", tag:"This week",
-      title:closed+" of "+rings.length+" rings closed", detail:"Rings fill as you go. Tap to see where you are.", rings, act:"rings" });
-  }
-  // always-on trend graphs: keep a chart on the home even on a calm week, and give it variety to rotate through
-  if(si && si.series.length>=2){ const ser=si.series.map(s=>Math.round(s.idx)), p=si.series[si.series.length-1].idx-100;
-    c.push({ kind:"info", score:1.35, ico:"💪", tag:"Strength", title:"Strength over "+si.weeks+" weeks",
-      detail:"Each lift indexed to its own start, then averaged"+(Math.abs(p)>=1?" — "+(p>=0?"+":"")+p.toFixed(1)+"% so far.":"."), series:ser, act:"strength" }); }
-  if(vol.length>=3){ c.push({ kind:"info", score:1.25, ico:"📊", tag:"Volume", title:"Training volume",
-      detail:"Effort-weighted work each week across the last "+vol.length+" weeks.", series:vol, act:"vol" }); }
-  const sess=(typeof progWeeklyData==="function")?progWeeklyData("sessions"):[];
-  if(sess.filter(v=>v>0).length>=3){ c.push({ kind:"info", score:1.15, ico:"🗓️", tag:"Consistency", title:"Sessions per week",
-      detail:"How often you've trained across the last "+sess.length+" weeks.", series:sess, act:"vol" }); }
-  if(!c.length) return null;
-  c.sort((a,b)=>b.score-a.score);
-  const band=c.filter(x=>x.score>=c[0].score-1.2);      // the near-top band…
-  return band[Math.floor((_spotSeed||0)*band.length)] || band[0];   // …rotated per app-open, so the home feels fresh each time
 }
 // 16-week projected gain per muscle, keyed by group. This used to be its own bar chart in the Strength
 // sheet, which ranked muscles by dose — the same ranking the balance radar already shows. It now rides on
@@ -4411,21 +4405,23 @@ function effortRepDenom(){
 // the same φ. Uses the self-calibrated denominator (whitepaper §effort), not a hardcoded 30.
 function e1rm(w,r){ w=parseFloat(w)||0; r=parseInt(r)||0; return w>0&&r>0 ? w*(1+r/effortRepDenom()) : 0; }
 // Estimate this session's effort (proximity to failure) from the numbers: predict how many reps this load
-// should fail at, using your best-ever set for the lift as the anchor and a self-calibrated Epley denominator
+// should fail at, using your best set of the last twelve weeks as the anchor and a self-calibrated Epley denominator
 // (effortRepDenom), then RIR ≈ predicted − done. Returns 0 Easy / 1 Hard / 2 Max, or null when there's no
 // trustworthy signal (no external load, or no prior baseline yet → treated as Hard). A tap on the pill overrides it.
+const ANCHOR_DAYS=84;
 function inferEffort(name, g){
   if(isTimed(name) || isBW(name)) return null;                 // no external-load model for holds/bodyweight
   const K=effortRepDenom();
-  const h=hist[name]||[]; let anchor=0;                         // best e1RM from PRIOR sessions (excludes this one)
-  h.forEach(e=>{ const w=parseFloat(e.w)||0, r=parseInt(e.r)||0; if(w>0&&r>0){ const x=w*(1+r/K); if(x>anchor) anchor=x; } });
-  if(anchor<=0) return null;                                    // first time on this lift → no baseline → Hard
+  const h=hist[name]||[];                         // best e1RM of the last twelve weeks before this session: it rolls, so a best from before a long break does not make today's hard set look easy
+  const since=Date.now()-ANCHOR_DAYS*86400000, best={ low:0, high:0 }; h.forEach(e=>{ if(e.d<since) return; const w=parseFloat(e.w)||0, r=parseInt(e.r)||0; if(w>0&&r>0){ const x=w*(1+r/K), b=r<=EST_REPS?"low":"high"; if(x>best[b]) best[b]=x; } });
   let bw=0, br=0, be=0;                                         // this session's hardest set (highest e1RM among filled rows)
   (g?g.querySelectorAll(".setrow"):[]).forEach(row=>{
     if(row.classList.contains("warm")) return;   // warm-ups aren't the working effort
     const w=parseFloat(row.querySelector(".w").value)||0, r=parseInt(row.querySelector(".r").value)||0;
     if(w>0&&r>0){ const x=w*(1+r/K); if(x>be){ be=x; bw=w; br=r; } } });
   if(be<=0) return null;                                        // nothing logged yet → keep the current default
+  const anchor = br<=EST_REPS ? best.low||best.high : best.high||best.low;   // short sets against short sets, long against long, where there are any
+  if(anchor<=0) return null;                                    // first time on this lift, or back after a long break → no baseline → Hard
   const rir = K*(anchor/bw - 1) - br;                          // predicted reps-to-failure at this load, minus reps done
   if(rir <= 1) return 2;                                        // 0–1 in reserve → Max
   if(rir >= 4) return 0;                                        // ~4+ in reserve → Easy
@@ -6934,7 +6930,7 @@ async function saveTileOrder(){
 // from scored errors by a conjugate Normal–Normal step on the log scale, relinearized at the posterior
 // mean. Retrodictions (retro:true) never feed calibration. Outcomes are scored with the Epley K frozen
 // at emission so a later K recalibration can't move the goalposts of an existing prediction.
-const LG={WK:7*86400000, H:4, R0:0.0075, V:1, THV:0.1225, MUSV:0.0225, SIG2U:0.000625, SIG2F:0.000025,
+const LG={WK:7*86400000, H:4, R0:0.0075, V:2, THV:0.1225, MUSV:0.0225, SIG2U:0.000625, SIG2F:0.000025,
   SIGOBS:0.02, MINW:3, MINOUT:1, MUSN:6, REEST:8, Z80:1.2815515655446004, CLAMP:[Math.log(0.2),Math.log(3)],
   PSC:1/6,        // effective-info per record: 1/H from overlapping outcome windows, /1.5 more for residual dependence (SBC-calibrated)
   TAUS:5/Math.log(5),                 // strength dose-response scale (plan §12a): 80% attained by ~5 sets/wk, not 10 (≈3.107)
@@ -6969,15 +6965,15 @@ function lgWeekly(K){ const byEx={}, musSets={}, musPeak={};
 const lgWinMean=(m,a,b)=>{ let s=0; for(let k=a;k<=b;k++) s+=m[k]||0; return s/(b-a+1); };
 const lgWinMeanPos=(m,a,b)=>{ let s=0,n=0; for(let k=a;k<=b;k++){ const v=m[k]||0; if(v>0){ s+=v; n++; } } return n?s/n:null; };
 const lgWinMax =(m,a,b)=>{ let x=0; for(let k=a;k<=b;k++){ const v=m[k]||0; if(v>x) x=v; } return x; };
-// Recent dose & overload trend for a muscle at as-of week k (v2.1's 3-week windows on absolute weeks).
+// Recent dose & overload trend for a muscle at as-of week k (3-week windows on absolute weeks). Since forecast version 2
+// each lift is compared with itself and a missed week is no change of sets (plan, changelog v2.1).
 // Dose means keep untrained weeks as zeros (the dose really was zero); the load trend averages trained
 // weeks only — zeros in a PEAK series read "didn't train" as "got weaker" and bias the calibration.
-function lgMuscleState(wk,g,k){ const S=wk.musSets[g]||{}, P=wk.musPeak[g]||{};
-  const D=lgWinMean(S,k-2,k), es=lgWinMean(S,k-5,k-3), el=lgWinMeanPos(P,k-5,k-3), rl=lgWinMeanPos(P,k-2,k);
-  const tS=es>0?D/es:null, tL=(el!=null&&rl!=null)?rl/el:null;
-  const trend=(tS==null&&tL==null)?null:Math.max(tS!=null?tS:0, tL!=null?tL:0);
-  return {D,trend}; }
-const lgOverload=t=> (t==null||t>=1) ? 1 : (t>=0.75 ? 0.5 : 0.15);
+function lgMuscleState(wk,g,k){ const S=wk.musSets[g]||{}, arr=[5,4,3,2,1,0].map(i=>S[k-i]||0), D=lgWinMean(S,k-2,k), v=setTrend(arr); let s=0,n=0;
+  Object.keys(wk.byEx).forEach(x=>{ const ex=wk.byEx[x]; if(ex.g!==g) return; const e=lgWinMeanPos(ex.peak,k-5,k-3), r=lgWinMeanPos(ex.peak,k-2,k); if(e!=null&&r!=null){ s+=Math.log(r/e); n++; } });
+  const tS=v?v.r:null, tL=n?Math.exp(s/n):null, trend=(tS==null&&tL==null)?null:Math.max(tS!=null?tS:0, tL!=null?tL:0);
+  return {D,trend,rho:[2,1,0].reduce((q,i)=>q+lgDoseStr(S[k-i]||0),0)/3}; }   // the mean of the weeks' stimuli: the curve flattens, so at the mean dose a skipped week would read as nearly a full one
+const lgOverload=t=> (t==null||t>=0.97) ? 1 : (t>=0.75 ? 0.5 : 0.15);
 // Robust measurement sd of an exercise's weekly log-peak: successive diffs, median-detrended, MAD→sd, /√2.
 function lgObsSigma(ex){ const ks=Object.keys(ex.peak).map(Number).sort((a,b)=>a-b); const d=[];
   for(let i=1;i<ks.length;i++) d.push(Math.log(ex.peak[ks[i]]/ex.peak[ks[i-1]]));
@@ -6994,7 +6990,7 @@ function lgEmit(now){ const K=effortRepDenom(), k=lgWeek(now), wk=lgWeekly(K), o
     const st=lgMuscleState(wk,ex.g,k);
     const effs=[].concat(ex.effs[k-2]||[], ex.effs[k-1]||[], ex.effs[k]||[]);
     const eta=effs.length? effs.reduce((a,b)=>a+b,0)/effs.length : 1;
-    const rho=lgDoseStr(st.D), o=lgOverload(st.trend), mu0=LG.H*LG.R0*rho*eta*o;   // strength dose-response (plan §12a)
+    const rho=st.rho, o=lgOverload(st.trend), mu0=LG.H*LG.R0*rho*eta*o;   // strength dose-response (plan §12a)
     const mus=calib.mus[ex.g], musM=(mus&&mus.n>=LG.MUSN)?mus.m:0, musV=(mus&&mus.n>=LG.MUSN)?mus.v:LG.MUSV;
     const th=calib.th.m+musM, thv=calib.th.v+musV, mu=mu0*Math.exp(th), so2=Math.pow(lgObsSigma(ex),2);
     let sd=Math.sqrt(mu*mu*thv + calib.sig2u + 2*so2); if(st.trend==null) sd*=1.25;
@@ -7171,25 +7167,19 @@ function renderStrength(){
 // the lifter's own recent rate of load progress. It forecasts a plausible RANGE of gain, not a promise.
 function growthForecast(){
   const AHEAD=16, N=PROG_WEEKS, K=500;
-  const setsS=progMuscleWeekly("sets"), loadS=progMuscleLoad();
+  const setsS=progMuscleWeekly("sets"), lifts=progLifts();
   const muscles=MGROUPS.filter(g=>!NO_TARGET.has(g) && setsS[g].some(v=>v>0));
   if(muscles.length<2) return null;                 // need a little history to seed the projection
   const planWk=planWeeklySets(activePlan());
   const mean3=a=>{ const s=a.slice(-3); return s.length ? s.reduce((x,y)=>x+y,0)/s.length : 0; };
-  const earl3=a=>{ const s=a.slice(-6,-3); return s.length ? s.reduce((x,y)=>x+y,0)/s.length : 0; };
   const planDose={}, paceDose={};
   muscles.forEach(g=>{ planDose[g]=planWk[g]||0; paceDose[g]=mean3(setsS[g]); });
   // effort efficacy from logged proximity-to-failure (avg effort factor → 0.6..1)
   let ef=0, en=0; Object.keys(hist).forEach(n=>(hist[n]||[]).forEach(e=>{ ef+=effortOf(e); en++; }));
   const effort = en ? Math.min(1, 0.6+0.4*(ef/en)) : 0.85;
-  // Per-muscle progressive-overload trend (recent vs earlier), the same signal the growth chips read:
-  // the better of effort-weighted-set growth and estimated-1RM growth, so add-weight-drop-reps still counts.
-  const trendOf=g=>{ const tS=earl3(setsS[g])>0?mean3(setsS[g])/earl3(setsS[g]):null,
-                           tL=earl3(loadS[g])>0?mean3(loadS[g])/earl3(loadS[g]):null;
-    return (tS==null&&tL==null)?null:Math.max(tS!=null?tS:0, tL!=null?tL:0); };
-  // Overload factor a muscle earns from its own recent trend: building → full, flat → maintenance, easing → less.
-  const paceOv=g=>{ const t=trendOf(g); if(t==null) return 0.5; if(t>=1.08) return 1.0; if(t>=0.92) return 0.5;
-    return Math.max(0,(t-0.6)/0.32*0.5); };
+  // Overload factor a muscle earns from its own trend, the same the growth chips read: as sure as it is that its lifts are
+  // rising (92% and more → full, as likely as not → maintenance, surely falling → none); full while the sets are rising.
+  const paceOv=g=>{ const l=loadTrend(lifts[g]), v=setTrend(setsS[g]); if(v&&v.up) return 1; if(!l) return 0.5; return Math.max(0, Math.min(1, 0.5+(l.pUp-0.5)*0.5/(TREND.P-0.5))); };
   // base weekly rate (%/wk at full stimulus). Prefer the lifter's stated experience; otherwise infer it
   // from lifetime logged sessions (newer lifters gain faster — Damas 2016).
   const sess=settings.sessions||0;
@@ -9028,6 +9018,36 @@ Object.defineProperties(window, {
   bvItem: { get: () => bvItem, configurable: true },
   BV_ALL: { get: () => BV_ALL, configurable: true },
   renderBodyAdj: { get: () => renderBodyAdj, configurable: true },
+  liftDips: { get: () => liftDips, configurable: true },
+  growthStatus: { get: () => growthStatus, configurable: true },
+  inferEffort: { get: () => inferEffort, configurable: true },
+  dayRows: { get: () => dayRows, configurable: true },
+  daySets: { get: () => daySets, configurable: true },
+  easyWeek: { get: () => easyWeek, configurable: true },
+  feelToday: { get: () => feelToday, configurable: true },
+  ovSteps: { get: () => ovSteps, configurable: true },
+  ovToday: { get: () => ovToday, configurable: true },
+  renderOverview: { get: () => renderOverview, configurable: true },
+  setFeel: { get: () => setFeel, configurable: true },
+  setShort: { get: () => setShort, configurable: true },
+  shortOn: { get: () => shortOn, configurable: true },
+  weekCardio: { get: () => weekCardio, configurable: true },
+  weekSessions: { get: () => weekSessions, configurable: true },
+  weekSessTarget: { get: () => weekSessTarget, configurable: true },
+  weekRings: { get: () => weekRings, configurable: true },
+  openRingsDetail: { get: () => openRingsDetail, configurable: true },
+  startEasyWeek: { get: () => startEasyWeek, configurable: true },
+  overloadPlan: { get: () => overloadPlan, configurable: true },
+  topSet: { get: () => topSet, configurable: true },
+  starDayKey: { get: () => starDayKey, configurable: true },
+  starWeekRange: { get: () => starWeekRange, configurable: true },
+  starWeekId: { get: () => starWeekId, configurable: true },
+  sessTints: { get: () => sessTints, configurable: true },
+  BV_FACE: { get: () => BV_FACE, configurable: true },
+  MGROUPS: { get: () => MGROUPS, configurable: true },
+  readiness: { get: () => readiness, configurable: true },
+  suggestion: { get: () => suggestion, configurable: true },
+  trainingDays: { get: () => trainingDays, configurable: true },
   FAT_DEPOTS: { get: () => FAT_DEPOTS, configurable: true },
   fatStd: { get: () => fatStd, configurable: true },
   fatEnd: { get: () => fatEnd, configurable: true },

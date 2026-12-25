@@ -7,12 +7,12 @@
 // No Date.now() anywhere: every function takes explicit timestamps, so runs
 // are reproducible and the walk-forward backtest cannot leak the future.
 
-import { EFFORT_FACTOR } from "./growth-core.mjs";
+import { EFFORT_FACTOR, setTrend } from "./growth-core.mjs";
 
 export const WK = 7 * 86400000;
 export const H = 4;                      // forecast horizon, weeks (plan §3)
 export const R0 = 0.0075;                // population weekly log-gain base rate at full stimulus (plan §4)
-export const LEDGER_V = 1;
+export const LEDGER_V = 2;               // 2: the load trend lift by lift, a missed week no change of sets (plan, changelog v2.1)
 
 // Priors (plan §5): θ_u = log(response multiplier), sd 0.35 spans Hubal's range.
 export const PRIOR_TH = { m: 0, v: 0.35 * 0.35 };
@@ -119,19 +119,29 @@ const winMax = (map, from, to) => {
 // Dose means keep untrained weeks as zeros (the dose really was zero); the LOAD trend averages
 // trained weeks only — averaging zeros into a peak series conflates "didn't train" with "got
 // weaker", which spuriously drops the overload factor and biases the calibration upward (SBC).
+// Since version 2 each lift is compared with itself (a change of machine is no change of strength) and the set trend is
+// setTrend's, for which a missed week is neither a rise nor a fall.
 export function muscleStateAt(weekly, g, k) {
   const sets = weekly.musSets[g] || new Map();
-  const peak = weekly.musPeak[g] || new Map();
-  const D = winMean(sets, k - 2, k);
-  const es = winMean(sets, k - 5, k - 3), rs = D;
-  const el = winMeanPos(peak, k - 5, k - 3), rl = winMeanPos(peak, k - 2, k);
-  const tS = es > 0 ? rs / es : null, tL = el != null && rl != null ? rl / el : null;
+  const D = winMean(sets, k - 2, k), v = setTrend([5, 4, 3, 2, 1, 0].map((i) => sets.get(k - i) || 0));
+  let s = 0, n = 0;
+  for (const ex of Object.values(weekly.byEx)) {
+    if (ex.g !== g) continue;
+    const e = winMeanPos(ex.peak, k - 5, k - 3), r = winMeanPos(ex.peak, k - 2, k);
+    if (e != null && r != null) { s += Math.log(r / e); n++; }
+  }
+  const tS = v ? v.r : null, tL = n ? Math.exp(s / n) : null;
   const trend = tS == null && tL == null ? null : Math.max(tS ?? 0, tL ?? 0);
-  return { D, trend };
+  // the stimulus is the mean of the weeks' stimuli: the curve flattens, so taking it at the mean dose would read a skipped
+  // week as nearly a full one and put the learned response too low
+  const rho = [2, 1, 0].reduce((s, i) => s + doseStimulusStrength(sets.get(k - i) || 0), 0) / 3;
+  return { D, trend, rho };
 }
 
 // Overload factor (plan §4): structural, not fitted.
-export const overloadFactor = (trend) => (trend == null || trend >= 1 ? 1 : trend >= 0.75 ? 0.5 : 0.15);
+// Eased off means more than the scatter of the ratio itself: two standard errors of two three-week means at the default
+// 2% weekly scatter are 3%.
+export const overloadFactor = (trend) => (trend == null || trend >= 0.97 ? 1 : trend >= 0.75 ? 0.5 : 0.15);
 
 // Robust per-exercise measurement sd of the weekly log-peak: successive log-diffs,
 // detrended by their median (so genuine weekly gain doesn't inflate the noise
@@ -162,10 +172,10 @@ export function emitForecasts({ hist, muscleFor, now, calib, ledger, K = 30, ret
     if (prior < MIN_PRIOR_WEEKS) continue;                          // emission gate
     const base = winMax(ex.peak, k - 1, k);
     if (!(base > 0)) continue;                                      // needs a baseline (plan §3)
-    const { D, trend } = muscleStateAt(weekly, ex.g, k);
+    const { D, trend, rho } = muscleStateAt(weekly, ex.g, k);
     const effArr = [].concat(...[k - 2, k - 1, k].map((wk) => ex.effs.get(wk) || []));
     const eta = effArr.length ? effArr.reduce((a, b) => a + b, 0) / effArr.length : 1;
-    const rho = doseStimulusStrength(D), o = overloadFactor(trend);   // strength dose-response (plan §12a)
+    const o = overloadFactor(trend);   // strength dose-response (plan §12a)
     const mu0 = H * R0 * rho * eta * o;                             // deterministic part at θ=0
     const mus = calib.mus[ex.g];
     const musM = mus && mus.n >= MUS_MIN_N ? mus.m : 0;

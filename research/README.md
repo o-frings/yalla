@@ -14,8 +14,11 @@ Reproducible checks for Yalla's training-stimulus model (documented in
 
 - **`sensitivity.mjs`** — perturbs each decision threshold ±10% over a synthetic
   population and reports how many muscles change state, showing which thresholds are
-  load-bearing. (Current result: the growth-trend cutoff is by far the most sensitive.)
+  load-bearing. (Current result: the minimum effective volume moves about 4% of muscles, every other threshold 1.4% or fewer.)
   Run: `node research/sensitivity.mjs`
+
+- **`trend-sim.mjs`** — how often the growth signal says "growing" for simulated lifters whose real gain is known, next to the rule used until v314. Seeded.
+  Run: `node research/trend-sim.mjs`
 
 - **`backtest.mjs`** — internal predictive-coherence check. At each past week it labels
   each exercise, then measures the actual estimated-1RM change over the following weeks;

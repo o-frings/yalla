@@ -31,14 +31,14 @@ for(const n of NAMES){
 const back=await s.pg.evaluate(async()=>{ const b=document.querySelector('#infoFig .exfig-3d'); b.click(); await new Promise(r=>setTimeout(r,200));
   const host=document.getElementById('infoFig'),off={is3d:host.classList.contains('is3d'),svg:host.querySelector('svg').style.visibility,pref:localStorage.getItem('yallaFig3d'),cv:getComputedStyle(host.querySelector('.exfig-cv')).display};
   b.click(); await new Promise(r=>setTimeout(r,1500)); closeSheet('Info'); await new Promise(r=>setTimeout(r,1500));
-  return {off,hero:AV3._on(document.querySelector('#meBody canvas'))};});
+  return {off,hero:AV3._on(document.querySelector('#ovFig canvas'))};});
 ok('3D toggles off to the flat figure (the 3D canvas no longer shows over it) and the choice is remembered', !back.off.is3d&&back.off.svg===''&&back.off.pref==='0'&&back.off.cv==='none', back.off);
-ok('closing the sheet hands the avatar back to the Me card', back.hero, back);
+ok('closing the sheet hands the avatar back to the page on screen (the home card)', back.hero, back);
 // the 3D canvas covers the figure's panel exactly: it does not spill past the card's edge
 const fit=await s.pg.evaluate(async()=>{ openInfo('Back Squat'); await new Promise(r=>setTimeout(r,1500)); const f=document.querySelector('#infoFig .exfig-fig').getBoundingClientRect(),c=document.querySelector('#infoFig .exfig-cv').getBoundingClientRect(); closeSheet('Info'); await new Promise(r=>setTimeout(r,800)); return {f:[f.top,f.bottom],c:[c.top,c.bottom]}; });
 ok('the 3D view sits inside the figure panel', Math.abs(fit.f[0]-fit.c[0])<1&&Math.abs(fit.f[1]-fit.c[1])<1, fit);
-// the press-and-hold preview shows the 3D body too, and gives it back to the Me card when it closes
+// the press-and-hold preview shows the 3D body too, and gives it back to the home card when it closes
 const pk=await s.pg.evaluate(async()=>{ __peek.open('Back Squat'); await new Promise(r=>setTimeout(r,2500)); const h=document.getElementById('peekFig'),o={btn:!!h.querySelector('.exfig-3d'),is3d:h.classList.contains('is3d'),cv:!!h.querySelector('.exfig-cv')};
-  __peek.close(); await new Promise(r=>setTimeout(r,1500)); o.hero=AV3._on(document.querySelector('#meBody canvas')); return o; });
-ok('the press-and-hold preview shows the exercise on the 3D body, and closing it hands the body back to the Me card', pk.btn&&pk.is3d&&pk.cv&&pk.hero, pk);
+  __peek.close(); await new Promise(r=>setTimeout(r,1500)); o.hero=AV3._on(document.querySelector('#ovFig canvas')); return o; });
+ok('the press-and-hold preview shows the exercise on the 3D body, and closing it hands the body back to the home card', pk.btn&&pk.is3d&&pk.cv&&pk.hero, pk);
 ok('no page errors', s.errs.length===0, s.errs); await s.close();

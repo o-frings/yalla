@@ -617,23 +617,17 @@
   .ovtodo{ margin:0; padding-left:20px; }
   .ovtodo li{ font-size:var(--t-md); color:var(--l2); line-height:1.5; margin:8px 0; }
   .ovtodo li::marker{ color:var(--l3); }
-  .ovtodo li.ovmore{ list-style:none; color:var(--l2); font-size:var(--t-sm); margin-left:0; }
   .group .ovtodo > li:first-child{ margin-top:0; } .group .ovtodo > li:last-child{ margin-bottom:0; }
   .ovtap{ cursor:pointer; transition:opacity .12s; }
   .ovtap:active{ opacity:.55; }
   /* compact "next session" / "suggest a session" cards — the whole card navigates, so a chevron replaces the big button */
-  .ovstartpad{ display:flex; align-items:center; gap:12px; }
-  .ovstart .ovbig, .ovspon .ovbig{ font-size:var(--t-lg); margin-top:2px; }
   .ovbig.sm{ font-size:var(--t-lg); }   /* every Overview card title: Today, nudges, friend and tip cards */
-  .ovstart .ovmeta, .ovspon .ovmeta{ margin-top:3px; font-size:var(--t-sm); }
-  .ovstarttext{ flex:1; min-width:0; }
-  /* the two hero cards (next session, Stars) carry the wash of both hues; their title and count stay ink */
+  /* the Stars card carries the wash of both hues; its title and count stay ink */
   /* secondary text on a washed surface takes the tint-safe grey (dark graphite's wash took --l2 to 4.2:1) */
-  #ovBody .ovstart, #ovStars, .profcard > .stats{ --l2:var(--l2-tint); --l2-page:var(--l2-tint); }
-  #ovBody .ovstart, #ovStars{ background:var(--wash), var(--card);
+  #ovStars, .profcard > .stats{ --l2:var(--l2-tint); --l2-page:var(--l2-tint); }
+  #ovStars{ background:var(--wash), var(--card);
     border-color:color-mix(in srgb, var(--grad-a) 24%, var(--surface-line)); }
-  #ovBody .ovstart .ovmeta, #ovStars .tsum-cap, #ovStars .tsum-stat .u{ color:var(--l2-page); }
-  .ovtodo li.ovtap{ padding-right:16px; position:relative; }
+  #ovStars .tsum-cap, #ovStars .tsum-stat .u{ color:var(--l2-page); }
   /* one drawn chevron: the › glyph stays in the DOM (size 0) and a bordered 8px square draws it, so centring
      no longer depends on font metrics. Colour comes from currentColor. */
   .ovchev,.tsum-chev,.injchev{ font-size:0; display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; width:14px; height:20px; vertical-align:middle; color:var(--l3); }
@@ -643,7 +637,6 @@
   .ovchev:not(.lnkchev), .metile.tap .tsum-chev, #ovStars .tsum-chev{ width:26px; height:26px; color:var(--l3); }
   .ovchev:not(.lnkchev)::before, .metile.tap .tsum-chev::before, #ovStars .tsum-chev::before{ transform:translateX(-1px) rotate(45deg); }
   .lnkchev{ width:10px; height:14px; margin-left:3px; color:var(--accent); vertical-align:-1px; } .lnkchev::before{ width:6px; height:6px; border-width:1.75px 1.75px 0 0; }   /* small drawn chevron that ends a text link: the link's one accent mark */
-  .ovtodo li.ovtap .ovchev{ position:absolute; right:0; top:50%; transform:translateY(-50%); }
   #feedCTA .pad, #friendsCTA .pad{ display:flex; align-items:center; gap:12px; }
   #feedCTA .ovp, #friendsCTA .ovp{ flex:1; min-width:0; }
   /* friend activity arrives from the network after the home renders — ease it in instead of a hard pop */
@@ -987,6 +980,33 @@
   .mesky{ margin-bottom:var(--gap-card); cursor:pointer; }
   .mesky[hidden]{ display:none; }
   /* Overview: the compact stars card after Today (figure tile · count · constellation · this week) */
+  /* home: today's session beside the body it trains */
+  .hday{ position:relative; padding:var(--pad-card); }
+  .htop{ min-height:226px; } .htop.sm{ min-height:180px; }
+  .hk{ font-size:var(--t-sm); font-weight:var(--w-semi); color:var(--l2); }
+  .ht{ font-size:var(--t-xl); font-weight:var(--w-bold); letter-spacing:-.4px; line-height:1.15; margin:2px 128px var(--s3) 0; color:var(--ink); overflow-wrap:anywhere; }
+  .hday .hfig.avfig{ position:absolute; right:2px; top:12px; width:140px; max-width:none; height:230px; }
+  .hday .hfig.avfig svg{ height:200px; } .hday .htop.sm .hfig.avfig{ height:176px; } .hday .htop.sm .hfig.avfig svg{ height:156px; }
+  .hfig.avfig.av3{ -webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent),linear-gradient(#000 88%,transparent); -webkit-mask-composite:source-in; mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent),linear-gradient(#000 88%,transparent); mask-composite:intersect; }
+  .hlist{ list-style:none; margin:0 128px 0 0; padding:0; display:grid; gap:9px; }
+  .hlist li{ line-height:1.3; } .hlist b{ display:block; font-size:var(--t-md); font-weight:var(--w-semi); color:var(--ink); } .hlist span{ font-size:var(--t-sm); color:var(--l2); font-variant-numeric:tabular-nums; }
+  .hlist em{ font-style:normal; margin-left:6px; white-space:nowrap; } .hlist em.up{ color:var(--ink); font-weight:var(--w-semi); } .hlist em.up::before{ content:"\2191\2009"; color:var(--accent); }
+  .hmore,.hnot{ appearance:none; border:0; background:none; font:inherit; font-size:var(--t-sm); font-weight:var(--w-semi); color:var(--ink); min-height:44px; padding:0; cursor:pointer; text-decoration:underline; text-decoration-color:var(--l3); text-underline-offset:3px; }
+  .hwhy{ margin:10px 128px var(--s4) 0; font-size:var(--t-sm); line-height:1.45; color:var(--l2); }
+  .hday .btn.wide{ position:relative; }
+  .hchips,.hfeel{ display:flex; gap:var(--s2); } .hchips{ margin-top:var(--s3); }
+  .hchip,.hfeel button{ appearance:none; border:0; flex:1 1 0; min-width:0; min-height:44px; padding:0 4px; border-radius:var(--r-md,14px); background:var(--fill); color:var(--ink); font:inherit; font-size:var(--t-sm); font-weight:var(--w-semi); white-space:nowrap; cursor:pointer; }
+  .hfeel button{ min-height:48px; background:var(--card); border:1px solid var(--surface-line); }
+  .hfeel button[aria-pressed="true"]{ background:var(--grad-fill); color:var(--on-accent); border-color:transparent; }
+  .hchip:active,.hfeel button:active,.hbar:active{ opacity:.6; }
+  .hweek{ padding-top:var(--s2); padding-bottom:var(--s2); }
+  .hbar{ appearance:none; border:0; background:none; width:100%; min-height:44px; padding:0; display:grid; grid-template-columns:92px 1fr 88px; gap:10px; align-items:center; text-align:left; font:inherit; font-size:var(--t-md); color:var(--ink); cursor:pointer; }
+  .hbar span{ white-space:nowrap; } .hbar i{ height:7px; border-radius:4px; background:var(--track-tint); overflow:hidden; display:block; } .hbar i b{ display:block; height:100%; border-radius:4px; background:var(--grad-bar); }
+  .hbar em{ font-style:normal; text-align:right; color:var(--l2); font-size:var(--t-sm); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .hstep{ display:flex; flex-wrap:wrap; align-items:center; gap:0 var(--s3); } .hstep p{ flex:1 1 170px; min-width:0; margin:0; line-height:1.4; } .hstep p b{ display:block; font-size:var(--t-md); font-weight:var(--w-semi); color:var(--ink); } .hstep p small{ display:block; margin-top:2px; font-size:var(--t-sm); color:var(--l2); }
+  .hstep .btn{ flex:none; width:auto; } .hstep input{ flex:0 0 84px; min-width:0; } .hstep .hnot{ flex:1 0 100%; text-align:left; margin-bottom:-8px; color:var(--l2); font-weight:var(--w-med); }
+  .daynote{ display:flex; align-items:center; justify-content:space-between; gap:var(--s3); min-height:44px; margin:0 2px var(--s2); font-size:var(--t-sm); line-height:1.4; color:var(--l2-page); } .daynote .hmore{ flex:none; }
+  @media (max-width:350px){ .ht,.hlist,.hwhy{ margin-right:104px; } .hday .hfig.avfig{ width:112px; } .hchip{ font-size:var(--t-xs); } }
   .ovstars{ display:flex; align-items:center; gap:var(--s3); }
   .ovstars .starsky.glyph{ flex:0 0 auto; }
   .ovstars .starweek{ margin-top:var(--s1); font-size:var(--t-xs); }
@@ -1033,8 +1053,6 @@
   .caldow .calstar{ display:none; } .caldow.st .calstar{ display:block; }
   .calwk{ display:flex; align-items:center; justify-content:center; font-size:var(--t-xs); color:var(--accent); line-height:1; }
   /* overview: a small star in the rings card header once the week's star is in */
-  .spotstar{ display:inline-flex; margin-left:var(--s1); color:var(--accent); vertical-align:-1px; }
-  .spotstar svg{ width:var(--t-xs); height:var(--t-xs); fill:currentColor; }
 
   .deload{ display:none; padding:16px 16px; border-top:.5px solid var(--sep); }
   .deload.show{ display:block; }
@@ -1871,18 +1889,6 @@
   .sheetlead .lh .exprogsub{ display:block; margin-top:5px; font-size:var(--t-sm); font-weight:var(--w-med); color:var(--l2); letter-spacing:0; }
   .sheetlead .lh.good{ color:var(--goodtx); } .sheetlead .lh.under{ color:var(--badtx); }
   .sheetlead .lc{ font-size:var(--t-sm); color:var(--l2); line-height:1.42; margin-top:6px; }
-  /* home spotlight: one importance-picked card with a real graph — celebrate a win or flag a gap */
-  .ovspot .pad{ position:relative; }
-  .ovspot{ animation:rise .44s cubic-bezier(.2,.8,.2,1) both; }
-  @media (prefers-reduced-motion: reduce){ .ovspot{ animation:none; } }
-  /* its section label is the kicker: win/watch tinted, info stays the plain label grey */
-  .spotico{ font-size:var(--t-sm); line-height:1; letter-spacing:0; margin-right:6px; }
-  .spotlbl.win{ color:#237032; } .spotlbl.watch{ color:#b8650a; }
-  html.dark .spotlbl.win{ color:#51cf66; } html.dark .spotlbl.watch{ color:#ffa94d; }
-  .spotbig{ font-size:var(--t-lg); font-weight:var(--w-bold); letter-spacing:-.3px; color:var(--ink); line-height:1.25; padding-right:20px; }
-  .spotcap{ font-size:var(--t-md); color:var(--l2); line-height:1.45; margin-top:6px; }
-  #ovSpotC{ width:100%; height:auto; aspect-ratio:640/150; display:block; margin:12px 0 0; }
-  .group.ovspot .ovchev{ position:absolute; top:var(--pad-card); right:var(--pad-card); line-height:18px; margin:0; }
   /* Muscle balance toggles: the window is the primary tab row; metric + scale share one smaller row */
   #musSeg{ margin:var(--s3) 0 var(--s4); }
   #musSeg .utab::before{ bottom:-8px; } .mussub .utab::before{ top:-8px; }   /* the two tab rows' tap boxes meet mid-gap instead of overlapping */

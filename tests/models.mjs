@@ -1,0 +1,30 @@
+import { boot } from './lib.mjs';
+// The training models in the app, on constructed logs: the growth signal (a missed week, another machine, a flat, a rising
+// and a falling lifter), the effort estimate after a long break, and readiness from how the lifts go
+const ok=(n,c,x)=>console.log((c?'PASS ':'FAIL ')+n+(c||x===undefined?'':' :: '+JSON.stringify(x)));
+const s=await boot(process.argv[2]),pg=s.pg;
+const r=await pg.evaluate(()=>{ const D=86400000,now=Date.now(),o={},clear=()=>Object.keys(hist).forEach(k=>delete hist[k]),add=(n,ago,w,r,sets,ef)=>{ (hist[n]=hist[n]||[]).push({d:now-ago*D,w,r,n:sets||3,v:w*r*(sets||3),ef:ef==null?1:ef}); },st=g=>{ const p=growthStatus().per.find(p=>p.g===g); return p&&{state:p.state,sets:+p.sets.toFixed(1),pct:p.pct,why:p.why}; };
+  let sd=7; const rnd=()=>(sd=(sd*48271)%2147483647)/2147483647,nz=()=>{ let x=0; for(let i=0;i<12;i++) x+=rnd(); return x-6; };
+  const share=(gain,T)=>{ let gr=0; for(let t=0;t<T;t++){ clear(); for(let w=9;w>=0;w--){ const k=(1+.02*nz())*Math.exp(gain*(9-w)); [1,4].forEach(d=>{ if(rnd()<.9) add('Bench Press',w*7+d,Math.round(80*k*(1+.02*nz())/1.25)*1.25,8,4); }); } if(st('Chest').state==='grow') gr++; } return gr/T; };
+  o.flat=share(0,250); o.up=share(.01,250);
+  const weeks=(f)=>{ clear(); for(let w=9;w>=0;w--) f(w); };
+  weeks(w=>{ if(w!==4) add('Bench Press',w*7+2,80,8,8); }); o.missEarly=st('Chest'); weeks(w=>{ if(w!==1) add('Bench Press',w*7+2,80,8,9); }); o.missLate=st('Chest');
+  weeks(w=>add(w>2?'Leg Extension':'Leg Press',w*7+2,w>2?60:200,10,8)); o.swap=st('Quads'); weeks(w=>add(w>2?'Leg Press':'Leg Extension',w*7+2,w>2?200:60,10,8)); o.back=st('Quads');
+  weeks(w=>add('Bench Press',w*7+2,80-1.5*(9-w),8,8)); o.fall=st('Chest'); weeks(w=>add('Bench Press',w*7+2,80+1.25*(9-w),8,8)); o.rise=st('Chest');
+  const mk=(w,r)=>{ const g=document.createElement('div'); g.innerHTML='<div class="setrow"><input class="w" value="'+w+'"><input class="r" value="'+r+'"></div>'; return g; };
+  clear(); add('Bench Press',330,100,8,3); for(let w=5;w>=0;w--) add('Bench Press',w*7+2,80,8,3); o.after=inferEffort('Bench Press',mk(80,8)); clear(); add('Bench Press',330,100,8,3); o.first=inferEffort('Bench Press',mk(80,8)); clear(); add('Bench Press',20,100,8,3); o.easy=inferEffort('Bench Press',mk(80,8));
+  settings.sinceDeload=0; const L=['Bench Press','Back Squat','Barbell Row','Overhead Press','Leg Press']; const plan=(last,ef)=>{ clear(); for(let w=7;w>=0;w--) L.forEach((n,i)=>add(n,w*7+1+i%3,w===0?60*last(i):60,8,3,w===0?ef:1)); };
+  plan(()=>1); o.steady=[readiness(3),liftDips()]; plan(i=>i<3?.93:1); o.down=[readiness(3),liftDips(),suggestion('Bench Press','6-8').cue]; plan(()=>.8,0); o.light=[readiness(3),liftDips()];
+  clear(); for(let d=0;d<21;d++) if(d%7!==6) add(L[d%5],d+.2,60,8,4); o.often=[trainingDays(21),readiness(1)]; clear(); return o; });
+ok('a lifter who gets no stronger is seldom called growing, one gaining 1% a week mostly is', r.flat<.16&&r.up>.7, [r.flat,r.up]);
+ok('one missed week, earlier or lately, changes nothing', r.missEarly.state==='hold'&&r.missLate.state==='hold'&&r.missEarly.pct===0, [r.missEarly,r.missLate]);
+ok('another machine is neither a gain nor a loss', r.swap.state==='hold'&&r.back.state==='hold'&&Math.abs(r.swap.pct)<1&&Math.abs(r.back.pct)<1, [r.swap,r.back]);
+ok('lifts that rise read as growing; falling lifts on plenty of sets get rest as advice', r.rise.state==='grow'&&r.rise.pct>2&&r.fall.state==='hold'&&/going down/.test(r.fall.why), [r.rise,r.fall]);
+ok('effort after a long break is judged by the recent weeks; the first session back has no yardstick; well under a recent best is easy', r.after===2&&r.first===null&&r.easy===0, [r.after,r.first,r.easy]);
+ok('readiness: steady lifts go on, most lifts down is a week to hold, a session marked easy is no sign', r.steady[0]==='progress'&&r.down[0]==='overreached'&&/lifts are a little down/.test(r.down[2])&&r.light[0]==='progress', [r.steady,r.down,r.light]);
+ok('training often with lifts that hold is fine', r.often[0]>=16&&r.often[1]==='progress', r.often);
+const hi=await pg.evaluate(()=>{ const D=86400000,now=Date.now(),add=(n,ago,w,r)=>(hist[n]=hist[n]||[]).push({d:now-ago*D,w,r,n:4,v:w*r*4,ef:1}); Object.keys(hist).forEach(k=>delete hist[k]);
+  for(let w=9;w>=0;w--){ add('Bench Press',w*7+4,80,8); if(w<4) add('Bench Press',w*7+2,60,25); } const mixed=growthStatus().per.find(p=>p.g==='Chest');
+  const mk=(w,r)=>{ const g=document.createElement('div'); g.innerHTML='<div class="setrow"><input class="w" value="'+w+'"><input class="r" value="'+r+'"></div>'; return g; }; const e=[inferEffort('Bench Press',mk(80,8)),inferEffort('Bench Press',mk(60,25))]; Object.keys(hist).forEach(k=>delete hist[k]); return {pct:mixed.pct,e}; });
+ok('long sets added to steady heavy ones are no gain, and each kind is judged against its own best', Math.abs(hi.pct)<.5&&hi.e[0]===2&&hi.e[1]===2, hi);
+ok('no page errors', s.errs.length===0, s.errs); await s.close();

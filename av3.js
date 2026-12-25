@@ -1638,7 +1638,7 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
   // opts.zoom: the button that shows and changes the zoom; with it the canvas can be zoomed
   async function show(canvas,body,tints,cb,lost,opts){ onPick=cb; onLost=lost; if(opts&&opts.onTap) taps.set(canvas,opts.onTap); else taps.delete(canvas); const zb=opts&&opts.zoom||null; if(zb){ zoomed.add(canvas); zb.onclick=e=>{ e.stopPropagation(); if(cv===canvas) zstep(); }; } else zoomed.delete(canvas); await load();
     if(cv!==canvas||zbtn!==zb){ zbtn=zb; vz={z:1,x:0,y:0}; vzTo=null; canvas.style.touchAction=""; zlabel(zb,1); }
-    if(cv!==canvas||!gl){ if(!init(canvas)) throw new Error("webgl"); if(!bound.has(canvas)){ bind(canvas); bound.add(canvas); } shapeKey=""; lookKey=""; pick=0; yaw=Y0; visible=true; if(!reduce()) t0=performance.now(); }
+    if(cv!==canvas||!gl){ if(!init(canvas)) throw new Error("webgl"); if(!bound.has(canvas)){ bind(canvas); bound.add(canvas); } shapeKey=""; lookKey=""; pick=0; yaw=Y0; yawTo=null; visible=true; if(!reduce()) t0=performance.now(); }
     const fig=opts&&opts.fig||null; if(fig!==figSrc){ figSrc=fig; figProps=[]; figFault=""; figVB=fig?fig.vb:null; if(fig){ yaw=fig.yaw; pitch=.08; t0=0; vyaw=0; zm=zmTo=1; } }
     look={sex:body.sex,tone:(body.hair||{}).tone}; setSkin(body.skin!=null?body.skin:SKIN.std); const key=JSON.stringify(Object.assign({},body,{skin:0}));   // (the skin's transparency changes no shape)
     calm=!!(opts&&opts.calm);

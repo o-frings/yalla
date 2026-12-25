@@ -192,7 +192,8 @@ console.log("\napp.js mirror parity");
   const a = src.indexOf("const LG={");
   const b = src.indexOf("// Me-page card:", a);
   T("ledger block found in app.js", a > 0 && b > a);
-  const block = src.slice(a, b);
+  const tm = src.slice(src.indexOf("const TREND={"), src.indexOf("// ---- end of the trend model ----"));
+  const block = tm + src.slice(a, b);
   const hist = {};
   for (const name of ["A1", "A2", "B1"]) {
     let load = 60 + rnd() * 50; const arr = [];
