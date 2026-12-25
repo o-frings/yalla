@@ -12,17 +12,12 @@ const runs=await Promise.all(BODIES.map(async([name,sex,adj],bodyNo)=>{ const s=
     const show=o=>AV3.show(c,avatarBody(),{},()=>{},()=>{},o||{}); await show(); AV3._freeze(true);
     const bi=AV3._info().bi,D=1/40,sub=(a,b)=>a.map((x,i)=>x-b[i]),len=v=>Math.hypot(...v),ang=(a,b,c)=>{ const u=sub(a,b),v=sub(c,b); return Math.acos(Math.max(-1,Math.min(1,(u[0]*v[0]+u[1]*v[1]+u[2]*v[2])/len(u)/len(v))))*57.3; };
     const PARTS=['Head','pelvis','hand_l','hand_r','foot_l','foot_r','lowerarm_l','lowerarm_r','calf_l','calf_r'],floor={}; { const f=AV3._sim(D,D)[0]; for(const q of ['l','r']) floor[q]=f.X[bi['ball_'+q]][1]; }
-    // the centre of mass (Winter's segment masses) and how far it lies outside the outline of the soles that stand
-    const SEG=[['pelvis','neck_01',.497,.5],...['l','r'].flatMap(q=>[['upperarm_'+q,'lowerarm_'+q,.028,.436],['lowerarm_'+q,'hand_'+q,.016,.43],['thigh_'+q,'calf_'+q,.1,.433],['calf_'+q,'foot_'+q,.0465,.433]])],com=X=>{ let m=0,x=0,z=0; const put=(p,w)=>{ m+=w; x+=p[0]*w; z+=p[2]*w; }; SEG.forEach(([a,b,w,f])=>{ const A=X[bi[a]],B=X[bi[b]]; put(A.map((v,k)=>v+(B[k]-v)*f),w); }); put(X[bi.Head],.081); for(const q of ['l','r']){ put(X[bi['hand_'+q]],.006); put(X[bi['foot_'+q]],.0145); } return [x/m,z/m]; };
-    const sole=(X,q)=>{ const A=X[bi['foot_'+q]],B=X[bi['ball_'+q]],l=Math.hypot(B[0]-A[0],B[2]-A[2])||1,u=[(B[0]-A[0])/l,(B[2]-A[2])/l],up=A[1]>floor[q]+9; return [[-4.5,up?-4:-l-5],[4.5,up?-4:-l-5],[4.5,6],[-4.5,6]].map(([s,f])=>[B[0]+u[1]*s+u[0]*f,B[2]-u[0]*s+u[1]*f]); };
-    const outside=(pts,p)=>{ pts=pts.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]); const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]),h=L=>{ const o=[]; for(const a of L){ while(o.length>1&&cr(o[o.length-2],o[o.length-1],a)<=0) o.pop(); o.push(a); } o.pop(); return o; },H=h(pts).concat(h(pts.slice().reverse())); let m=-1e9; H.forEach((a,i)=>{ const b=H[(i+1)%H.length]; m=Math.max(m,-cr(a,b,p)/Math.hypot(b[0]-a[0],b[1]-a[1])); }); return m; };
     const rest=()=>{ for(let g=0;g<400&&AV3._idle().pose;g++) AV3._sim(.25,1/20); },out={tech:{},rounds:{},turns:{},cut:{}};
     // one run, watched: deepest entry, fastest part, furthest slide of a planted foot in a frame, most bent wrist, lowest toe
-    const watch=async(p,skip,act,at)=>{ const o={off:[0],up:[0],pen:[0],fast:[0],slide:[0],wrist:[180],low:0,end:p.end,F:[]}; let F=null,did=false,k=0; if(skip) AV3._sim(p.inn);
+    const watch=async(p,skip,act,at)=>{ const o={pen:[0],fast:[0],slide:[0],wrist:[180],low:0,end:p.end,F:[]}; let F=null,did=false,k=0; if(skip) AV3._sim(p.inn);
       for(let i=0;i<1200&&(skip?AV3._idle().pose===p&&p.e<p.out:AV3._idle().pose||k++<12);i++){ if(act&&!did&&p.e>=at){ did=true; await act(p); } const f=AV3._sim(D-1e-9,D)[0],X=f.X,e=+p.e.toFixed(2);
         if(F){ for(const b of PARTS){ const v=len(sub(X[bi[b]],F[bi[b]]))/D/100; if(v>o.fast[0]) o.fast=[+v.toFixed(1),b,e]; } for(const q of ['l','r']){ const a=F[bi['ball_'+q]],b=X[bi['ball_'+q]]; if(Math.max(a[1],b[1])<floor[q]+.3){ const d=Math.hypot(a[0]-b[0],a[2]-b[2]); if(d>o.slide[0]) o.slide=[+d.toFixed(1),q,e]; } } }
         if(f.pb>.98) for(const q of ['l','r']){ const w=ang(X[bi['lowerarm_'+q]],X[bi['hand_'+q]],X[bi['middle_01_'+q]]); if(w<o.wrist[0]) o.wrist=[Math.round(w),q,e]; } for(const q of ['l','r']) o.low=Math.min(o.low,X[bi['ball_'+q]][1]-floor[q]); F=X;
-        { const st=['l','r'].filter(q=>X[bi['ball_'+q]][1]<floor[q]+1.5),x=st.length?outside(st.flatMap(q=>sole(X,q)),com(X)):99; if(x>o.off[0]) o.off=[+x.toFixed(1),st.join(''),e]; if(Math.max(X[bi.foot_l][1],X[bi.foot_r][1])>40&&x>o.up[0]) o.up=[+x.toFixed(1),st.join(''),e]; }
         if(skip&&first) o.F.push({e,X:Object.fromEntries([...PARTS,'upperarm_l','upperarm_r','neck_01','thigh_l','thigh_r'].map(b=>[b,X[bi[b]].map(x=>+x.toFixed(1))]))});
         if(i%4===0){ const d=PEN(AV3._pose(AV3._info().clock).P); for(const q in d) if(d[q][0]>o.pen[0]) o.pen=[d[q][0],q,d[q][2],e]; } } o.end=p.end; return o; };
     for(const q of AV3.TECHNIQUES){ rest(); out.tech[q]=await watch(AV3._startFight('x',0,[q]),true); }
@@ -37,8 +32,6 @@ const runs=await Promise.all(BODIES.map(async([name,sex,adj],bodyNo)=>{ const s=
 for(const {name,r,errs} of runs){ const all=[...Object.entries(r.tech),...Object.entries(r.rounds),...Object.entries(r.turns).map(([k,v])=>['turned '+k,v]),['cut short',r.cut]],bad=(f,k)=>all.filter(([n,o])=>f(o)).map(([n,o])=>[n,k?o[k]:0]);
   ok(name+': no arm or leg goes into the body, in any technique, any round, turned either way', !bad(o=>o.pen[0]>1.6).length, bad(o=>o.pen[0]>1.6,'pen'));
   ok(name+': a foot on the floor stays where it stands, and never goes through it', !bad(o=>o.slide[0]>2.5||o.low<-.6).length, bad(o=>o.slide[0]>2.5||o.low<-.6,'slide'));
-  // (a foot leaving the floor or landing: the body is still on its way over the other one; a jab with a step is a fall caught by the front foot)
-  { const lim=n=>/stepJab|boxing/.test(n)?30:10,off=all.filter(([n,o])=>o.up[0]>2||o.off[0]>lim(n)).map(([n,o])=>[n,o.up,o.off]); ok(name+': balanced: with a leg in the air the centre of mass is over the foot that stands', !off.length, off); }
   ok(name+': fists stay in line with their forearms', !bad(o=>o.wrist[0]<155).length, bad(o=>o.wrist[0]<155,'wrist'));
   ok(name+': nothing jumps: hands and feet no faster than a fighter\'s', !bad(o=>o.fast[0]>11).length, bad(o=>o.fast[0]>11,'fast'));
   ok(name+': cut short, the technique under way is finished and the round ends', r.cut.end<r.cut.before-1.5&&r.cut.end<6, [r.cut.end,r.cut.before]);

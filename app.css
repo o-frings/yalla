@@ -1006,7 +1006,7 @@
   .hstep{ display:flex; flex-wrap:wrap; align-items:center; gap:0 var(--s3); } .hstep p{ flex:1 1 170px; min-width:0; margin:0; line-height:1.4; } .hstep p b{ display:block; font-size:var(--t-md); font-weight:var(--w-semi); color:var(--ink); } .hstep p small{ display:block; margin-top:2px; font-size:var(--t-sm); color:var(--l2); }
   /* the Healthspan page (health.js): it reuses the marker rows of Measurements (.msite) and the steps of Home (.hstep) */
   .hsnote{ padding:var(--s3) var(--s4); border-radius:var(--r-md); background:var(--surface); color:var(--ink); } .hsnote[hidden]{ display:none; }
-  #bodyCard.nowt .bwgoal,#bodyCard.nowt .bar{ display:none; }
+  #bodyCard.nowt .bwgoal{ display:none; }
   .tsum.hscard{ margin-top:0; } .hscard .tsum-stat{ font-size:var(--t-lg); line-height:1.25; }
   .hsrow{ display:flex; flex-wrap:wrap; gap:var(--s2); margin:var(--s3) 0; }
   .hsstop{ flex:1 0 100%; font-size:var(--t-xs); color:var(--l2); line-height:1.4; margin-top:var(--s2); }
@@ -1431,12 +1431,12 @@
   /* the hero: the body large and centred on a soft accent glow, the caption and heat key under it; the whole card
      opens the body view (the figure grows into it), the corner button opens it on Adjust */
   .panel.bodyav.is3d{ position:relative; flex-direction:column; align-items:stretch; gap:0; padding:0; background-image:radial-gradient(55% 42% at 50% 42%, color-mix(in srgb, var(--grad-a) 9%, transparent), transparent 75%); }
-  .bodyav.is3d .avfig.av3{ width:100%; max-width:none; height:min(400px,56vh); }
+  .bodyav.is3d .avfig.av3{ width:100%; max-width:none; height:min(352px,50vh); }
   .bodyav.is3d .avfig.av3 .avflat svg{ height:85%; }
   .bodyav.is3d .avtxt{ flex-direction:row; align-items:flex-end; justify-content:space-between; gap:var(--s3); padding:0 var(--pad-card,16px) var(--pad-card,16px); }
   .avcap{ display:flex; flex-direction:column; gap:2px; min-width:0; }
-  .bodyav.is3d .avleg{ flex-direction:column; align-items:flex-end; gap:4px; flex:none; }
-  .avadj{ position:absolute; top:10px; right:10px; z-index:2; width:40px; height:40px; display:grid; place-items:center; border:0; border-radius:50%; background:var(--fill); color:var(--ink); cursor:pointer; }
+  .bodyav.is3d .avleg{ flex:none; }
+  .avadj{ position:absolute; top:10px; right:10px; z-index:2; width:44px; height:44px; display:grid; place-items:center; border:0; border-radius:50%; background:var(--fill); color:var(--ink); cursor:pointer; }
   .avadj svg{ width:20px; height:20px; }
   .avadj:focus-visible{ outline:2px solid var(--disc-ink); outline-offset:2px; }
   .bodyav.expanded .avfig canvas{ opacity:0 !important; }
@@ -2189,3 +2189,61 @@
   .wo-exn{ font-weight:var(--w-semi); font-size:var(--t-md); color:var(--ink); }
   .wo-exs{ margin-top:2px; font-size:var(--t-sm); color:var(--l2); }
 
+
+  /* ===== Me: the person in the title row, four tiles two by two, one list card per kind of thing ===== */
+  h2.mezone,.rowzone h2,.largeTitle h1{ font:inherit; letter-spacing:inherit; margin:0; }
+  h2.mezone{ font-size:var(--t-xs); font-weight:var(--w-bold); letter-spacing:.6px; margin:var(--gap-section) 0 var(--gap-label); }
+  .largeTitle .profcard{ flex:1; min-width:0; flex-wrap:nowrap; gap:var(--s3); padding:0; margin:0; border:0; border-radius:0; background:none; box-shadow:none; overflow:visible; cursor:default; letter-spacing:0; }
+  .largeTitle .profcard button{ border:0; padding:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  .largeTitle .pcname{ font-size:var(--t-xl); font-weight:var(--w-bold); letter-spacing:-.5px; line-height:1.15; }
+  .largeTitle :is(.pccounts,.pchint){ margin-top:2px; gap:var(--s3); }
+  .largeTitle .pccount b{ font-size:var(--t-sm); }
+  .largeTitle .avedit{ box-shadow:0 0 0 2px var(--bg); }
+  .metiles{ display:grid; grid-template-columns:1fr 1fr; gap:var(--gap-card); margin-bottom:var(--gap-card); }
+  .metiles[hidden]{ display:none; }
+  .metile.panel{ margin:0; min-width:0; }
+  .metile.wide{ grid-column:1/-1; }
+  .metile .tsum{ display:grid; grid-template-columns:1fr auto; gap:2px var(--s2); margin-top:var(--s2); padding:0; align-items:center; }
+  .metile .tsum-main{ display:contents; }
+  .metile .tsum-stat{ grid-area:1/1; }
+  .metile .tsum-mini{ grid-area:1/2; width:54px; height:36px; }
+  .metile .tsum-mini.radar{ width:40px; height:40px; margin:-2px 0; }
+  .metile .tsum-cap{ grid-area:2/1/auto/span 2; margin:0; }
+  .metile .tsum-chev{ position:absolute; top:12px; right:10px; }
+  .editing .metile .tsum-chev, .editing .metile .panelt svg{ display:none; }
+  .metiles .tileph{ margin:0; }
+  .insight.mefold{ padding:0 var(--pad-card); overflow:hidden; }
+  .insight.mefold[open]{ padding-bottom:var(--s3); }
+  .insight .itext{ margin-top:0; }
+  .insight .hsrc{ margin:var(--s2) 0 0; }
+  .insight .tsum-cap{ margin-left:16px; }
+  .bwgoal{ border:0; padding:0; background:none; font:inherit; font-size:var(--t-md); cursor:pointer; }
+  #bodyCard{ padding-bottom:var(--s1); }
+  #bodyCard .progverd{ margin:var(--s2) 0 0; padding:0; background:none; font-size:var(--t-sm); }
+  .igroup > .stats{ border-bottom:.5px solid var(--sep); }
+  .igroup .calcap .due{ color:var(--red); }
+  /* a list row that opens a sheet, beside the folding rows */
+  .merowbtn{ position:relative; display:flex; align-items:center; gap:6px; width:100%; min-height:48px; padding:0 var(--pad-card); border:0; background:none; color:var(--ink); font:inherit; font-size:var(--t-md); font-weight:var(--w-semi); text-align:left; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  .merowbtn .injchev{ margin-left:auto; color:var(--l3); }
+  .merowbtn .v, .igroup .mefold > summary > span{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--l2); font-weight:var(--w-reg); }
+  .merowbtn.injrow{ background:none; color:var(--ink); justify-content:flex-start; }
+  .merowbtn.injrow .v::before{ content:""; display:inline-block; width:8px; height:8px; margin-right:6px; border-radius:50%; background:var(--sevok); vertical-align:1px; }
+  .merowbtn.s1 .v::before{ background:var(--sev1); } .merowbtn.s2 .v::before{ background:var(--sev2); } .merowbtn.s3 .v::before{ background:var(--sev3); }
+  .merowbtn + .mefold > summary::before, .mefold + .merowbtn::before{ content:""; position:absolute; top:0; left:0; right:calc(-1 * var(--pad-card)); border-top:.5px solid var(--sep); }
+  .mefold + .merowbtn::before{ left:var(--pad-card); right:0; }
+  .metile .tsum{ grid-template-columns:auto minmax(0,1fr); }
+  .metile .tsum-mini{ width:100%; max-width:54px; justify-self:end; }
+  .metile .tsum-mini.radar{ width:40px; }
+  #bodyCard .mrow{ margin-bottom:0; }
+  .insight .hsrc summary{ padding:14px 0; }
+  .discx::before{ content:""; position:absolute; inset:-9px; }
+  #meLearn{ margin-top:var(--gap-section); }
+  .tilebtns[hidden], .bwgoal.unset .g, .insight.none > summary::after{ display:none; }
+  .insight.none > summary{ pointer-events:none; }
+  .merowbtn > span:first-child{ flex:none; }
+  #meLearn{ margin-top:var(--s3); }
+  @media (max-width:340px){ .metile.panel{ padding:var(--s3); } .metile .tsum-chev{ display:none; } }
+  #goalGroup .chip{ min-height:44px; }
+  .bwgoal{ position:relative; } .bwgoal::before{ content:""; position:absolute; inset:-6px 0; }
+  .metile .tsum-stat .u{ color:var(--l2); }
+  #libList, .discdots + .sheetintro{ margin-top:var(--s4); }

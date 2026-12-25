@@ -588,7 +588,7 @@ function renderMeDiscover(){
   wrap.innerHTML=dt.map(d=>'<div class="group ovnudge disccard"><div class="pad"><button class="discx" data-tip="'+d.id+'" aria-label="Dismiss">✕</button><div class="ovbig sm" style="padding-right:20px;">'+esc(d.t)+'</div><p class="ovp" style="margin-top:8px;">'+esc(d.s)+'</p>'+(d.act?'<button class="btn wide ovdisc" data-act="'+d.act+'" data-tip="'+d.id+'" style="margin-top:16px;">'+esc(d.btn)+'</button>':'')+'</div></div>').join('');
   if(dotsEl){ if(dt.length>1){ dotsEl.style.display=""; dotsEl.innerHTML=dt.map((_,i)=>'<span class="discdot'+(i===0?' on':'')+'"></span>').join(''); } else dotsEl.style.display="none"; }
   wrap.querySelectorAll(".discx").forEach(x=> x.onclick=(ev)=>{ ev.stopPropagation(); dismissTip(x.dataset.tip); renderMeDiscover(); });
-  wrap.querySelectorAll(".ovdisc").forEach(b=> b.onclick=()=>{ if(b.dataset.tip){ settings.discRead=settings.discRead||{}; settings.discRead[b.dataset.tip]=1; sset("settings",settings); } ovAct(b.dataset.act); });
+  wrap.querySelectorAll(".ovdisc").forEach(b=> b.onclick=()=>{ closeSheet("Library"); if(b.dataset.tip){ settings.discRead=settings.discRead||{}; settings.discRead[b.dataset.tip]=1; sset("settings",settings); } ovAct(b.dataset.act); });
   if(dt.length>1 && dotsEl){ const cards=wrap.querySelectorAll(".disccard");
     wrap.onscroll=()=>{ let best=0, bd=1e9; cards.forEach((c,i)=>{ const d=Math.abs(c.offsetLeft-wrap.scrollLeft); if(d<bd){bd=d;best=i;} });
       dotsEl.querySelectorAll(".discdot").forEach((el,i)=> el.classList.toggle("on", i===best)); }; }
@@ -906,7 +906,7 @@ const WP_LINK = '<a class="srclink" href="'+WP_HREF+'" target="_blank" rel="noop
 
 // ===== Learn / coach library — browse every piece of advice from evidence.json, grouped & searchable =====
 let libCat="all", libQuery="";
-function openLibrary(){ libCat="all"; libQuery=""; const s=$("libSearch"); if(s) s.value=""; renderLibrary(); openSheet("Library"); }
+function openLibrary(){ renderMeDiscover(); libCat="all"; libQuery=""; const s=$("libSearch"); if(s) s.value=""; renderLibrary(); openSheet("Library"); }
 function libTierLabel(t){ return {meta:"meta-analysis",rct:"RCT",review:"review / guideline",cohort:"cohort study","small-cohort":"small study",mechanism:"lab study"}[t]||t; }
 function renderLibrary(){
   const chips=$("libChips"); if(!chips) return;
@@ -1158,21 +1158,23 @@ function openHealth(view){ openSheet("Health"); return import("./health.js").the
 function renderHsCard(){ const t=$("hsStat"), c=$("hsCap"); if(!t) return; const hold=hsHold(), nt=$("hsNote"), hide=hsHide(); if(_hsPage) _hsPage.refresh();
   nt.hidden=!hold; nt.innerHTML=hold?'<span><b>'+esc(hold.title)+'.</b> '+esc(hold.why)+'</span><button class="hmore" type="button">'+esc(hold.btn)+'</button>':""; if(hold) nt.querySelector("button").onclick=()=>openHealth(hold.act);
   $("insightZone").hidden=!!hold; $("bodyCard").classList.toggle("nowt",hide);   // the page's older advice follows the same answers
-  const d=hsData(), q=(health||{}).q, a=access(q,d), r=recommend(q,d)[0], m=Math.round(d.easy+2*d.hard);
-  t.textContent = hold?hold.title:r?r.t:a.state==="age"?"Add your age":a.state==="minor"?"An hour of movement a day":"All minimums met";
-  c.textContent = hold ? "Training advice is on hold" : d.weeks>=1 ? (m>=150?"Active minutes met":m+" of 150 active min")+" · "+(d.strength>=1.75?"strength met":round1(d.strength)+" of 2 strength days") : "Fitness, strength, heart and balance for later in life"; }
+  const d=hsData(), q=(health||{}).q, a=access(q,d), r=recommend(q,d)[0];
+  t.textContent = hold?hold.title:"Healthspan";
+  c.textContent = hold?"Training advice is on hold":r?r.t:a.state==="age"?"Add your age":a.state==="minor"?"An hour of movement a day":"All minimums met"; }
 if($("hsCard")){ $("hsCard").onclick=()=>openHealth(); $("hsCard").onkeydown=e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); openHealth(); } }; }
 ["healthClose","scrimHealth"].forEach(id=>{ if($(id)) $(id).onclick=()=>closeSheet("Health"); });
 // route a next step to where the user acts on it
 function ovAct(act){
-  const goto=(id,focus)=>{ showTab("me"); setTimeout(()=>{ const el=$(id); if(el){ el.scrollIntoView({behavior:"smooth",block:"center"}); if(focus) el.focus(); } },80); };
+  const goto=(id,focus)=>{ showTab("me"); const f=$(id); if(f&&f.closest("#sheetSettings")) openSheet("Settings"); for(let d=f&&f.closest("details");d;d=d.parentElement.closest("details")) d.open=true;
+    setTimeout(()=>{ const el=$(id); if(el){ el.scrollIntoView({behavior:"smooth",block:"center"}); if(focus) el.focus(); } },80); };
   if(act==="weight") goto("bwInput", true);
   else if(act==="strength"){ showTab("me"); setTimeout(()=>openSheet("Strength"), 90); }
   else if(act==="vol"){ showTab("me"); setTimeout(()=>openSheet("Vol"), 90); }
   else if(act==="balance") openMuscles();
   else if(act==="account") goAccount();
   else if(act==="objective") goto("objChips");
-  else if(act==="body") goto("goalStart", true);
+  else if(act==="body") goto(settings.heightCm==null||!settings.sex?"heightIn":"goalStart", true);
+  else if(act==="goal") goto("goalStart", true);
   else if(act==="build"){ showTab("workout"); openSheet("Build"); if(typeof updateBuildPreview==="function") updateBuildPreview(); coach("build","Tap a focus or drag the radar to emphasise muscles — your plan rebuilds around them. Pick your days and time and we choose the split."); }
   else showTab("workout");
 }
@@ -1189,11 +1191,9 @@ function renderDash(){
   $("bwNow").textContent = now!=null?now.toFixed(1):"—";
   $("bwNow").parentElement.classList.toggle("empty", now==null);
   const s=parseFloat(settings.goalStart), g=parseFloat(settings.goalTarget), hasGoal=!isNaN(s)&&!isNaN(g)&&g!==s;
-  const pct = (hasGoal && now!=null) ? Math.max(0,Math.min(100,((now-s)/(g-s))*100)) : 0;
-  $("bwBar").style.width = pct+"%";
   $("bwGoalTxt").textContent = hasGoal ? g+" kg" : "—";
   const reached = g<s ? now<=g : now>=g;   // a cut is reached from above, a gain from below
-  $("bwLeft").textContent = !hasGoal ? "set a goal weight below" : (now!=null ? (reached?"reached — nice":Math.abs(g-now).toFixed(1)+" kg to go") : "log your first weigh-in");
+  $("bwGoalBtn").classList.toggle("unset",!hasGoal); $("bwLeft").textContent = !hasGoal ? "Set a goal weight ›" : (now!=null ? (reached?"reached — nice":Math.abs(g-now).toFixed(1)+" kg to go") : "log your first weigh-in");
   $("stSessions").textContent = Math.floor(settings.sessions||0);   // session-equivalents, whole part
   const hrs=(settings.timeTotal||0)/60;
   $("stTime").textContent = hrs>=10 ? Math.round(hrs) : round1(hrs);
@@ -1256,7 +1256,7 @@ function renderCalendar(){
   const f7=trainingDays(7), f21=trainingDays(21);
   $("calCap").textContent = f7+f21===0
     ? "Your training days will show here once you log a workout — your recent pace shapes the progression cues."
-    : "You've trained "+f7+" of the last 7 days and "+f21+" of the last 21 — that recent pace shapes your progression cues.";
+    : "You trained on "+f7+" of the last 7 days and "+f21+" of the last 21. Sessions:";
 }
 function bmiCat(bmi){
   if(bmi<18.5) return "lean";
@@ -1561,7 +1561,7 @@ function renderAvatar(){ const box=$("meBody"); if(!box) return;
 function renderAvText(det){ const box=$("meBody"), t=box&&box.querySelector(".avtxt"); if(!t) return; det=det||avTints().det;
   const is3d=box.classList.contains("is3d"), onT=GAUGE_GROUPS.filter(g=>gaugeVal(det,g)>=WEEKLY_SET_MIN).length, own=FIG.own||Object.keys(settings.bodyAdj||{}).length;
   const line=Object.keys(hist).length?'<b>'+onT+' of '+GAUGE_GROUPS.length+'</b> muscle groups on target this week':'Your muscles light up as you train';
-  if(is3d){ t.innerHTML='<div class="avcap"><div class="avh">Your body</div><div class="avl">'+line+'</div></div><div class="avleg" aria-hidden="true"><i></i><span>Sets this week</span></div>';
+  if(is3d){ t.innerHTML='<div class="avcap"><div class="avh">Your body</div>'+(Object.keys(hist).length?'':'<div class="avl">'+line+'</div>')+'</div>'+(Object.keys(hist).length?'<div class="avleg"><span>Sets, last 7 days</span><i></i></div>':'');
     if(!box.querySelector("#avAdjust")) box.insertAdjacentHTML("beforeend",'<button class="avadj" type="button" id="avAdjust" aria-label=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></button>');
     box.querySelector("#avAdjust").setAttribute("aria-label",own?"Adjust your body (shaped to you)":"Make the body yours (a standard body for now)"); return; }
   t.innerHTML='<div class="avh">Your body</div><div class="avl">'+line+'</div>'
@@ -3174,12 +3174,9 @@ $("closePlans").onclick=()=>closeSheet("Plans");
 $("scrimPlans").onclick=()=>closeSheet("Plans");
 // move the "set-once" groups (body details, appearance, account, data) off Me into the Settings sheet
 (function(){ const body=$("settingsBody"); if(!body) return; ["setBody","setMisc"].forEach(id=>{ const el=$(id); if(el) body.appendChild(el); }); })();
-// Goal weight: prompt for it on the Me page while unset; once filled it moves into Settings to keep Me uncluttered.
+// the goal weight's row under Goals and limits
 function placeGoalBlock(){
-  const blk=$("goalBlock"); if(!blk) return;
-  blk.hidden=hsHide(); const filled = settings.goalStart!=null && settings.goalTarget!=null;
-  const home = filled ? $("goalHomeSettings") : $("goalHomeMe");
-  if(home && blk.parentElement!==home) home.appendChild(blk);
+  $("goalFold").hidden=hsHide(); $("goalV").textContent=settings.goalTarget!=null?"· "+settings.goalTarget+" kg":"· Not set";
   if($("goalStart")) $("goalStart").value = settings.goalStart!=null ? settings.goalStart : "";
   if($("goalTarget")) $("goalTarget").value = settings.goalTarget!=null ? settings.goalTarget : "";
 }
@@ -3211,10 +3208,10 @@ if($("avatarClose")) $("avatarClose").onclick=()=>closeSheet("Avatar");
 if($("scrimAvatar")) $("scrimAvatar").onclick=()=>closeSheet("Avatar");
 if($("avInitials")) $("avInitials").onclick=()=>{ _avEditEmoji=null; _avEditIcon=null; saveAvatar(); };
 $("goalSave").onclick=async()=>{ const s=parseFloat($("goalStart").value),g=parseFloat($("goalTarget").value);
-  if(isNaN(s)||isNaN(g)||g<=s){ toast("Goal must be above start"); return; }
-  const wasOnMe = $("goalBlock") && $("goalBlock").parentElement===$("goalHomeMe");
+  if(isNaN(s)||isNaN(g)||g===s){ toast("Enter a start and a goal weight"); return; }
   settings.goalStart=s; settings.goalTarget=g; await sset("settings",settings); renderDash(); placeGoalBlock();
-  toast(wasOnMe ? "Goal saved — find it in Settings ⚙" : "Goal updated"); };
+  toast("Goal saved"); };
+if($("bwGoalBtn")) $("bwGoalBtn").onclick=()=>ovAct("goal");
 // objective selector (Me) + first-run onboarding
 // --- changes to objective/focus aren't saved until confirmed via an inline prompt right under the control ---
 let _pendFocus=null, _pendObj=null;
@@ -3998,14 +3995,12 @@ function renderMeRadar(){
   meCache = { 7: weeklyEquiv(muscleVolume(7, "sets", "total").totals, 7) };
   drawRadar(meCache[7], "meMini", WEEKLY_SET_TARGET, true, false);   // the balance shape at a glance (no labels); full radar is the sheet
   const head=$("meBalHead"), st=$("meBalStat");
-  if(!Object.keys(hist).length){ if(head) head.textContent="—"; if(st) st.textContent="No sessions yet — log a workout"; return; }
+  if(!Object.keys(hist).length){ if(head) head.textContent="—"; if(st) st.textContent="No sessions yet"; return; }
   const det=expandLegacyMtot(meCache[7]||{}), underG=GAUGE_GROUPS.filter(g=>gaugeVal(det,g)<WEEKLY_SET_MIN);
   const tot=GAUGE_GROUPS.length, under=underG.length, onT=tot-under;
   const rc=onT/tot>=.7?"up":"";   // green only when most muscles are on target; otherwise plain ink, never alarm-red on the dashboard
-  if(head){ head.innerHTML = '<span class="'+rc+'">'+onT+'/'+tot+'</span> <span class="u">on target</span>'; }
-  if(st) st.textContent = hsHold() ? "On hold" : under   // one line: the tile caption doesn't wrap
-    ? ("Next: "+underG.slice(0,2).map(g=>MSHORT[g]||g).join(", ")+(under>2?" +"+(under-2):""))
-    : "Every muscle on target 💪";
+  if(head){ head.innerHTML = '<span class="'+rc+'">'+onT+'/'+tot+'</span>'; }
+  if(st) st.textContent = hsHold() ? "On hold" : under ? "muscles on target" : "all on target";
 }
 // Training-volume SUMMARY card: headline PR/trend + a mini sparkline of the default metric. Detail = Vol sheet.
 function renderTrainingVolume(){
@@ -4016,10 +4011,8 @@ function renderTrainingVolume(){
   // The headline reads the same metric the sparkline draws. It used to count PRs over a volume line, and
   // PRs now live in the Strength sheet where they belong.
   const dir = dv==null ? "" : dv>=1 ? "up" : dv<=-1 ? "down" : "";
-  stat.innerHTML = (dv!=null ? '<span class="'+dir+'">'+(dv>=0?"+":"")+dv+'%</span>' : '<span>—</span>')
-    + ' <span class="u">volume · 10 wks</span>';
-  const sr=mean(progWeeklyData("sets").slice(-3).filter(v=>v>0));
-  cap.textContent = sr>0 ? ("~"+round1(sr)+" hard sets/wk lately") : "log a few sessions to see your load";
+  stat.innerHTML = (dv!=null ? '<span class="'+dir+'">'+(dv>=0?"+":"")+dv+'%</span>' : '<span>—</span>');
+  cap.textContent = dv!=null ? "over 10 weeks" : "No sessions yet";
   drawSummarySpark("progMini", vol.filter(v=>v>0));
 }
 // small filled sparkline for a summary card
@@ -5226,7 +5219,7 @@ function resolveInjuryNames(w){
 }
 function renderInjuryRow(){
   const el=$("injuryRowTxt"); if(!el) return; const ks=activeInjuries();
-  el.textContent = ks.length ? ks.map(k=>(INJ_LABEL[k]||k)+" ("+SEV_LABEL[injSeverityFor(k)]+")").join(", ") : "Feeling good — no limits";
+  el.textContent = ks.length ? ks.map(k=>INJ_LABEL[k]||k).join(", ").replace(/^./,c=>c.toUpperCase()) : "None";
   const row=$("injuryRow"); if(row){ row.classList.remove("ok","s1","s2","s3"); row.classList.add(ks.length ? "s"+maxInjSeverity() : "ok"); }  // colour by the most severe
 }
 function renderWeakSpots(){ const w=settings.weakSpots||[];
@@ -6258,7 +6251,7 @@ function setBaseActivity(k){ if(!OCCUPATION_LEVELS.some(x=>x.k===k)) return;
 function renderBaseActivity(){
   const cw=$("baseActChips"); if(!cw) return;
   const cur=baseActivityDef();
-  const sum=$("baseActSummary"); if(sum) sum.innerHTML = "Daily activity" + (cur?' <span style="color:var(--l3);font-weight:400;">· '+esc(cur.lbl)+'</span>':"");
+  const sum=$("baseActSummary"); if(sum) sum.innerHTML = "Daily activity" + ' <span>· '+(cur?esc(cur.lbl):"Not set")+'</span>';
   cw.innerHTML="";
   OCCUPATION_LEVELS.forEach(o=>{ const c=document.createElement("button"); c.className="chip"+(settings.baseActivity===o.k?" on":"");
     c.innerHTML=esc(o.lbl)+' <small class="chipsub">'+esc(o.sub)+'</small>';
@@ -6322,9 +6315,9 @@ function cardioVerdict(){
 function renderCardioCard(){
   const stat=$("cardioStat"), cap=$("cardioCap"); if(!stat) return;
   if(!cardioList().length){ stat.textContent="—"; if(cap) cap.textContent="No cardio yet"; drawSummarySpark("cardioMini", null); return; }   // tap goes to log some
-  const mins=cardioDoseWeek(7), tgt=cardioTargetMins(), sess=cardioSessionsWeek(7), v=cardioVerdict();
-  stat.innerHTML='<span class="'+(v.lvl==="good"?"up":"")+'">'+mins+'</span> <span class="u">/ '+tgt+' min/wk</span>';   // green only when the sheet agrees
-  if(cap) cap.textContent=sess+" session"+(sess===1?"":"s")+" · "+v.short;
+  const mins=cardioDoseWeek(7), tgt=cardioTargetMins(), v=cardioVerdict();
+  stat.innerHTML='<span class="'+(v.lvl==="good"?"up":"")+'">'+mins+'</span> <span class="u">min</span>';   // green only when the sheet agrees
+  if(cap) cap.textContent=hsHold()?"On hold":"of "+tgt+", last 7 days";
   drawSummarySpark("cardioMini", cardioWeeklySeries(), {color:"#9775fa", ref:tgt});
 }
 
@@ -6534,7 +6527,7 @@ function starKeys(){ return Object.keys(((settings.stars||{}).earned)||{}).sort(
 function starMonth(id, long){ const p=String(id).split("-").map(Number); return new Date(p[0],p[1]-1,p[2]).toLocaleDateString(undefined,{month:long?"long":"short",year:"numeric"}); }
 // the sky panel. kind: card (Me) · sheet · intro · done (a completed figure, o.fig). [viewBox w, h, figure box, star r,
 // background dots]. The captions sit in flow above the SVG, so no star can land under them at any width.
-const SKY_SIZE={ card:[340,146,[28,14,284,112],7,22], sheet:[340,186,[28,16,284,148],8,30],
+const SKY_SIZE={ card:[340,104,[28,4,284,82],7,22], sheet:[340,186,[28,16,284,148],8,30],
   intro:[340,140,[28,14,284,108],7,20], done:[340,170,[28,14,284,136],8,24] };
 function skyBox(kind, o){
   o=o||{}; const n=starCount(), pg=skyProgress(n), ks=starKeys(), Z=SKY_SIZE[kind];
@@ -6569,7 +6562,6 @@ function starWeekHTML(short){ const w=starWeekNow();
   if(w.W>0) return '<span class="swbar"><i style="width:'+Math.round(Math.min(1,w.W/w.T)*100)+'%"></i></span><span><b>'+esc(starCopy("weekPart",{W:starW1(w.W), T:w.T}))+'</b></span>';
   return '<span>'+esc(w.light ? STAR_COPY.weekZeroLight : w.T===1 ? STAR_COPY.weekZeroOne : starCopy("weekZero",{T:w.T}))+'</span>';
 }
-function renderStarWeek(){ const el=$("starWeek"); if(el) el.innerHTML=starWeekHTML(); }
 // the Overview's compact stars card, right after Today: the figure being filled, the count, and this week's line
 function ovStarsHTML(){
   if(!starsOn()) return "";
@@ -6599,10 +6591,10 @@ function renderStarYear(){
 function renderStars(){
   const top=$("starTop"); if(!top) return; const on=starsOn();
   const t=$("starFoldT"); if(t) t.textContent=on?STAR_COPY.fold:STAR_COPY.foldOff;
-  top.hidden=!on; const off=$("starOff"); if(off) off.hidden=on; const me=$("meSky"); if(me) me.hidden=!on; const mz=$("meSkyZone"); if(mz) mz.hidden=!on;
+  top.hidden=!on; const off=$("starOff"); if(off) off.hidden=on; const me=$("meSky"); if(me) me.hidden=!on; const mz=$("meSkyZone"); if(mz) mz.textContent=on?"Stars and history":"History";
   if(!on) return;
   $("starSky").innerHTML=skyBox("card");
-  renderStarWeek(); renderStarYear(); top.hidden=$("starYear").hidden;
+  renderStarYear(); top.hidden=$("starYear").hidden;
 }
 function renderStarsEverywhere(){
   renderStars(); renderAchievements(); renderCalendar();
@@ -6746,6 +6738,7 @@ async function setObjective(o){
 }
 function renderObjective(){ document.querySelectorAll("#objChips .chip").forEach(c=>{ c.classList.toggle("on", c.dataset.v===settings.objective); c.classList.remove("pending"); });
   const fa=settings.focusAreas||["balanced"]; document.querySelectorAll("#focusChips .chip").forEach(c=>{ c.classList.toggle("on", fa.indexOf(c.dataset.v)>=0); c.classList.remove("pending"); });
+  $("objV").textContent=settings.objective?"· "+OBJ_LABELS[settings.objective]:"· Not set"; $("focusV").textContent="· "+[...document.querySelectorAll("#focusChips .chip.on")].map(c=>c.textContent).join(", ");
   renderInjuryRow(); renderWeakSpots(); placeGoalBlock(); }
 // training focus — pending until confirmed; up to two, Balanced + an area = a light lean
 document.querySelectorAll("#focusChips .chip").forEach(c=> c.onclick=()=>{
@@ -6791,8 +6784,8 @@ function progressInsight(){
 function renderInsight(){
   const box=$("progInsight"); if(!box) return;
   const r=progressInsight();
-  box.className="insight v-"+r.v;
-  box.innerHTML='<div class="ititle">'+esc(r.title)+'</div><div class="itext">'+esc(r.text)+'</div>';
+  const none=!Object.keys(hist).length&&!cardioList().length; if(none) Object.assign(r,{ v:"more", title:"Nothing logged yet", text:"Your strength, balance, volume and cardio show here after your first session.", src:[] });
+  const z=$("insightZone"), was=z.classList.contains("none"); z.className="insight mefold v-"+r.v; z.classList.toggle("none",none); if(none!==was) z.open=none; $("progInsightT").textContent=r.title; $("progInsightK").hidden=none||r.v==="more"||r.v==="ontrack"; box.textContent=r.text;
   const sb=$("progSrcBox"), sl=$("progSrc");
   if(r.src && r.src.length){ sb.style.display=""; sl.innerHTML=r.src.map(srcLi).join(''); }
   else sb.style.display="none";
@@ -6904,8 +6897,10 @@ const tileHidden=()=> settings.meTileHidden||[];
 function applyTileVisibility(){
   const c=$("meTiles"); if(!c) return; const hid=new Set(tileHidden());
   c.querySelectorAll(".metile").forEach(el=>{ const off=hid.has(el.dataset.tile);
-    el.classList.toggle("tile-off", off);
+    el.classList.toggle("tile-off", off); el.classList.remove("wide");
     const b=el.querySelector(".tilehide"); if(b){ b.innerHTML=off?TILE_ICON.eyeoff:TILE_ICON.eye; b.title=off?"Show tile":"Hide tile"; } });
+  const on=[...c.querySelectorAll(".metile:not(.tile-off)")]; if(on.length%2) on[on.length-1].classList.add("wide");   // an odd last tile takes the row
+  const none=!Object.keys(hist).length&&!cardioList().length; c.hidden=$("meProgZone").querySelector(".tilebtns").hidden=none;   // nothing logged: one line says so (renderInsight)
 }
 const TILE_DEFAULT = ["strength","balance","progress","cardio"];   // forecast merged into strength; data-tile ids match the summary cards
 function applyTileOrder(){
@@ -6950,12 +6945,12 @@ async function saveTileOrder(){
     applyTileVisibility(); toast&&toast("Tiles reset"); };
   // drag-to-reorder (edit mode): the whole tile lifts and follows the finger, a dashed placeholder shows
   // where it will drop, so it's obvious what's grabbed and where it's going.
-  let drag=null, ph=null, dy=0, ox=0, oy=0;
+  let drag=null, ph=null, dx=0, dy=0, ox=0, oy=0;
   c.addEventListener("pointerdown", e=>{
     if(!c.classList.contains("editing")) return;
     const el=e.target.closest(".metile"); if(!el || el.classList.contains("tile-off") || e.target.closest(".tilehide")) return;
     e.preventDefault(); drag=el;
-    const r=el.getBoundingClientRect(); dy=e.clientY-r.top;
+    const r=el.getBoundingClientRect(); dx=e.clientX-r.left; dy=e.clientY-r.top;
     ph=document.createElement("div"); ph.className="tileph"; ph.style.height=r.height+"px";
     el.parentNode.insertBefore(ph, el);
     // a transformed #track is the containing block for position:fixed, so offset by it
@@ -6965,9 +6960,9 @@ async function saveTileOrder(){
     haptic(12);
   });
   c.addEventListener("pointermove", e=>{ if(!drag) return; e.preventDefault();
-    drag.style.top=(e.clientY-dy-oy)+"px";
+    drag.style.top=(e.clientY-dy-oy)+"px"; drag.style.left=(e.clientX-dx-ox)+"px";
     const sibs=[...c.querySelectorAll(".metile:not(.dragging)")]; let placed=false;
-    for(const s of sibs){ const r=s.getBoundingClientRect(); if(e.clientY < r.top+r.height/2){ if(ph.nextSibling!==s) c.insertBefore(ph,s); placed=true; break; } }
+    for(const s of sibs){ const r=s.getBoundingClientRect(); if(e.clientY<r.top || (e.clientY<r.bottom && e.clientX<r.left+r.width/2)){ if(ph.nextSibling!==s) c.insertBefore(ph,s); placed=true; break; } }
     if(!placed) c.appendChild(ph);
   });
   const end=e=>{ if(!drag) return;
@@ -7147,23 +7142,20 @@ function drawLedgerPredActual(scored){
 function renderStrength(){
   const card=$("slCard"); if(!card) return;
   const si=strengthIndex(), rows=exerciseProgress(), hasLedger=ledger.length>0, f=_fcF;
-  if(!si && !rows.length && !hasLedger && !f){ card.style.display="none"; return; }
   card.style.display="";
+  if(!si && !rows.length && !hasLedger && !f){ $("slStat").textContent="—"; $("slCapLine").textContent="No sessions yet"; return; }
   const s1=v=>(v>=0?"+":"")+v.toFixed(1)+"%", cls=v=>v>=1?"grow":v<=-1?"shrink":"hold", ar=v=>v>=1?"↑":v<=-1?"↓":"→";
   const up=v=>v>=1?"up":v<=-1?"down":"";
   // SUMMARY card (Me tab): one glanceable line — overall strength, the 4-week forecast, and the size outlook
   const stat=$("slStat"), capL=$("slCapLine");
   if(si){ const pct=si.series[si.series.length-1].idx-100;
-    if(stat) stat.innerHTML='<span class="'+up(pct)+'">'+s1(pct)+'</span> <span class="u">strength</span>';   // colour carries the direction, as on Volume
-    // one short line; the size outlook only when there's no forecast (it stays in the Strength sheet)
-    let cap = si.forecast ? ("next "+si.forecast.weeks+"w "+ar(si.forecast.pct)+" "+s1(si.forecast.pct)) : (si.lifts+" lift"+(si.lifts>1?"s":""));
-    if(!si.forecast && f && f.base!=null) cap += " · size "+(f.base>=0?"+":"")+f.base.toFixed(1)+"%/16w";
-    if(capL) capL.textContent=cap;
+    if(stat) stat.innerHTML='<span class="'+up(pct)+'">'+s1(pct)+'</span>';   // colour carries the direction, as on Volume
+    if(capL) capL.textContent="over "+si.weeks+" week"+(si.weeks===1?"":"s");
     drawSummarySpark("slMini", si.series.map(p=>p.idx));
   } else if(f && f.base!=null){
-    if(stat) stat.innerHTML='<span class="'+up(f.base)+'">'+(f.base>=0?"+":"")+f.base.toFixed(1)+'%</span> <span class="u">size / 16w</span>';
-    if(capL) capL.textContent="projected muscle gain over 16 weeks";
-  } else { if(stat) stat.textContent="Log a few sessions"; if(capL) capL.textContent="your strength trend + forecast will appear here"; }
+    if(stat) stat.innerHTML='<span class="'+up(f.base)+'">'+(f.base>=0?"+":"")+f.base.toFixed(1)+'%</span> <span class="u">size</span>';
+    if(capL) capL.textContent="projected, 16 weeks";
+  } else { if(stat) stat.textContent="—"; if(capL) capL.textContent="No sessions yet"; }
   // DETAIL sheet: headline + chart: overall strength (indexed, averaged) with the forecast continuation
   const sum=$("exProgSum"), chart=$("exProgChart");
   if(si){ const pct=si.series[si.series.length-1].idx-100;
@@ -8464,29 +8456,25 @@ async function openProfile(uid, name){
 
 // ---- Me: your own profile card (avatar + name + follower/following counts) ----
 const PENCIL_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14 5l5 5M4 20l1-4L16 5l3 3L8 19z"/></svg>';
-let meStatsEl=null;   // the stats strip: a footer inside the profile card, or its own card when there's no profile
 async function renderMeProfile(){
   const card=$("meProfile"); if(!card) return;
-  const st=meStatsEl=meStatsEl||$("meStats");
   const nm=settings.displayName||settings.name||"";
-  if(!cloudConfigured() && !nm){ card.style.display="none"; if(st && st.parentNode===card) card.after(st); return; }
-  card.style.display="";
+  const plain=!cloudConfigured() && !nm; $("meTitle").hidden=!plain; card.style.display=plain?"none":""; if(plain) return;
   syncSelfAvatar();
-  const av='<span class="avwrap" id="meAvatar">'+avatarHTML(nm||"You",{size:60,uid:(cloudUser&&cloudUser.id),seed:nm||"you"})+'<span class="avedit">'+PENCIL_SVG+'</span></span>';
+  const av='<button class="avwrap" id="meAvatar" type="button" aria-label="Change your picture">'+avatarHTML(nm||"Me",{size:48,uid:(cloudUser&&cloudUser.id),seed:nm||"you"})+'<span class="avedit">'+PENCIL_SVG+'</span></button>', head='<h1 class="pcname">'+esc(nm||"Me")+'</h1>';
   if(cloudReady() && dbHardened){
     let fr=0, fo=0;
     try{ const { data } = await sb.rpc("my_following"); fo=(data||[]).filter(u=>u.status==="accepted").length; }catch(e){}
     try{ const { data } = await sb.rpc("my_followers"); fr=(data||[]).length; }catch(e){}
-    card.innerHTML=av+'<div class="pctext"><div class="pcname">'+esc(nm||"You")+'</div>'
+    card.innerHTML=av+'<button class="pctext" type="button">'+head
       +'<div class="pccounts"><span class="pccount"><b>'+fr+'</b><span>followers</span></span>'
-      +'<span class="pccount"><b>'+fo+'</b><span>following</span></span></div></div>';
-    card.onclick=e=>{ if(!e.target.closest(".stats")) openFriends(); };
+      +'<span class="pccount"><b>'+fo+'</b><span>following</span></span></div></button>';
+    card.querySelector(".pctext").onclick=openFriends;
   } else {
-    card.innerHTML=av+'<div class="pctext"><div class="pcname">'+esc(nm||"You")+'</div>'
-      +'<div class="pchint">'+(cloudReady()?"Friends features warming up…":"Sign in to connect with friends<span class=\"ovchev lnkchev\">›</span>")+'</div></div>';
-    card.onclick=e=>{ if(!e.target.closest(".stats")) (cloudReady()?openFriends():goAccount()); };
+    card.innerHTML=av+'<button class="pctext" type="button">'+head
+      +'<div class="pchint">'+(cloudReady()?"Friends features warming up…":"Sign in to add friends<span class=\"ovchev lnkchev\">›</span>")+'</div></button>';
+    card.querySelector(".pctext").onclick=()=>cloudReady()?openFriends():goAccount();
   }
-  if(st) card.appendChild(st);
   const avEl=$("meAvatar"); if(avEl) avEl.onclick=(e)=>{ e.stopPropagation(); openAvatarEditor(); };
 }
 
@@ -9192,6 +9180,11 @@ Object.defineProperties(window, {
   goCardio: { get: () => goCardio, configurable: true },
   planOutlookHTML: { get: () => planOutlookHTML, configurable: true },
   setTrainMode: { get: () => setTrainMode, configurable: true },
+  ovAct: { get: () => ovAct, configurable: true },
+  hsHold: { get: () => hsHold, configurable: true },
+  hsHide: { get: () => hsHide, configurable: true },
+  setObjective: { get: () => setObjective, configurable: true },
+  openLibrary: { get: () => openLibrary, configurable: true },
   openHealth: { get: () => openHealth, configurable: true },
   waistToHeight: { get: () => waistToHeight, configurable: true },
   zoneFromHr: { get: () => zoneFromHr, configurable: true }

@@ -1,7 +1,7 @@
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { boot } from './lib.mjs';
 // What a tap sets off, and breaking. On five different bodies, over every movement: no arm or leg goes into the rest of the
-// body, nothing goes through the floor, a planted foot or hand stays where it is, nothing jumps, a body on its feet is
-// balanced, and all of it stays in the picture; a tap in the middle of anything carries over without a jump; every muscle
+// body, nothing goes through the floor, a planted foot or hand stays where it is, nothing jumps, and all
+// of it stays in the picture (balance, jumps and forces: physics.mjs); a tap in the middle of anything carries over without a jump; every muscle
 // has its movement; the skin answers at the very spot that was tapped, and in Adjust nothing but the spot does.
 // node moves.mjs app [k/n]: the movements shared out over n runs, the taps in the last of them
 const ok=(n,c,x)=>console.log((c?'PASS ':'FAIL ')+n+(c||x===undefined?'':' :: '+JSON.stringify(x)));
@@ -12,16 +12,12 @@ const runs=await Promise.all(BODIES.map(async([name,sex,adj],bodyNo)=>{ const s=
   const r=await pg.evaluate(async([sex,adj,part,parts,bodyNo])=>{ measures.length=0; if(window.bw) bw.length=0; settings.bodyfatPct=0; settings.sex=sex; settings.heightCm=sex==='male'?175.5:162.6; settings.avatarHair={}; settings.bodyAdj=adj; openInfo('Back Squat'); const c=document.createElement('canvas'); c.style.cssText='position:fixed;left:0;top:0;width:200px;height:300px;z-index:99999'; document.body.appendChild(c);
     const show=o=>AV3.show(c,avatarBody(),{},()=>{},()=>{},o||{}); await show(); AV3._freeze(true);
     const bi=AV3._info().bi,D=1/40,len=v=>Math.hypot(...v),sub=(a,b)=>a.map((x,i)=>x-b[i]),PARTS=['Head','pelvis','hand_l','hand_r','foot_l','foot_r','lowerarm_l','lowerarm_r','calf_l','calf_r'],floor={},k=settings.heightCm/170; { const f=AV3._sim(D-1e-9,D)[0]; for(const q of ['l','r']) floor[q]=f.X[bi['ball_'+q]][1]; }
-    const SEG=[['pelvis','neck_01',.497,.5],...['l','r'].flatMap(q=>[['upperarm_'+q,'lowerarm_'+q,.028,.436],['lowerarm_'+q,'hand_'+q,.016,.43],['thigh_'+q,'calf_'+q,.1,.433],['calf_'+q,'foot_'+q,.0465,.433]])],com=X=>{ let m=0,x=0,z=0; const put=(p,w)=>{ m+=w; x+=p[0]*w; z+=p[2]*w; }; SEG.forEach(([a,b,w,f])=>{ const A=X[bi[a]],B=X[bi[b]]; put(A.map((v,k)=>v+(B[k]-v)*f),w); }); put(X[bi.Head],.081); for(const q of ['l','r']){ put(X[bi['hand_'+q]],.006); put(X[bi['foot_'+q]],.0145); } return [x/m,z/m]; };
-    const sole=(X,q)=>{ const A=X[bi['foot_'+q]],B=X[bi['ball_'+q]],l=Math.hypot(B[0]-A[0],B[2]-A[2])||1,u=[(B[0]-A[0])/l,(B[2]-A[2])/l],up=A[1]>floor[q]+9; return [[-4.5,up?-4:-l-5],[4.5,up?-4:-l-5],[4.5,6],[-4.5,6]].map(([s,f])=>[B[0]+u[1]*s+u[0]*f,B[2]-u[0]*s+u[1]*f]); };
-    const outside=(pts,p)=>{ pts=pts.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]); const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]),h=L=>{ const o=[]; for(const a of L){ while(o.length>1&&cr(o[o.length-2],o[o.length-1],a)<=0) o.pop(); o.push(a); } o.pop(); return o; },H=h(pts).concat(h(pts.slice().reverse())); let m=-1e9; H.forEach((a,i)=>{ const b=H[(i+1)%H.length]; m=Math.max(m,-cr(a,b,p)/Math.hypot(b[0]-a[0],b[1]-a[1])); }); return m; };
     const rest=()=>{ for(let g=0;g<600&&AV3._idle().pose;g++) AV3._sim(.25,1/20); AV3._sim(.3,1/20); };
     // one movement, watched: deepest entry, fastest part, sharpest jolt, furthest slide of a planted foot or hand in a frame, lowest point
-    const watch=async(go,act,at)=>{ let F0=AV3._sim(D-1e-9,D)[0].X,V0=null; go(); let p=AV3._idle().pose; const o={off:[0],pen:[0],fast:[0],jolt:[0],slide:[0],hand:[0],low:[0],end:p.end,top:0,names:[p.name]}; let did=false,k=0;
-      for(let i=0;i<900&&(AV3._idle().pose||k++<14);i++){ if(act&&!did&&p.e>=at){ did=true; await act(p); } const f=AV3._sim(D-1e-9,D)[0],X=f.X,q0=AV3._idle().pose; if(q0&&q0!==p){ p=q0; o.names.push(p.name); } const e=p.name+' '+p.e.toFixed(2),V={};
+    const watch=async(go,act,at)=>{ let F0=AV3._sim(D-1e-9,D)[0].X,V0=null; go(); let p=AV3._idle().pose; const o={pen:[0],fast:[0],jolt:[0],slide:[0],hand:[0],low:[0],end:p.end,top:0,names:[p.name]}; let did=false,k=0;
+      for(let i=0;i<1100&&(AV3._idle().pose||k++<14);i++){ if(act&&!did&&p.e>=at){ did=true; await act(p); } const f=AV3._sim(D-1e-9,D)[0],X=f.X,q0=AV3._idle().pose; if(q0&&q0!==p){ p=q0; o.names.push(p.name); } const e=p.name+' '+p.e.toFixed(2),V={};
         for(const b of PARTS){ V[b]=sub(X[bi[b]],F0[bi[b]]).map(x=>x/D/100); const v=len(V[b]); if(v>o.fast[0]) o.fast=[+v.toFixed(1),b,e]; if(V0){ const a=len(sub(V[b],V0[b])); if(a>o.jolt[0]) o.jolt=[+a.toFixed(1),b,e]; } }
         for(const q of ['l','r']){ const a=F0[bi['ball_'+q]],b=X[bi['ball_'+q]]; if(Math.max(a[1],b[1])<floor[q]+.3){ const d=Math.hypot(a[0]-b[0],a[2]-b[2]); if(d>o.slide[0]) o.slide=[+d.toFixed(1),q,e]; } const h=F0[bi['hand_'+q]],j=X[bi['hand_'+q]]; if(Math.max(h[1],j[1])<5.6*k){ const d=Math.hypot(h[0]-j[0],h[2]-j[2]); if(d>o.hand[0]) o.hand=[+d.toFixed(1),q,e]; } }
-        { const st=['l','r'].filter(q=>X[bi['ball_'+q]][1]<floor[q]+1.5),low=Math.min(X[bi.hand_l][1],X[bi.hand_r][1],X[bi.Head][1]-14)<14; if(st.length&&!low){ const x=outside(st.flatMap(q=>sole(X,q)),com(X)); if(x>o.off[0]) o.off=[+x.toFixed(1),st.join(''),e]; } }
         F0=X; V0=V; if(i%6===0){ const P=AV3._pose(AV3._info().clock).P,d=PEN(P); for(const q in d) if(d[q][0]>o.pen[0]) o.pen=[d[q][0],q,d[q][2],e]; let y=0,w=0; for(let v=0;v<P.length;v+=3){ if(P[v+1]<y){ y=P[v+1]; w=v/3; } if(P[v+1]>o.top) o.top=P[v+1]; } if(y<o.low[0]) o.low=[+y.toFixed(1),AV3._info().skel[AV3._info().wi[4*w]],e]; const g=AV3._frame(); o.pic=Math.max(o.pic||0,g.x,-g.lo,g.hi); } } o.end=p.e; o.left=!!AV3._idle().pose; return o; };
     const out={acts:{},cut:{},list:AV3.ACTS,ms:0}; const t0=performance.now();
     const L=AV3.ACTS.filter((n,i)=>i%parts===part-1); for(const n of L){ rest(); AV3._setYaw(.6); out.acts[n]=await watch(()=>AV3._startAct(n)); }
@@ -34,7 +30,6 @@ for(const {name,r,errs} of runs){ const A=Object.entries(r.acts),C=Object.entrie
   b=bad(o=>o.low[0]<-3,'low'); ok(name+': nothing goes through the floor', !b.length, b);
   b=bad(o=>o.slide[0]>2.8,'slide').concat(bad(o=>o.hand[0]>1,'hand')); ok(name+': a planted foot or hand stays where it is', !b.length, b);
   b=bad(o=>o.fast[0]>11.6,'fast').concat(bad(o=>o.jolt[0]>5.2,'jolt')); ok(name+': nothing jumps', !b.length, b);
-  b=bad(o=>o.off[0]>9.5,'off'); ok(name+': on its feet the body is balanced', !b.length, b);
   b=bad(o=>o.pic>1,'pic'); ok(name+': the whole movement stays in the picture', !b.length, b);
   b=bad(o=>o.left||o.names.length<2,'names',C); ok(name+': another movement asked for in the middle of one comes next, and ends', !b.length, b);
   b=bad(o=>o.fast[0]>12.5,'fast',C).concat(bad(o=>o.jolt[0]>8,'jolt',C)).concat(bad(o=>o.low[0]<-4,'low',C)); ok(name+': and it carries over without a jump', !b.length, b);

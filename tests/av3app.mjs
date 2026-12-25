@@ -6,7 +6,7 @@ await pg.evaluate(()=>{ showTab('me'); window.scrollTo(0,0); });
 await pg.waitForFunction(()=>document.querySelector('#meBody .avfig.ready'),null,{timeout:15000}).catch(()=>{});
 const a=await pg.evaluate(()=>{ const b=$("meBody"), c=b.querySelector('canvas'), r=b.getBoundingClientRect(); return {is3d:b.classList.contains('is3d'), ready:!!b.querySelector('.avfig.ready'), cw:c&&c.clientWidth, ch:c&&c.clientHeight, w:c&&c.width, top:r.top, txt:b.querySelector('.avtxt').textContent, st:AV3._state()}; });
 ok('the 3D body loads on Me', a.is3d && a.ready && a.ch>=280 && a.w>0, a);
-ok('the card shows the week and the heat key, with the Adjust button in its corner and no Open button', /on target this week|light up as you train/.test(a.txt) && /Sets this week/.test(a.txt) && !/Open/.test(a.txt) && await pg.evaluate(()=>!!$("meBody").querySelector('#avAdjust')), a.txt);
+ok('the card shows the week and the heat key, with the Adjust button in its corner and no Open button', /Your body/.test(a.txt) && /Sets, last 7 days/.test(a.txt) && !/Open/.test(a.txt) && await pg.evaluate(()=>!!$("meBody").querySelector('#avAdjust')), a.txt);
 // a turn takes a number of drawn pictures, so a slow machine needs longer: wait until the body faces y
 const faces=y=>pg.waitForFunction(y=>{ const d=AV3._state().yaw-y; return Math.abs(Math.atan2(Math.sin(d),Math.cos(d)))<.01; },y,{timeout:30000}).catch(()=>{});
 await pg.waitForTimeout(1300); await faces(.42);

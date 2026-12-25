@@ -273,21 +273,16 @@
 
 <!-- ===== ME PAGE ===== -->
 <div class="page" id="pageMe" data-tab="me">
-  <div class="largeTitle"><div class="ltmain"><span class="titleBtn" style="cursor:default;"><span>Me</span></span>
+  <div class="largeTitle"><div class="ltmain">
+    <!-- the person: picture, name, friends. Built by renderMeProfile(); the plain title stands in until there is a name or an account -->
+    <h1 class="titleBtn" id="meTitle"><span>Me</span></h1>
+    <div class="profcard" id="meProfile" style="display:none;"></div>
     <button class="iconbtn" id="openSettings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
   </div></div>
   <div class="pagebody">
     <!-- the hero: the person's body in 3D, each muscle lit in the accent by this week's sets; tap opens the full body view -->
     <div class="panel bodyav" id="meBody" role="button" tabindex="0" aria-label="Your body: open the body view"></div>
-    <!-- cross-gym proposal: shown only when the detector finds clusters and the split is still off -->
-    <div id="gymCard" style="display:none;"></div>
-    <!-- week stars: the sky card and this week's line; tap opens the Stars sheet (renderStars). Hidden with stars off -->
-    <div class="mezone" id="meSkyZone">This week</div>
-    <div class="mesky" id="meSky">
-      <div id="starSky" role="button" tabindex="0" aria-label="Open your stars"></div>
-      <div class="starweek" id="starWeek"></div>
-    </div>
-    <div class="mezone rowzone">Progress<span class="tilebtns"><button class="tilereset" id="tileReset" type="button" style="display:none;">Reset</button><button class="tileedit" id="tileEdit" type="button">Edit</button></span></div>
+    <div class="mezone rowzone" id="meProgZone"><h2>Progress</h2><span class="tilebtns"><button class="tilereset" id="tileReset" type="button" style="display:none;">Reset</button><button class="tileedit" id="tileEdit" type="button">Edit</button></span></div>
     <div class="metiles" id="meTiles">
       <!-- Strength — one glanceable line (trend + forecast + size outlook); tap opens the full detail sheet -->
       <div class="panel tap metile" id="slCard" data-tile="strength" role="button" tabindex="0" style="display:none;" aria-label="Open strength detail">
@@ -298,14 +293,14 @@
       </div>
       <!-- Muscle balance -->
       <div class="panel tap metile" id="meBalance" data-tile="balance" role="button" tabindex="0" aria-label="Open muscle balance">
-        <div class="panelhd"><span class="panelt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/></svg>Muscle balance</span><span class="tilegrip" aria-label="Drag to reorder" title="Drag to reorder">⠿</span></div>
+        <div class="panelhd"><span class="panelt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/></svg>Balance</span><span class="tilegrip" aria-label="Drag to reorder" title="Drag to reorder">⠿</span></div>
         <div class="tsum"><canvas id="meMini" class="tsum-mini radar" width="120" height="120"></canvas>
           <div class="tsum-main"><div class="tsum-stat" id="meBalHead"></div><div class="tsum-cap" id="meBalStat"></div></div>
           <span class="tsum-chev">›</span></div>
       </div>
       <!-- Training volume -->
       <div class="panel tap metile" id="progPanel" data-tile="progress" role="button" tabindex="0" aria-label="Open training volume">
-        <div class="panelhd"><span class="panelt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l3-3 3 2 5-6"/></svg>Training volume</span><span class="tilegrip" aria-label="Drag to reorder" title="Drag to reorder">⠿</span></div>
+        <div class="panelhd"><span class="panelt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l3-3 3 2 5-6"/></svg>Volume</span><span class="tilegrip" aria-label="Drag to reorder" title="Drag to reorder">⠿</span></div>
         <div class="tsum"><canvas id="progMini" class="tsum-mini" width="156" height="104"></canvas>
           <div class="tsum-main"><div class="tsum-stat" id="progStat"></div><div class="tsum-cap" id="progCap2"></div></div>
           <span class="tsum-chev">›</span></div>
@@ -319,17 +314,21 @@
       </div>
     </div>
 
-    <!-- Healthspan: what would help most for the years ahead; tap opens the page (health.js) -->
-    <div class="mezone">Healthspan</div>
-    <div class="panel tap" id="hsCard" role="button" tabindex="0" aria-label="Open healthspan"><div class="tsum hscard"><div class="tsum-main"><div class="tsum-stat" id="hsStat"></div><div class="tsum-cap" id="hsCap"></div></div><span class="tsum-chev">›</span></div></div>
+    <!-- cross-gym proposal: shown only when the detector finds clusters and the split is still off -->
+    <div id="gymCard" style="display:none;"></div>
+    <!-- one line on what holds progress back; the reason and its sources unfold (renderInsight). Hidden while training advice is on hold -->
+    <details class="insight mefold" id="insightZone">
+      <summary><div><div class="ititle" id="progInsightT"></div><div class="tsum-cap" id="progInsightK">What’s slowing progress</div></div></summary>
+      <div class="itext" id="progInsight"></div>
+      <details class="hsrc" id="progSrcBox" style="display:none;"><summary>Sources</summary><ul id="progSrc"></ul></details>
+    </details>
 
-    <div class="mezone">Body</div>
+    <h2 class="mezone">Body and health</h2>
     <div class="panel" id="bodyCard">
     <div class="row" style="justify-content:space-between; align-items:flex-end;">
       <div class="bwnum"><span id="bwNow">—</span><small>kg</small></div>
-      <div class="bwgoal">goal <b id="bwGoalTxt">75 kg</b><br><span id="bwLeft"></span></div>
+      <button class="bwgoal" id="bwGoalBtn" type="button"><span class="g">Goal <b id="bwGoalTxt">75 kg</b><br></span><span id="bwLeft"></span></button>
     </div>
-    <div class="bar"><i id="bwBar" style="width:0%"></i></div>
     <canvas id="spark" width="500" height="48"></canvas>
     <!-- pacing verdict for the weight trend — used to live under a duplicate bodyweight chart in the
          Training-volume sheet; the chart went, the verdict belongs next to the weight it judges -->
@@ -340,74 +339,101 @@
     </div>
     <!-- tape measurements: the waist line and its ratio to height; the sheet holds every site with a picture of where the tape goes -->
     <button class="mrow" id="measureRow" type="button"><span class="mrow-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="8" width="20" height="8" rx="2"/><path d="M6 8v3M10 8v4M14 8v3M18 8v4"/></svg></span><span id="measureRowTxt">Add tape measurements</span><span class="injchev">›</span></button>
-    <!-- Goal weight lives here until it's set, then moves into Settings (see placeGoalBlock) -->
-    <div id="goalHomeMe"><div id="goalBlock">
-      <div class="ed-label">Goal weight</div>
-      <div class="gset">
-        <input id="goalStart" type="number" inputmode="decimal" placeholder="Start">
-        <span style="color:var(--l3)">→</span>
-        <input id="goalTarget" type="number" inputmode="decimal" placeholder="Goal">
-        <button class="btn tinted sm" id="goalSave">Save</button>
-      </div>
-    </div></div>
     </div><!-- /bodyCard -->
 
-    <div class="mezone">Coaching</div>
-    <details class="setcard">
-      <summary>
-        <svg class="scicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
-        <span class="sctitle">Coaching setup<span class="scsub"> — goals &amp; limits</span></span>
-      </summary>
-      <div class="scbody">
-    <div class="ed-label">Main objective</div>
+    <!-- Healthspan: what would help most for the years ahead; tap opens the page (health.js) -->
+    <div class="panel tap" id="hsCard" role="button" tabindex="0" aria-label="Open healthspan"><div class="tsum hscard"><div class="tsum-main"><div class="tsum-stat" id="hsStat"></div><div class="tsum-cap" id="hsCap"></div></div><span class="tsum-chev">›</span></div></div>
+
+
+    <!-- week stars: the sky card and this week's line; tap opens the Stars sheet (renderStars). Hidden with stars off -->
+    <h2 class="mezone" id="meSkyZone">Stars and history</h2>
+    <div class="mesky" id="meSky">
+      <div id="starSky" role="button" tabindex="0" aria-label="Open your stars"></div>
+    </div>
+    <div class="igroup" id="histGroup">
+    <div class="stats" id="meStats">
+      <div class="stat"><div class="n" id="stSessions">0</div><div class="k">Sessions</div></div>
+      <div class="stat"><div class="n" id="stTime">0</div><div class="k">Hours</div></div>
+      <div class="stat"><div class="n" id="stBeat">0</div><div class="k">Lifts improved</div></div>
+    </div>
+    <details class="mefold">
+      <summary>Training calendar</summary>
+      <div class="calcap"><span id="calCap"></span> <b id="stSince">0</b> since your last easy week.</div>
+      <div class="caldow" id="calDow"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span><span class="calstar" aria-hidden="true"></span></div>
+      <div class="calgrid" id="calGrid"></div>
+    </details>
+    <!-- Stars & achievements: the year row sits above the milestone grid (the sky card is at the top of Me).
+         Built by renderStars() / renderAchievements(); stars switched off hides the top and renames the fold. -->
+    <details class="mefold" id="starFold">
+      <summary id="starFoldT">Stars &amp; achievements</summary>
+      <div id="starTop">
+        <div class="staryear" id="starYear" hidden></div>
+      </div>
+      <button type="button" class="starsoff" id="starOff" hidden>Week stars are off · Show them</button>
+      <div class="achgrid" id="achGrid"></div>
+    </details>
+
+    <button class="merowbtn" id="meOther" type="button"><span>Add training done elsewhere</span><span class="injchev">›</span></button>
+    </div><!-- /igroup -->
+
+
+    <h2 class="mezone">Goals and limits</h2>
+    <div class="igroup" id="goalGroup">
+    <button class="merowbtn injrow ok" id="injuryRow" type="button"><span>Niggle or injury</span><span class="v" id="injuryRowTxt">None</span><span class="injchev">›</span></button>
+    <details class="mefold" id="objFold">
+      <summary>Main goal <span id="objV"></span></summary>
     <div class="chips wrap one" id="objChips">
       <button class="chip" data-v="muscle">Build muscle</button><button class="chip" data-v="strength">Get stronger</button>
       <button class="chip" data-v="fatloss">Lose fat</button><button class="chip" data-v="fitness">Stay fit</button>
     </div>
     <div class="inlineconfirm" id="objConfirm"></div>
-
-    <div class="ed-label">Training focus <span class="subhint">— up to two; the builder starts here</span></div>
+    </details>
+    <details class="mefold" id="focusFold">
+      <summary>Training focus <span id="focusV"></span></summary>
+      <p class="levelcap">Up to two. The plan builder starts here.</p>
     <div class="chips wrap" id="focusChips">
       <button class="chip" data-v="balanced">Balanced</button><button class="chip" data-v="upper">Upper body</button>
       <button class="chip" data-v="lower">Lower body</button><button class="chip" data-v="glutes">Glutes &amp; legs</button>
       <button class="chip" data-v="arms">Arms</button><button class="chip" data-v="shoulders">Shoulders</button><button class="chip" data-v="chest">Chest</button><button class="chip" data-v="back">Back</button><button class="chip" data-v="posture">Posture fix</button>
     </div>
     <div class="inlineconfirm" id="focusConfirm"></div>
-
     <div class="ed-label">Weak spots <span class="subhint">— areas to prioritise when an injury frees up time</span></div>
     <div class="chips wrap" id="weakChips">
       <button class="chip" data-v="chest">Chest</button><button class="chip" data-v="back">Back</button><button class="chip" data-v="shoulders">Shoulders</button><button class="chip" data-v="arms">Arms</button><button class="chip" data-v="quads">Quads</button><button class="chip" data-v="hamstrings">Hamstrings</button><button class="chip" data-v="glutes">Glutes</button><button class="chip" data-v="calves">Calves</button><button class="chip" data-v="core">Core</button>
     </div>
-
-    <div class="ed-label">Niggle or injury <span class="subhint">— temporary; we work around it</span></div>
-    <button class="btn tinted wide injrow ok" id="injuryRow"><span id="injuryRowTxt">Feeling good — no limits</span><span class="injchev">›</span></button>
-      </div>
     </details>
-
-    <div id="insightZone"><div class="ed-label">What's slowing progress?</div>
-    <div class="insight" id="progInsight"></div>
-    <details class="hsrc" id="progSrcBox" style="display:none;">
-      <summary>Sources</summary>
-      <ul id="progSrc"></ul>
-    </details></div>
-
-
-    <div class="mezone">You</div>
-    <div class="profcard" id="meProfile" style="display:none;"></div>
-    <div class="stats" id="meStats">
-      <div class="stat"><div class="n" id="stSessions">0</div><div class="k">Sessions</div></div>
-      <div class="stat"><div class="n" id="stTime">0</div><div class="k">Hours</div></div>
-      <div class="stat"><div class="n" id="stSince">0</div><div class="k">Since deload</div></div>
-      <div class="stat"><div class="n" id="stBeat">0</div><div class="k">Beat last</div></div>
+    <details class="mefold" id="goalFold">
+      <summary>Goal weight <span id="goalV"></span></summary>
+<div id="goalBlock">
+      <div class="gset">
+        <input id="goalStart" type="number" inputmode="decimal" placeholder="Start">
+        <span style="color:var(--l3)">→</span>
+        <input id="goalTarget" type="number" inputmode="decimal" placeholder="Goal">
+        <button class="btn tinted sm" id="goalSave">Save</button>
+      </div>
     </div>
+    </details>
+    <!-- Base activity: set-once occupation/lifestyle level (sedentary → heavy labour). Tucked in a fold since it
+         rarely changes; sets a smart cardio-goal default + shows the week's baseline (physical-activity-paradox caveat). -->
+    <details class="mefold" id="baseActFold">
+      <summary id="baseActSummary">Daily activity</summary>
+      <p class="levelcap" id="baseActIntro" style="margin:0 0 10px;">How active is a typical week for you — job, study and getting around — before any training?</p>
+      <div class="chips wrap one" id="baseActChips"></div>
+      <div class="otherprev" id="baseActStat" style="display:none;"></div>
+      <div class="levelcap" id="baseActHint"></div>
+      <div class="actcite" id="baseActCite" style="display:none;"></div>
+    </details>
+    </div>
+
+    <button class="btn tinted wide" id="meLearn"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>Learn: tips and research</button>
+
     <div id="setBody">
     <details class="setcard">
       <summary>
         <svg class="scicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
-        <span class="sctitle">Profile<span class="scsub"> — body &amp; goals</span></span>
+        <span class="sctitle">Profile<span class="scsub"> — name &amp; body</span></span>
       </summary>
       <div class="scbody">
-        <div id="goalHomeSettings"></div>
         <div class="merow">
           <label>Name</label>
           <div class="meinput"><input id="nameIn" type="text" autocapitalize="words" autocomplete="given-name" placeholder="—" style="width:120px;text-align:right;"></div>
@@ -445,48 +471,6 @@
       </div>
     </details>
     </div><!-- /setBody -->
-
-    <div class="mezone" id="meDiscZone" style="display:none;">Discover</div>
-    <div class="discwrap" id="meDiscover" style="display:none;"></div>
-    <div class="discdots" id="meDiscDots" style="display:none;"></div>
-
-    <div class="mezone">History</div>
-    <div class="igroup">
-    <!-- Stars & achievements: the year row sits above the milestone grid (the sky card is at the top of Me).
-         Built by renderStars() / renderAchievements(); stars switched off hides the top and renames the fold. -->
-    <details class="mefold" id="starFold">
-      <summary id="starFoldT">Stars &amp; achievements</summary>
-      <div id="starTop">
-        <div class="staryear" id="starYear" hidden></div>
-      </div>
-      <button type="button" class="starsoff" id="starOff" hidden>Week stars are off · Show them</button>
-      <div class="achgrid" id="achGrid"></div>
-    </details>
-
-    <details class="mefold">
-      <summary>Training calendar</summary>
-      <div class="calcap" id="calCap"></div>
-      <div class="caldow" id="calDow"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span><span class="calstar" aria-hidden="true"></span></div>
-      <div class="calgrid" id="calGrid"></div>
-    </details>
-
-    <!-- Base activity: set-once occupation/lifestyle level (sedentary → heavy labour). Tucked in a fold since it
-         rarely changes; sets a smart cardio-goal default + shows the week's baseline (physical-activity-paradox caveat). -->
-    <details class="mefold" id="baseActFold">
-      <summary id="baseActSummary">Daily activity</summary>
-      <p class="levelcap" id="baseActIntro" style="margin:0 0 10px;">How active is a typical week for you — job, study and getting around — before any training?</p>
-      <div class="chips wrap one" id="baseActChips"></div>
-      <div class="otherprev" id="baseActStat" style="display:none;"></div>
-      <div class="levelcap" id="baseActHint"></div>
-      <div class="actcite" id="baseActCite" style="display:none;"></div>
-    </details>
-    </div><!-- /igroup -->
-
-    <div class="mezone">More</div>
-    <div class="btnpair">
-      <button class="btn tinted" id="meOther"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-7 4 14 2.5-7H21"/></svg>Other training</button>
-      <button class="btn tinted" id="meLearn"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>Learn</button>
-    </div>
 
     <div id="setMisc">
 
@@ -1295,6 +1279,9 @@
   <div class="sheethdr"><span class="t">Learn</span><button class="btn plain sm" id="libClose">Done</button></div>
   <div class="sheetsearch"><input id="libSearch" type="search" placeholder="Search advice…" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false"></div>
   <div class="sheetbody">
+    <div class="ed-label" id="meDiscZone" style="display:none;">Using Yalla</div>
+    <div class="discwrap" id="meDiscover" style="display:none;"></div>
+    <div class="discdots" id="meDiscDots" style="display:none;"></div>
     <p class="sheetintro">Every piece of coaching advice in Yalla, with the research behind it. Tap any card to open the study.</p>
     <div class="seg wrap" id="libChips" aria-label="Category" style="margin-bottom:14px;"></div>
     <div id="libList"></div>
