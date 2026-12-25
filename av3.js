@@ -567,7 +567,7 @@ const AV3=(function(){
     else if(I.wt<1){ I.wt=Math.min(1,I.wt+dt/I.wDur); I.w=I.wFrom+(I.wTo-I.wFrom)*ss(I.wt); }
     else if(I.step<0&&(I.hold-=dt)<=0){
       // fully on one leg: perhaps step with the free foot first
-      if(Math.abs(I.w)>.99&&rnd()<.55){ const fi=I.w>0?1:0,b=I.base[fi],f=I.feet[fi],s=H/170; f.from=f.p.slice(); f.to=[b.p[0]+(rnd()-.5)*4*s,b.p[1],b.p[2]+(rnd()-.5)*6*s]; f.fy=f.yaw; f.ty=b.yaw+(rnd()-.5)*10; f.t=0; I.step=fi; I.steps++; I.hold=.6+rnd()*1.2; }
+      if(Math.abs(I.w)>.99&&!(hitL&&hitL.kind==="leg")&&rnd()<.55){ const fi=I.w>0?1:0,b=I.base[fi],f=I.feet[fi],s=H/170; f.from=f.p.slice(); f.to=[b.p[0]+(rnd()-.5)*4*s,b.p[1],b.p[2]+(rnd()-.5)*6*s]; f.fy=f.yaw; f.ty=b.yaw+(rnd()-.5)*10; f.t=0; I.step=fi; I.steps++; I.hold=.6+rnd()*1.2; }
       else { const opts=[-1,-.45,0,.45,1].filter(x=>Math.abs(x-I.w)>.3); I.wFrom=I.w; I.wTo=opts[Math.floor(rnd()*opts.length)]; I.wt=0; I.wDur=1.1+rnd()*.9; I.hold=1.5+rnd()*3.5; } }
     // a step: the free foot lifts about 4 cm, moves and sets down flat over half a second
     if(I.step>=0&&!I.pose){ const f=I.feet[I.step]; f.t=Math.min(1,f.t+dt/.6); const e=mj(f.t),lift=bump(f.t)*4*H/170;
@@ -1675,7 +1675,9 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
       give("spine_02",2+5*inw*w); give("clavicle_"+sd,3*w*free); give("upperarm_"+sd,(h.zone==="arm"?15:11)*w*free); if(h.zone!=="arm") bend((h.zone==="hand"?20:14)*Math.max(0,w2)*free); if(h.zone==="hand") give("hand_"+sd,22*w2*free); }
     else if(h.kind==="head"){ give("neck_01",5*w); give("Head",10*w); }
     else if(h.kind==="trunk"){ const y=h.q[1]; ["spine_01","spine_02","spine_03"].forEach((n,i)=>{ const j=jp(J0,bi[n])[1]; give(n,[4.6,5,5.4][i]*(i?w2*.4+w*.6:w)*ss((y-j)/(.05*H)+.6)); }); if(h.zone==="shoulder") give("clavicle_"+sd,6*w); h.sway=ss((jp(J0,bi.spine_02)[1]-y)/(.1*H))*3.4*w; }
-    if(h.kind!=="leg") return 0; h.sway=h.zone==="thigh"?1.8*w:0; if(h.zone==="shin"||h.zone==="foot") h.lift=Math.sin(Math.PI*Math.min(1,e/.75)); return Math.sin(Math.PI*Math.min(1,e/.9)); }
+    if(h.kind!=="leg") return 0; h.held??=idl.step>=0&&idl.step!==(h.side==="l"?0:1); if(h.held) return 0;   // (the leg that stands while the other one steps: the weight has nowhere to go)
+    if(p&&!p.act) h.fade=Math.min(h.fade??1,1-ss(p.e/.28)); const k=h.fade??1;   // (a pose moves the weight itself: the give is over before its first foot leaves the floor)
+    h.sway=h.zone==="thigh"?1.8*w*k:0; if(h.zone==="shin"||h.zone==="foot") h.lift=k*Math.sin(Math.PI*Math.min(1,e/.75)); return k*Math.sin(Math.PI*Math.min(1,e/.9)); }
   // the button's steps: a standing body is enlarged about the chest, a movement about the middle of the card
   function zstep(){ const v=vzTo||vz,z=znext(v.z),k=v.z>1?z/v.z:1; zset(z===1?{z:1,x:0,y:0}:v.z>1?{z,x:v.x*k,y:v.y*k}:{z,x:0,y:figVB||zm<.999?0:-.4*z},true); }
   function setPick(r){ pick=r; C=colors(); upC(); kick(); onPick&&onPick(pick?NAMES[pick]:null); }
