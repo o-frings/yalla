@@ -14,7 +14,7 @@ await pg.evaluate(()=>openInfo('Romanian Deadlift')); ok('the exercise shows in 
 await pg.evaluate(c=>{ const cur=document.querySelector(c); cvs.forEach((x,k)=>{ if(k!==cur) x.loseContext(); }); },cv); await pg.waitForTimeout(400);
 ok('a canvas elsewhere losing its context leaves the exercise alone', await pg.evaluate(c=>[cvs.size>1,AV3._on(document.querySelector(c))].join(),cv)==='true,true');
 await pg.evaluate(()=>{ AV3.zoom(2); AV3._setYaw(1.2); }); await pg.waitForFunction(()=>Math.abs(AV3._state().zoom.z-2)<.01,null,{timeout:20000});
-await pg.evaluate(c=>cvs.get(document.querySelector(c)).loseContext(),cv); await pg.waitForTimeout(400); const off=await pg.evaluate(c=>AV3._on(document.querySelector(c)),cv);
+await pg.evaluate(c=>cvs.get(document.querySelector(c)).loseContext(),cv); const off=await pg.waitForFunction(c=>!AV3._on(document.querySelector(c)),cv,{timeout:20000}).then(()=>false,()=>true);
 await pg.evaluate(c=>cvs.get(document.querySelector(c)).restoreContext(),cv); const re=await on(), st=await pg.evaluate(()=>{ const z=AV3._state(); return {z:z.zoom.z,yaw:z.yaw,b:document.querySelector('#infoFig .zoombtn').textContent}; });
 ok('lost on screen: drawn again from the same side and at the same zoom', !off&&re&&Math.abs(st.z-2)<.01&&Math.abs(st.yaw-1.2)<.05&&st.b==='2×', {off,re,st});
 const ink=await inks(); ok('and there is a figure on it', ink>.02, ink);
