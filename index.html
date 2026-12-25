@@ -127,6 +127,9 @@
   </div>
 </div>
 
+<!-- no training before a doctor has looked at it (hsHold): above every mode -->
+<div class="daynote hsnote" id="hsNote" role="alert" hidden></div>
+
 <div id="strengthWrap">
 <!-- WORKOUT -->
 <div class="utabs" id="seg"></div>
@@ -316,6 +319,10 @@
       </div>
     </div>
 
+    <!-- Healthspan: what would help most for the years ahead; tap opens the page (health.js) -->
+    <div class="mezone">Healthspan</div>
+    <div class="panel tap" id="hsCard" role="button" tabindex="0" aria-label="Open healthspan"><div class="tsum hscard"><div class="tsum-main"><div class="tsum-stat" id="hsStat"></div><div class="tsum-cap" id="hsCap"></div></div><span class="tsum-chev">›</span></div></div>
+
     <div class="mezone">Body</div>
     <div class="panel" id="bodyCard">
     <div class="row" style="justify-content:space-between; align-items:flex-end;">
@@ -377,12 +384,12 @@
       </div>
     </details>
 
-    <div class="ed-label">What's slowing progress?</div>
+    <div id="insightZone"><div class="ed-label">What's slowing progress?</div>
     <div class="insight" id="progInsight"></div>
     <details class="hsrc" id="progSrcBox" style="display:none;">
       <summary>Sources</summary>
       <ul id="progSrc"></ul>
-    </details>
+    </details></div>
 
 
     <div class="mezone">You</div>
@@ -1271,6 +1278,14 @@
   <div class="grabber"></div>
   <div class="sheethdr"><span class="t">Measurements</span><button class="btn plain sm" id="measureClose">Done</button></div>
   <div class="sheetbody" id="measureBody"></div>
+</div>
+
+<!-- HEALTHSPAN SHEET: filled by health.js -->
+<div class="scrim" id="scrimHealth"></div>
+<div class="sheet detailsheet" id="sheetHealth">
+  <div class="grabber"></div>
+  <div class="sheethdr"><span class="t">Healthspan</span><button class="btn plain sm" id="healthClose">Done</button></div>
+  <div class="sheetbody" id="healthBody"></div>
 </div>
 
 <!-- LEARN / COACH LIBRARY SHEET -->

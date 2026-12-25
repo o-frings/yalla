@@ -1478,8 +1478,9 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
     [["p",3],["n",3],["a",1],["c",3]].forEach(([a,z])=>{ gl.bindBuffer(gl.ARRAY_BUFFER,SB[a]); gl.enableVertexAttribArray(SA[a]); gl.vertexAttribPointer(SA[a],z,gl.FLOAT,false,0,0); }); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,SB.ix);
     gl.colorMask(false,false,false,false); gl.drawElements(gl.TRIANGLES,K.ix.length,gl.UNSIGNED_SHORT,0); gl.colorMask(true,true,true,true);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA); gl.depthFunc(gl.LEQUAL); gl.drawElements(gl.TRIANGLES,K.ix.length,gl.UNSIGNED_SHORT,0); gl.disable(gl.BLEND); gl.depthFunc(gl.LESS); gl.disableVertexAttribArray(SA.a); gl.disableVertexAttribArray(SA.c); }
+  let lostCv=null; const gone=()=>!!gl&&gl.isContextLost();   // lostCv: the canvas whose context went while it was on show
   function sh(type,src){ const s=gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s); if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
-  function init(canvas){ const g=canvas.getContext("webgl",{antialias:true,alpha:true,premultipliedAlpha:true})||canvas.getContext("experimental-webgl"); if(!g) return false; gl=g; cv=canvas; pprog=null; mprog=null; MB=null; sprog=null; SB=null; dprog=null; DB=null; derivs=!!g.getExtension("OES_standard_derivatives"); B.ix=null;   // a new context: the equipment's shader is built again on it
+  function init(canvas){ const g=canvas.getContext("webgl",{antialias:true,alpha:true,premultipliedAlpha:true})||canvas.getContext("experimental-webgl"); if(!g) return false; gl=g; cv=canvas; SH=null; pprog=null; mprog=null; MB=null; sprog=null; SB=null; dprog=null; DB=null; derivs=!!g.getExtension("OES_standard_derivatives"); B.ix=null;   // a new context: the equipment's shader is built again on it
     prog=gl.createProgram(); gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS)); gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS)); gl.linkProgram(prog); gl.useProgram(prog);
     ["PV","R","O","bc","eye","dk","tap","tapc"].forEach(u=>{ U[u]=gl.getUniformLocation(prog,u); }); ["p","n","c","gf"].forEach(a=>{ A[a]=gl.getAttribLocation(prog,a); B[a]=gl.createBuffer(); }); gl.enable(gl.DEPTH_TEST); return true; }
   function upload(name,arr){ gl.bindBuffer(gl.ARRAY_BUFFER,B[name]); gl.bufferData(gl.ARRAY_BUFFER,arr,gl.DYNAMIC_DRAW); }
@@ -1525,7 +1526,8 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
     let D=300,ox=0,oy=0; for(let it=0;it<14;it++){ let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; Q2.forEach(([x,y,z,rx,ry])=>{ const g=f/Math.max(20,D-z); x0=Math.min(x0,(x-rx-ox)*g/asp); x1=Math.max(x1,(x+rx-ox)*g/asp); y0=Math.min(y0,(y-ry-oy)*g); y1=Math.max(y1,(y+ry-oy)*g); });
       ox+=(x0+x1)/2*D*asp/f; oy+=(y0+y1)/2*D/f; D*=.25+.75*Math.max((x1-x0)/2/mx,(y1-y0)/2/my); }
     fitK=key; return fitV={D,ox,oy}; }
-  function draw(){ if(!gl||!P||!cv.isConnected) return; const dpr=Math.min(2,window.devicePixelRatio||1),w=Math.round(cv.clientWidth*dpr),h=Math.round(cv.clientHeight*dpr); if(!w||!h) return;
+  function draw(){ if(gone()) return; try{ paint(); }catch(e){ if(!gone()) throw e; } }   // the context can go between two calls: that frame is skipped
+  function paint(){ if(!gl||!P||!cv.isConnected) return; const dpr=Math.min(2,window.devicePixelRatio||1),w=Math.round(cv.clientWidth*dpr),h=Math.round(cv.clientHeight*dpr); if(!w||!h) return;
     if(cv.width!==w||cv.height!==h){ cv.width=w; cv.height=h; }
     gl.viewport(0,0,w,h); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     const v=view(),pm=figVB?propMesh():null,dk=isDark(); drawFloor(v,pm,dk,w,h); gl.useProgram(prog); gl.uniform3fv(U.eye,new Float32Array(v.eye)); gl.uniform1f(U.dk,dk?1:0); gl.uniformMatrix4fv(U.PV,false,new Float32Array(v.PV)); gl.uniformMatrix3fv(U.R,false,new Float32Array(rot())); gl.uniform3fv(U.O,new Float32Array(ctrNow()));
@@ -1622,8 +1624,10 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
       lastTap=0; poke(hit); setPick(hit>0&&hit!==HEAD&&pick!==hit?hit:0); });
     canvas.addEventListener("pointercancel",()=>{ down=null; });
     canvas.addEventListener("click",e=>e.stopPropagation());
-    canvas.addEventListener("webglcontextlost",e=>{ e.preventDefault(); gl=null; cv=null; shapeKey=""; });
-    canvas.addEventListener("webglcontextrestored",()=>{ onLost&&onLost(); });
+    // (the system may take the drawing context away at any time: only the canvas on show matters, and it is drawn again when
+    // the context is back)
+    canvas.addEventListener("webglcontextlost",e=>{ e.preventDefault(); if(canvas!==cv) return; lostCv=canvas; gl=null; cv=null; shapeKey=""; });
+    canvas.addEventListener("webglcontextrestored",()=>{ if(canvas===lostCv) onLost&&onLost(); });
     if(window.IntersectionObserver) new IntersectionObserver(es=>{ es.forEach(en=>{ if(en.target===cv){ visible=en.isIntersecting; if(visible) kick(); } }); }).observe(canvas);
     document.addEventListener("visibilitychange",()=>{ if(!document.hidden) kick(); }); }
   // what each face is: a muscle region, or the head (the head bone), for picking
@@ -1632,19 +1636,25 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
     const code=new Uint8Array(nDraw); for(let f=0;f<nt;f++){ let h=0; for(let k=0;k<3;k++) if(hd.has(mdl.wi[4*t[3*f+k]])) h++; const c=h>=2?HEAD:0; code[3*f]=code[3*f+1]=code[3*f+2]=c; }
     const st=new Float32Array(2*nDraw); for(let i=0;i<2*nDraw;i+=2){ st[i]=mdl.st[i]/100; st[i+1]=mdl.st[i+1]/1000; }
     part={code,st}; }
+  // the context for a canvas: at once, or, where the system has just taken it away, as soon as it is back. False when another
+  // canvas has been asked for in the meantime
+  function begin(canvas){ let ok=false; try{ ok=init(canvas); }catch(e){ if(!gone()) throw e; } if(gone()){ gl=null; cv=null; lostCv=canvas; return false; } if(!ok) throw new Error("webgl"); lostCv=null; return true; }
+  async function again(canvas){ const me=asked; for(let i=0;i<40;i++){ await new Promise(r=>setTimeout(r,100)); if(me!==asked) return false; if(begin(canvas)) return true; } throw new Error("webgl"); }
+  let asked=0, seen=null;   // asked: counts the requests for a context; seen: the canvas and zoom button whose view is set up
   // draws the body on a canvas; later calls reshape, re-dress or recolour only what changed. body: see shape(); tints:
   // {group: share of the weekly target}
   // opts.onTap(group or null): taps on this canvas go there instead of poking (drags still turn the body)
   // opts.zoom: the button that shows and changes the zoom; with it the canvas can be zoomed
   async function show(canvas,body,tints,cb,lost,opts){ onPick=cb; onLost=lost; if(opts&&opts.onTap) taps.set(canvas,opts.onTap); else taps.delete(canvas); const zb=opts&&opts.zoom||null; if(zb){ zoomed.add(canvas); zb.onclick=e=>{ e.stopPropagation(); if(cv===canvas) zstep(); }; } else zoomed.delete(canvas); await load();
-    if(cv!==canvas||zbtn!==zb){ zbtn=zb; vz={z:1,x:0,y:0}; vzTo=null; canvas.style.touchAction=""; zlabel(zb,1); }
-    if(cv!==canvas||!gl){ if(!init(canvas)) throw new Error("webgl"); if(!bound.has(canvas)){ bind(canvas); bound.add(canvas); } shapeKey=""; lookKey=""; pick=0; yaw=Y0; yawTo=null; visible=true; if(!reduce()) t0=performance.now(); }
-    const fig=opts&&opts.fig||null; if(fig!==figSrc){ figSrc=fig; figProps=[]; figFault=""; figVB=fig?fig.vb:null; if(fig){ yaw=fig.yaw; pitch=.08; t0=0; vyaw=0; zm=zmTo=1; } }
+    const back=!cv&&lostCv===canvas&&!!seen&&seen[0]===canvas&&seen[1]===zb, y0=yaw, p0=pitch; seen=null;   // back: this view's context was lost, so it goes on from the same side and zoom
+    if(cv!==canvas&&!back||zbtn!==zb){ zbtn=zb; vz={z:1,x:0,y:0}; vzTo=null; canvas.style.touchAction=""; zlabel(zb,1); } else if(back) zlabel(zb,(vzTo||vz).z);
+    if(cv!==canvas||!gl){ if(!bound.has(canvas)){ bind(canvas); bound.add(canvas); } asked++; if(!begin(canvas)&&!await again(canvas)) return; shapeKey=""; lookKey=""; pick=0; visible=true; if(!back){ yaw=Y0; yawTo=null; if(!reduce()) t0=performance.now(); } }
+    const fig=opts&&opts.fig||null; if(fig!==figSrc){ figSrc=fig; figProps=[]; figFault=""; figVB=fig?fig.vb:null; if(fig){ yaw=back?y0:fig.yaw; pitch=back?p0:.08; t0=0; vyaw=0; zm=zmTo=1; } }
     look={sex:body.sex,tone:(body.hair||{}).tone}; setSkin(body.skin!=null?body.skin:SKIN.std); const key=JSON.stringify(Object.assign({},body,{skin:0}));   // (the skin's transparency changes no shape)
     calm=!!(opts&&opts.calm);
     if(key!==shapeKey){ shapeKey=key; Q=shape(body); lean=leanOf(body); leanB={f:body.est&&body.est.fat!=null?+body.est.fat:body.sex==="f"?24:16,w:body.sex==="f"}; weld(); FLEX=flexOffsets(); assemble(); if(!calm) idl=null; }
     if(!idl||key!==idl.key){ if(idl&&calm) idleKeep(idl); else idleReset(); idl.key=key; }
-    tint=tints||{}; pose(clock); C=colors(); upC(); kick(); }
+    tint=tints||{}; pose(clock); C=colors(); upC(); seen=[canvas,zb]; kick(); }
   // ---- exercise figures on the avatar: FIG's joints for the moment of the rep (FIG.pose3, in the avatar's frame: x the
   // person's left, y up, z forward, cm, the floor at 0) drive the skeleton. The trunk turns as one piece so its
   // hips-to-shoulders line and its front match FIG's and moves so the hips are where FIG has them; the legs then reach

@@ -6,7 +6,7 @@ import {
   curWk, deriveKey, drawConstellation, esc, exerciseLibrary, fmtKg, freeMode, gatherData, goAccount, isOnline,
   lastWorkoutTs, lgFreshCalib, openProfile, openSheet, ovGreeting, processPendingAdd, recordAvatars, renderAll,
   renderFriends, renderMeProfile, renderPresenceRail, renderShareSeg, renderStarsEverywhere, rot, rotKeep, seedStars,
-  setMeasures, set_PresenceTimer, skyProgress, starCopy, starLateBackfill, starOwnBackfill, starSeedWk, starWeekId,
+  setMeasures, setHealth, set_PresenceTimer, skyProgress, starCopy, starLateBackfill, starOwnBackfill, starSeedWk, starWeekId,
   startPresence, statusAvatar, swaps, syncSelfAvatar, tmrElapsed, toast, topSet, weekRings
 } from "./app.js";
 // ================= storage (Claude window.storage, else localStorage, else memory) =================
@@ -380,7 +380,7 @@ async function _cloudReconcile(){
   if(foreign){
     try{ const pre=await gatherData(); if(pre) await _localSet("_preSync", {t:Date.now(), owner:prevOwner, data:pre}); }catch(e){}
     for(const k of CLOUD_KEYS) await _localSet(k, null);
-    setMeasures([]);
+    setMeasures([]); setHealth(null); await _localSet("health", null);   // device-only, so it is not in CLOUD_KEYS
     for(const k of Object.keys(settings)) delete settings[k]; Object.assign(settings, JSON.parse(SETTINGS_DEFAULT));   // the old owner's record stays out of memory too (same object: pending pushes hold it)
     _syncMeta={};
     toast("Signed in as a different account — this device now shows that account's data.", true);

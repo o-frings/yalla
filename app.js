@@ -22,6 +22,7 @@ import {
 } from "./sync.js";
 import { AV3 } from "./av3.js";
 import { FIG } from "./fig.js";
+import { PUSH, access, pressure, recommend } from "./hsmodel.js";
 // list and picker state only the app changes:
 let equipLevel="gym";
 let _noRise=false;
@@ -331,7 +332,7 @@ async function init(){
   setBw((await sget("bodyweight")) || []);
   setHist((await sget("history")) || {});
   setExtlog((await sget("extlog")) || []);
-  measures=(await sget("measures")) || [];
+  measures=(await sget("measures")) || []; health=await sget("health");
   draft = (await sget("draft")) || {};
   setLedger((await sget("predledger")) || []); setCalib((await sget("calib")) || lgFreshCalib());
   ledgerTick(false);   // score any forecasts whose horizon completed while the app was closed (no emission)
@@ -994,6 +995,7 @@ function ovWhy(rows, list){ const v=feelToday(), out=[];
 // what today's card shows: {kind, title, list, why, mt (sets per muscle for the body), mins, chips}
 function ovToday(){ const surprise=!!settings.surprise, fd=draft["free"]||null, w=activePlan()&&activePlan().workouts[curWk], next=w?w.name:"", mt={};
   const add=(name,s)=>muscleFor(name).forEach((g,i)=>{ mt[g]=(mt[g]||0)+s*(i?.5:1); });
+  const hold=hsHold(); if(hold) return Object.assign({ kind:"hold", list:[], mt },hold);
   if(sessionUnderway()){ let done=0,n=0; document.querySelectorAll("#exlist .group[data-ex]").forEach(g=>{ g.querySelectorAll(".setrow:not(.warm)").forEach(r=>{ n++; if(setRowDone(r,g.dataset.ex)) done++; }); const k=g.querySelectorAll(".setrow.done").length; if(k) add(g.dataset.ex,k); }); if(!done) document.querySelectorAll("#exlist .group[data-ex]").forEach(g=>add(g.dataset.ex,2));   // nothing done yet: what is coming
     const mins=Math.floor(tmrElapsed()/60);
     return { kind:"on", title:freeMode ? (fd&&fd.name)||"Free workout" : next||"Workout", list:[], why:(mins<1?"Just started":mins+" min in")+", "+done+" of "+n+" sets done.", mt }; }
@@ -1015,6 +1017,7 @@ function ovTodayHTML(T){ const all=_ovAll||T.list.length<=4, show=all?T.list:T.l
   if(T.kind==="plan"){ h+='<button class="btn wide" type="button" data-h="start">Start'+(T.mins?' · '+T.mins+' min':'')+'</button><div class="hchips">'
       +(T.surprise?'':shortOn()?chip("full","All "+T.full+" min"):T.full>SHORT_MIN+5&&T.rows>SHORT_N?chip("short",SHORT_MIN+" min"):'')+(off>=2?chip("home","At home"):'')+chip("cardio","Cardio")+chip("rest","Rest today")+'</div>'; }
   else if(T.kind==="on") h+='<button class="btn wide" type="button" data-h="go">Carry on</button>';
+  else if(T.kind==="hold") h+='<button class="btn wide" type="button" data-h="health">'+esc(T.btn)+'</button>';
   else if(T.kind==="none") h+='<button class="btn wide" type="button" data-h="build">Build a plan</button>';
   else h+='<div class="hchips">'+(T.kind==="rest"?chip("train","Train after all"):'')+chip("cardio","Log cardio")+'</div>';
   return h+'</div>'; }
@@ -1023,12 +1026,12 @@ function ovTodayHTML(T){ const all=_ovAll||T.list.length<=4, show=all?T.list:T.l
 function weekSoFar(){ return Math.max(1/1440, (Date.now()-starWeekRange(starWeekId())[0])/86400000); }   // days since Monday 00:00
 function weekSessions(){ const r=starWeekRange(starWeekId()), m=starDayMap(r[0],r[1]); let c=0; Object.keys(m).forEach(k=>{ c+=Math.min(1,m[k].s/QUALIFY_SETS); }); return Math.floor(c*10+1e-6)/10; }
 function weekSessTarget(){ return Math.max(1,Math.min(6,Math.round(planSessionsPerWeek(activePlan()))||3)); }
-function weekCardio(){ const from=starWeekRange(starWeekId())[0], T=cardioTargetMins(), r5=x=>Math.max(5,Math.round(x/5)*5), hardT=r5(T*.13); let easy=0,hard=0;
-  cardioList().forEach(e=>{ if(e.d<from) return; const m=cardioMinsOf(e)*cardioFracOf(e); if(e.zone==="z3"||e.zone==="z4"||e.zone==="z5") hard+=m; else easy+=m; });
+function weekCardio(){ const from=starWeekRange(starWeekId())[0], T=cardioTargetMins(), r5=x=>Math.max(5,Math.round(x/5)*5), hardT=hsAccess().noHard?0:r5(T*.13); let easy=0,hard=0;   // hard efforts closed: the whole target is easy minutes
+  cardioList().forEach(e=>{ if(e.d<from) return; const m=cardioMinsOf(e)*cardioFracOf(e); if(hardT && (e.zone==="z3"||e.zone==="z4"||e.zone==="z5")) hard+=m; else easy+=m; });
   return { easy:Math.round(easy), hard:Math.round(hard), easyT:r5(T-hardT*1.9), hardT }; }
 function ovWeekHTML(){ const c=weekCardio(), left=7-Math.floor(weekSoFar()), row=(k,l,v,t,u)=>'<button class="hbar" type="button" data-h="'+k+'"><span>'+l+'</span><i><b style="width:'+Math.min(100,Math.round(v/t*100))+'%"></b></i><em>'+v+' / '+t+u+'</em></button>';
   return '<div class="ed-label edrow">This week<span class="edmeta">'+(left<=1?'last day':left+' days left')+'</span></div><div class="group"><div class="pad hweek">'
-    +row("wk","Strength",weekSessions(),weekSessTarget(),"")+row("cd","Easy cardio",c.easy,c.easyT," min")+row("cd","Hard cardio",c.hard,c.hardT," min")+'</div></div>'; }
+    +row("wk","Strength",weekSessions(),weekSessTarget(),"")+row("cd","Easy cardio",c.easy,c.easyT," min")+(c.hardT?row("cd","Hard cardio",c.hard,c.hardT," min"):"")+'</div></div>'; }
 // ---- best next step: one thing that would help most, with a button that does it. "Not now" puts it away for a week and
 // brings the next one. Each step: {id, u (urgency), t, s, btn, go()}; go() may return how to undo it. ----
 function ovAddMove(name, wk){ const e={ n:name, t:"3 × 8–12", s:3 }; wk.ex.push(e); sset("plans",plans); planTouched(); return ()=>{ const i=wk.ex.indexOf(e); if(i>=0) wk.ex.splice(i,1); sset("plans",plans); planTouched(); }; }
@@ -1037,8 +1040,11 @@ function ovSteps(){ const out=[], push=(id,u,t,s,btn,go,o)=>out.push(Object.assi
   if(!settings.objective) push("goal",100,"Choose your goal","Every session then counts toward it.","Choose",()=>ovAct("objective"));
   if((settings.sinceDeload||0)>=DELOAD_AT && !easyWeek()) push("easy",95,"Take an easy week","The same weights, about 40% fewer sets. "+settings.sinceDeload+" sessions since the last one.","Start",startEasyWeek,{ did:"Easy week on for seven days" });
   if(cloudAvailable() && !cloudReady()) push("account",60,"Sign in","Your log is then safe if this phone is lost.","Sign in",()=>ovAct("account"));
-  if(settings.goalTarget==null || settings.heightCm==null || !settings.sex) push("body",55,"Add your height, weight and goal","For your body, your weight trend and your calories.","Add",()=>ovAct("body"));
-  if(w && w.ex && logged && !freeMode){ const perWk=sessionCredit(28)/Math.min(4,Math.max(1,histSpanWeeks())), want=weekSessTarget(), often=perWk>=want*.7, span=histSpanWeeks()>=3;
+  const H=hsData(), acc=access((health||{}).q,H), rec=recommend((health||{}).q,H);
+  if(hsHold()) return out;   // no training advice before a doctor has looked at it
+  const start=acc.needsClearance&&!acc.regular;   // ill and new to exercise: nothing new without a doctor
+  if((settings.goalTarget==null || settings.heightCm==null || !settings.sex) && !hsHide()) push("body",55,"Add your height, weight and goal","For your body, your weight trend and your calories.","Add",()=>ovAct("body"));
+  if(w && w.ex && logged && !freeMode && !start){ const perWk=sessionCredit(28)/Math.min(4,Math.max(1,histSpanWeeks())), want=weekSessTarget(), often=perWk>=want*.7, span=histSpanWeeks()>=3;
     if(span && !often && !shortOn() && !sessionUnderway() && !sessionToday() && w.ex.length>SHORT_N) push("short",70,"Try a "+SHORT_MIN+"-minute session today","About "+round1(perWk)+" of "+want+" sessions a week lately. Short ones keep the habit and most of the gains.","Use it",()=>{ setShort(true); return ()=>setShort(false); },{ did:"Today is a "+SHORT_MIN+"-minute session" });
     if(span && often){ const wk=weeklyEquiv(muscleVolume(28,"sets").totals,28), under=ovUnderMuscles().sort((a,b)=>(wk[a]||0)-(wk[b]||0));
       for(const g of under){ const x=suggestAdd(g).find(n=>allowsAt(n,equipLevel)); if(!x) continue; push("mus:"+g,45+Math.round(45*(1-(wk[g]||0)/WEEKLY_SET_MIN)),"Add "+x+" to "+w.name,g+": "+(wk[g]?round1(wk[g])+" sets a week lately":"no sets lately")+"; "+WEEKLY_SET_MIN+" or more a week make it grow.","Add",()=>ovAddMove(x,w),{ did:"Added "+x+" to "+w.name }); break; } }
@@ -1047,13 +1053,15 @@ function ovSteps(){ const out=[], push=(id,u,t,s,btn,go,o)=>out.push(Object.assi
       for(let i=w.ex.length-1;i>1;i--){ const e=w.ex[i]; if(e.rot&&e.rot.length>1) continue; const x=rotationPool(e.n,equipLevel,activeInjuries(),settings.exp||"intermediate",taken)[1]; if(!x) continue;
         push("fresh",30,"Swap "+e.n+" for "+x,"The same muscle from a new angle, after "+Math.floor((Date.now()-settings.planStartAt)/(7*86400000))+" weeks on this plan.","Swap",()=>{ const was=e.n, at=settings.planStartAt; e.n=x; settings.planStartAt=Date.now(); sset("plans",plans); sset("settings",settings); planTouched(); return ()=>{ e.n=was; settings.planStartAt=at; sset("plans",plans); sset("settings",settings); planTouched(); }; },{ did:x+" is in "+w.name }); break; } } }
   const c=weekCardio(); if(logged && left<=4){ const behind=1-c.easy/c.easyT, inWk=!freeMode&&w&&sessCardio().length;
-    if(c.hard<c.hardT*.5 && !activeInjuries().length) push("hard",42,"Fit in "+(c.hardT-c.hard)+" min of hard cardio",(c.hard?c.hard+" of "+c.hardT+" min":"None")+" so far this week. Intervals are the quickest way.","Log",()=>goCardio("z4",c.hardT-c.hard));
-    if(behind>.35){ const n=Math.min(40,Math.max(10,Math.round((c.easyT-c.easy)/Math.max(1,left-1)/5)*5)), act=usualCardio();
+    const iv=c.hard<c.hardT*.5&&rec.find(x=>x.id==="hard"); if(iv) push("hard",42,iv.t,iv.s,"Log",()=>goCardio("z4",iv.mins));   // built up over weeks, and only for whom hard efforts are open (hsmodel.js)
+    if(behind>.35 && !start){ const n=Math.min(40,Math.max(10,Math.round((c.easyT-c.easy)/Math.max(1,left-1)/5)*5)), act=usualCardio();
       if(w && !freeMode && !inWk && !sessionToday()) push("easycd",40+Math.round(10*behind),"Finish "+w.name+" with "+act.toLowerCase(),c.easy+" of "+c.easyT+" easy minutes so far. About "+n+" min would do.","Add",()=>{ cdEdit(L=>{ L.push({ n:act, end:1 }); }); return ()=>cdEdit(L=>{ const i=L.map(x=>x.n).lastIndexOf(act); if(i>=0) L.splice(i,1); }); },{ did:act+" is at the end of "+w.name });
       else push("easycd",40+Math.round(10*behind),"Do "+n+" min of easy cardio",c.easy+" of "+c.easyT+" easy minutes so far this week.","Log",()=>goCardio("z2",n)); } }
-  if((settings.objective==="fatloss"||settings.objective==="muscle") && settings.goalTarget!=null){ const d=bw.length?daysSince(bw[bw.length-1].d):null;
+  // from the Healthspan page: the first thing there that this list does not cover already
+  rec.filter(x=>!["aerobic","strength","hard","easy"].includes(x.id) && (logged||x.doctor)).forEach(x=>push("hs:"+x.id,x.doctor?200+x.score:x.id==="ask"?50:30+Math.round(35*x.score),x.t,x.s,hsBtn(x)||"Open",()=>hsAct(x),x.act==="did"?{ did:"Noted: "+x.t.toLowerCase() }:null));
+  if((settings.objective==="fatloss"||settings.objective==="muscle") && settings.goalTarget!=null && !hsHide()){ const d=bw.length?daysSince(bw[bw.length-1].d):null;
     if(d==null || d>10) push("weight",d==null?40:35,"Weigh in",d==null?"Your first one starts the trend.":"The last one was "+d+" days ago.","Save",null,{ input:1 }); }
-  const skip=settings.stepSkip||{}; return out.filter(s=>!(skip[s.id]>Date.now()-7*86400000)).sort((a,b)=>b.u-a.u); }
+  const skip=Object.assign({},settings.stepSkip,(health||{}).skip); return out.filter(s=>!(skip[s.id]>Date.now()-7*86400000)).sort((a,b)=>b.u-a.u); }
 function usualCardio(){ const n={}; cardioList().slice(-12).forEach(e=>{ if((e.cat||"cardio")==="cardio" && actsInCat("cardio").some(a=>a.n===e.name)) n[e.name]=(n[e.name]||0)+1; }); return Object.keys(n).sort((a,b)=>n[b]-n[a])[0]||"Cycling"; }
 function goCardio(z, mins){ showTab("workout"); if(sessionUnderway()) return; cdZone=z||cdZone; cdActSel=usualCardio(); setTrainMode("cardio"); if(mins && $("cdMin")){ $("cdMin").placeholder=String(mins); } }
 function startEasyWeek(){ const was={ s:settings.sinceDeload, a:settings.deloadAt, n:settings.deloadsTaken||0 }; settings.easyUntil=new Date().setHours(0,0,0,0)+EASY_DAYS*86400000; settings.sinceDeload=0; settings.deloadAt=Date.now(); settings.deloadsTaken=was.n+1; if(settings.stars) delete settings.stars.deloadDueWk;
@@ -1061,8 +1069,9 @@ function startEasyWeek(){ const was={ s:settings.sinceDeload, a:settings.deloadA
 function ovStepHTML(){ let h='<div class="ed-label">Best next step</div><div class="group"><div class="pad hstep">';
   if(_stepDone) return h+'<p><b>'+esc(_stepDone.t)+'</b></p>'+(_stepDone.undo?'<button class="btn tinted sm" type="button" data-h="undo">Undo</button>':'')+'</div></div>';
   const s=_step=ovSteps()[0]||null; if(!s) return h+'<p>'+(Object.keys(hist).length?'<b>Nothing to fix</b><small>Your plan covers what you are after. Train, eat, sleep.</small>':'<b>Log your first session</b><small>From then on the advice here is about you.</small>')+'</p></div></div>';
-  return h+'<p><b>'+esc(s.t)+'</b><small>'+esc(s.s)+'</small></p>'+(s.input?'<input id="ovKg" type="number" inputmode="decimal" placeholder="kg" aria-label="Weight in kg">':'')+'<button class="btn tinted sm" type="button" data-h="step">'+esc(s.btn)+'</button><button class="hnot" type="button" data-h="skip">Not now</button></div></div>'; }
-function ovTipHTML(){ if(!currentTip) return "";
+  return h+'<p><b>'+esc(s.t)+'</b><small>'+esc(s.s)+'</small></p>'+(s.input?'<input id="ovKg" type="number" inputmode="decimal" placeholder="kg" aria-label="Weight in kg">':'')+'<button class="btn tinted sm" type="button" data-h="step">'+esc(s.btn)+'</button>'+'<button class="hnot" type="button" data-h="skip">Not now</button>'+'</div></div>'; }
+const HARD_TIPS=["vo2hiit","cardiopolar","vilpa"];   // tips that ask for hard efforts
+function ovTipHTML(){ if(!currentTip || (currentTip.cat==="nutrition"&&hsHide()) || (HARD_TIPS.includes(currentTip.id)&&hsAccess().noHard)) return "";
   // observational ('linked') tips are flagged "Linked in research"; causal ('do') tips "Backed by research"
   const linked=currentTip.tone==="linked", url=TIP_DOI[currentTip.id];
   const inner='<div class="pad"><div class="ovbig sm">'+(linked?'🌱':'💡')+' Did you know?</div>'
@@ -1078,9 +1087,9 @@ function renderOverview(){ const host=$("ovBody"); if(!host) return; _ovDay=toda
   const T=_ovT=ovToday(), v=feelToday(), box=homeFigBox();
   host.innerHTML=ovTodayHTML(T)
     +(T.kind==="plan" ? '<div class="ed-label">How recovered do you feel?</div><div class="hfeel" role="group" aria-label="How recovered do you feel?">'+FEEL_LBL.map(([k,l])=>'<button type="button" data-feel="'+k+'" aria-pressed="'+(v===k)+'">'+l+'</button>').join('')+'</div>' : '')
-    +ovWeekHTML()+ovStepHTML();
+    +(T.kind==="hold" ? "" : ovWeekHTML()+ovStepHTML());
   $("ovFig").replaceWith(box); renderHomeFig();
-  const more=$("ovMore"); if(more){ more.innerHTML=ovStarsHTML()+ovTipHTML(); const ll=$("ovLibLink"); if(ll) ll.onclick=e=>{ e.preventDefault(); e.stopPropagation(); openLibrary(); };   // sits inside the tip card's study link
+  const more=$("ovMore"); if(more){ more.innerHTML=ovStarsHTML()+(T.kind==="hold"?"":ovTipHTML()); const ll=$("ovLibLink"); if(ll) ll.onclick=e=>{ e.preventDefault(); e.stopPropagation(); openLibrary(); };   // sits inside the tip card's study link
     const os=$("ovStars"); if(os){ os.onclick=openStarsSheet; os.onkeydown=e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); openStarsSheet(); } }; } }
   if(settings.objective && !document.querySelector("#onboardWrap.show")) coach("swipe","Swipe left or right to move between your three pages — Overview, Workout and Me."); }
 // the body on Today's card, with today's muscles in colour (what was trained, once it is done). Its box outlives the card's
@@ -1104,12 +1113,56 @@ $("ovBody").addEventListener("click", e=>{ const f=e.target.closest("[data-feel]
   else if(k==="cardio") goCardio();
   else if(k==="rest"||k==="train"){ if(k==="rest") settings.restDay=todayKey(); else delete settings.restDay; sset("settings",settings); renderOverview(); }
   else if(k==="build") ovAct("build");
+  else if(k==="health") openHealth(_ovT.act);
   else if(k==="wk") openRingsDetail();
   else if(k==="cd") openCardioDetail();
-  else if(k==="skip"){ if(_step){ const s=settings.stepSkip=settings.stepSkip||{}; s[_step.id]=Date.now(); sset("settings",settings); } renderOverview(); }
+  else if(k==="skip"){ if(_step && /^hs:/.test(_step.id)) hsSave({ skip:Object.assign({},(health||{}).skip,{ [_step.id]:Date.now() }) });   // settings sync, health does not
+    else if(_step){ const s=settings.stepSkip=settings.stepSkip||{}; s[_step.id]=Date.now(); sset("settings",settings); } renderOverview(); }
   else if(k==="undo"){ const u=_stepDone&&_stepDone.undo; _stepDone=null; if(u) u(); renderOverview(); }
   else if(k==="step"&&_step){ const s=_step; if(s.input){ const kg=parseFloat($("ovKg").value); if(isNaN(kg)||kg<30||kg>250){ toast("Enter a valid weight"); return; } $("bwInput").value=kg; $("bwBtn").click(); renderOverview(); return; }
     const u=s.go(); if(s.did){ _stepDone={ t:s.did, undo:typeof u==="function"?u:null }; renderOverview(); } } });
+// ================= healthspan: the data for hsmodel.js, the card on Me, and the way into the page (health.js) =================
+// Every page that gives advice asks one of these three: hsHold (no training advice at all, and what to say instead), hsAccess().noHard
+// (no hard efforts), hsHide (nothing about losing or gaining weight).
+const hsAns=()=>((health||{}).q||{}).a||{}, hsHide=()=>!!(hsAns().hide||(hsAns().preg&&settings.sex!=="male")), hsAccess=()=>access((health||{}).q,hsData());
+function hsHold(){ const d=hsData(), st=access((health||{}).q,d).state, p=pressure(d);
+  if(p&&p.urgent) return { act:"bp", btn:"Measure again", title:"Get medical help today", why:"Your last blood pressure was "+p.last.s+"/"+p.last.di+". Sit for five minutes and measure again. If it is still 180/120 or more, call a doctor today. With chest pain, breathlessness, weakness or trouble speaking, call emergency services." };
+  if(st==="symptoms") return { act:null, btn:"My health answers", title:"See a doctor first", why:"You told me about chest pain, a blackout or dizziness. Please see a doctor before you exercise again." };
+  if(st==="supervised") return { act:null, btn:"My health answers", title:"Ask your care team", why:"You told me to train only under supervision. Show them your plan first." };
+  return null; }
+const HS_GROUPS={ legs:["Quads","Hamstrings","Adductors"], hips:["Glutes","Glute Med"], back:["Lats","Upper Back","Lower Back"], chest:["Chest"], shoulders:["Front Delts","Side Delts","Rear Delts"], arms:["Biceps","Triceps","Forearms"], abs:["Core"] };   // the major muscle groups of the guidelines
+function hsData(){ const now=Date.now(), D=86400000, H=health||{}, from=now-28*D, m=starDayMap(from,now+D), days=Object.keys(m); let first=now, legs=false; const t0=new Date().setHours(0,0,0,0);
+  Object.keys(hist).forEach(n=>{ const a=hist[n]||[]; if(!a.length) return; if(a[0].d<first) first=a[0].d; if(a[a.length-1].d>=t0 && HS_GROUPS.legs.concat("Glutes").includes(muscleFor(n)[0])) legs=true; });
+  const C=cardioList(); C.forEach(e=>{ if(e.d<first) first=e.d; }); const weeks=Math.min(4,(now-first)/(7*D)), per=Math.max(1,weeks), c4=C.filter(e=>e.d>=from), hardOf=e=>e.zone==="z4"||e.zone==="z5";
+  let easy=0,hard=0; c4.forEach(e=>{ const x=(cardioMinsOf(e)||(+e.dist||0)*7)*cardioFracOf(e); if(hardOf(e)) hard+=x; else easy+=x*(e.zone==="z1"?.7:1); });
+  const hc=C.filter(e=>hardOf(e)&&e.d>now-84*D), hw=new Set(hc.map(e=>Math.floor((now-e.d)/(7*D)))), last=hc.reduce((a,e)=>Math.max(a,e.d),0), mus=muscleVolume(7,"sets").totals, w=mLatest("waist"), b=bw.filter(x=>x.d>=from), kg=bw.length?bwNow():null;
+  return { now, age:+settings.age||0, sex:settings.sex, H:settings.heightCm||null, kg, waist:w&&now-w.d<365*D?w.v:null, trend:b.length>=4&&b[b.length-1].d-b[0].d>=13*D?linSlope(b.map(x=>[x.d/(7*D),x.kg]))/kg*100:null,
+    rhr:mSeries("rhr"), bp:H.bp||[], runs:C.filter(e=>e.name==="Running"&&e.dist&&e.avgHr&&e.mins&&!(e.ascent>e.dist*10)).map(e=>({ d:e.d, mins:e.mins, dist:e.dist, hr:e.avgHr })),
+    easy:easy/per, hard:hard/per, perWeek:c4.length/per, minsEach:c4.length?c4.reduce((a,e)=>a+cardioMinsOf(e),0)/c4.length:0, push:easy+hard?c4.reduce((a,e)=>a+cardioMinsOf(e)*(PUSH[e.zone]!=null?PUSH[e.zone]:PUSH.z2),0)/Math.max(1,c4.reduce((a,e)=>a+cardioMinsOf(e),0)):0,
+    longest:C.reduce((a,e)=>e.name==="Running"&&e.dist&&now-e.d<30*D?Math.max(a,e.dist):a,0), weeks, strength:days.filter(k=>m[k].s>=QUALIFY_SETS||m[k].o>=1).length/per,
+    missed:Object.keys(HS_GROUPS).filter(g=>HS_GROUPS[g].reduce((a,x)=>a+(mus[x]||0),0)<1), active:days.length, hardWeeks:hw.size, sinceHard:last?Math.floor((now-last)/D):null, legsToday:legs, worn:feelToday()<0||easyWeek(), cut:settings.objective==="fatloss", injured:activeInjuries().length>0,
+    chair:H.chair||[], balance:H.balance||[], did:H.did||{} }; }
+function linSlope(p){ const n=p.length, mx=p.reduce((a,x)=>a+x[0],0)/n, my=p.reduce((a,x)=>a+x[1],0)/n; let u=0,v=0; p.forEach(x=>{ u+=(x[0]-mx)*(x[1]-my); v+=(x[0]-mx)**2; }); return v?u/v:0; }
+async function hsSave(patch){ health=Object.assign({},health,patch); await sset("health",health); renderDash(); renderOverview();
+  if(settings.remindersOn && hsHold()){ settings.remindersOn=false; await sset("settings",settings); pushDisable(); toast("Training reminders are off for now. You can turn them on again in Settings."); } }
+function hsDid(k){ const was=(health||{}).did||{}; hsSave({ did:Object.assign({},was,{ [k]:(was[k]||[]).concat(Date.now()).slice(-60) }) }); return ()=>hsSave({ did:was }); }
+const HS_BTN={ easy:"Log cardio", hard:"Log cardio", short:"Start", did:"Done today", waist:"Measure", bp:"Enter", rhr:"Enter", ask:"Answer", chair:"Test", balance:"Test" };
+const hsBtn=r=>HS_BTN[r.act]||"";
+function hsAct(r){ if(r.act==="did") return hsDid(r.id);
+  if(r.act==="easy"||r.act==="hard"){ closeSheet("Health"); goCardio(r.act==="hard"?"z4":"z2",r.mins); }
+  else if(r.act==="short"){ closeSheet("Health"); setShort(true); showTab("workout"); }
+  else if(r.act==="waist") openMeasure("waist");
+  else openHealth(r.act); }
+let _hsPage=null;
+function openHealth(view){ openSheet("Health"); return import("./health.js").then(m=>{ _hsPage=m; m.showHealth(view||null); }).catch(()=>{ closeSheet("Health"); toast("This page could not load. Try again when you are online."); }); }
+function renderHsCard(){ const t=$("hsStat"), c=$("hsCap"); if(!t) return; const hold=hsHold(), nt=$("hsNote"), hide=hsHide(); if(_hsPage) _hsPage.refresh();
+  nt.hidden=!hold; nt.innerHTML=hold?'<span><b>'+esc(hold.title)+'.</b> '+esc(hold.why)+'</span><button class="hmore" type="button">'+esc(hold.btn)+'</button>':""; if(hold) nt.querySelector("button").onclick=()=>openHealth(hold.act);
+  $("insightZone").hidden=!!hold; $("bodyCard").classList.toggle("nowt",hide);   // the page's older advice follows the same answers
+  const d=hsData(), q=(health||{}).q, a=access(q,d), r=recommend(q,d)[0], m=Math.round(d.easy+2*d.hard);
+  t.textContent = hold?hold.title:r?r.t:a.state==="age"?"Add your age":a.state==="minor"?"An hour of movement a day":"All minimums met";
+  c.textContent = hold ? "Training advice is on hold" : d.weeks>=1 ? (m>=150?"Active minutes met":m+" of 150 active min")+" · "+(d.strength>=1.75?"strength met":round1(d.strength)+" of 2 strength days") : "Fitness, strength, heart and balance for later in life"; }
+if($("hsCard")){ $("hsCard").onclick=()=>openHealth(); $("hsCard").onkeydown=e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); openHealth(); } }; }
+["healthClose","scrimHealth"].forEach(id=>{ if($(id)) $(id).onclick=()=>closeSheet("Health"); });
 // route a next step to where the user acts on it
 function ovAct(act){
   const goto=(id,focus)=>{ showTab("me"); setTimeout(()=>{ const el=$(id); if(el){ el.scrollIntoView({behavior:"smooth",block:"center"}); if(focus) el.focus(); } },80); };
@@ -1147,7 +1200,7 @@ function renderDash(){
   $("stSince").textContent = settings.sinceDeload;
   $("stBeat").textContent = settings.beatTotal||0;
   const due = settings.sinceDeload>=DELOAD_AT;
-  $("stSince").classList.toggle("due",due);
+  $("stSince").classList.toggle("due",due); renderHsCard();
   $("deload").style.display = due ? "" : "none";
   $("spark").style.display = bw.length >= 3 ? "" : "none";
   drawSpark();
@@ -1168,7 +1221,7 @@ function renderDash(){
   renderGymCard();         // cross-gym proposal (no-op unless the detector finds something and it's unanswered)
   applyTileOrder();
   const po=$("progObj");   // objective-adherence score, moved onto the Progress tile
-  if(po){ if(!Object.keys(hist).length){ po.textContent="No sessions yet"; po.className="lh"; }
+  if(po){ if(!Object.keys(hist).length || hsHold()){ po.textContent=hsHold()?"Training advice is on hold":"No sessions yet"; po.className="lh"; }
     else { const os=meObjectiveScore(7); po.className="lh "+(os.pct>=85?"good":os.pct<50?"under":"");
       po.textContent=os.objLabel+": "+(os.pct>=85?"on track":os.pct<50?"behind pace":"on your way")+" — "+os.pct+"% of this week's target."; } }
   renderCardioCard();
@@ -1223,6 +1276,7 @@ function renderCalc(now){
   document.querySelectorAll("#expSeg .s").forEach(s=> s.classList.toggle("active", s.dataset.exp===settings.exp));
   const box=$("calcRows"); if(!box) return;
   const h=settings.heightCm, bf=settings.bodyfatPct, rows=[];
+  if(hsHide()){ box.innerHTML='<div class="empty">Hidden, as you chose on the Healthspan page.</div>'; return; }
   if(now!=null && h){
     const m=h/100, bmi=now/(m*m);
     rows.push(['BMI', bmi.toFixed(1)+' <small>'+bmiCat(bmi)+'</small>']);
@@ -1242,7 +1296,7 @@ function drawSpark(){
   const c=$("spark"), ctx=c.getContext("2d"), W=c.width,H=c.height; ctx.clearRect(0,0,W,H);
   if(bw.length<2){ ctx.fillStyle=_axisColor(); ctx.font=cfont(W,"label");
     ctx.fillText("log weight a few times to see your trend",6,H/2+4); return; }
-  const gt=parseFloat(settings.goalTarget), gs=parseFloat(settings.goalStart);
+  const noGoal=hsHide(), gt=noGoal?NaN:parseFloat(settings.goalTarget), gs=noGoal?NaN:parseFloat(settings.goalStart);
   const ks=bw.map(p=>p.kg), extra=[...ks]; if(!isNaN(gt)) extra.push(gt); if(!isNaN(gs)) extra.push(gs);
   const min=Math.min(...extra)-1, max=Math.max(...extra)+1;
   const x=i=>6+(i/(bw.length-1))*(W-12), y=v=>H-4-((v-min)/(max-min))*(H-10);
@@ -1274,16 +1328,16 @@ const MEASURE_SITES=[
   {id:"span", group:"length", label:"Arm span", unit:"cm", min:100, max:250, y:300, x:[52,676], how:()=>"Stand with your back to a wall, arms straight out at shoulder height. A partner measures from fingertip to fingertip."},
   {id:"rhr", group:"heart", label:"Resting heart rate", unit:"bpm", min:30, max:120, how:()=>"On waking, before you get up: count your pulse for 30 seconds and double it."}
 ];
-let measures=[];
+let measures=[], health=null;   // health: the answers and tests of the Healthspan page, { q:{at,a,cleared}, chair, balance, bp, did }. Device-only: it is not in CLOUD_KEYS
 const mSite=id=>MEASURE_SITES.find(s=>s.id===id);
 function mSeries(id){ return measures.filter(m=>m.site===id).sort((a,b)=>a.d-b.d); }
 function mLatest(id){ const s=mSeries(id); return s.length?s[s.length-1]:null; }
 // waist-to-height ratio and its NICE band (0.4–0.49 no added risk, 0.5–0.59 increased, 0.6 and over high)
-function waistToHeight(){ const w=mLatest("waist"), h=settings.heightCm; if(!w||!h) return null;
+function waistToHeight(){ const w=mLatest("waist"), h=settings.heightCm; if(!w||!h||hsHide()) return null;
   const r=w.v/h; return {r, band: r>=.6?"high":r>=.5?"raised":"ok"}; }
 // US Navy circumference equations (inches): men from abdomen and neck, women from waist, hips and neck
 function navyBodyFat(){ const h=settings.heightCm, sex=settings.sex, w=mLatest("waist"), n=mLatest("neck"), hp=mLatest("hips");
-  if(!h||!w||!n||(sex!=="male"&&sex!=="female")||(sex==="female"&&!hp)) return null;
+  if(hsHide()||!h||!w||!n||(sex!=="male"&&sex!=="female")||(sex==="female"&&!hp)) return null;
   const i=v=>v/2.54, L=Math.log10;
   const bf = sex==="male" ? 86.010*L(i(w.v)-i(n.v))-70.041*L(i(h))+36.76 : 163.205*L(i(w.v)+i(hp.v)-i(n.v))-97.684*L(i(h))-78.387;
   if(!isFinite(bf)||bf<3||bf>60) return null;
@@ -1306,7 +1360,7 @@ function renderMeasureRow(){ const t=$("measureRowTxt"); if(!t) return;
   t.textContent = w ? "Waist "+(Math.round(w.v*10)/10)+" cm"+(wh?" · "+wh.r.toFixed(2)+" of your height":"") : (measures.length?"Tape measurements":"Add tape measurements");
 }
 function renderMeasure(){ const box=$("measureBody"); if(!box) return; const sex=settings.sex;
-  let h='<div class="sheetlead"><div class="lh">Tape measurements</div><div class="lc">A scale can’t tell fat from muscle; a tape can. Your waist is the clearest line for fat loss, and girths show where you grow.</div></div>'
+  let h='<div class="sheetlead"><div class="lh">Tape measurements</div><div class="lc">'+(hsHide()?'Girths show where you grow.':'A scale can’t tell fat from muscle; a tape can. Your waist is the clearest line for fat loss, and girths show where you grow.')+'</div></div>'
     +'<details class="mhowto"'+(measures.length?'':' open')+'><summary>How to measure</summary><ol>'
     +'<li>Use a soft tape that doesn’t stretch, on bare skin or tight clothing.</li>'
     +'<li>Measure at the same time each time: in the morning, before eating or training.</li>'
@@ -1316,12 +1370,12 @@ function renderMeasure(){ const box=$("measureBody"); if(!box) return; const sex
     +'<li>The three lengths need a wall or a partner, and you only need them once.</li>'
     +'</ol><p>Each site below says where the tape goes; open it for a picture.</p></details>';
   // the waist: trend, change and its ratio to height
-  const ws=mSeries("waist"), wh=waistToHeight();
+  const ws=hsHide()?[]:mSeries("waist"), wh=waistToHeight();
   if(ws.length){ const last=ws[ws.length-1], first=ws[0], ch=last.v-first.v;
     h+='<div class="msum"><div class="msum-top"><span class="msum-v">'+mFmt(last,mSite("waist"))+'</span>'+(ws.length>1?sparkline(ws.map(m=>m.v),"var(--accent)"):"")+'</div>';
     if(ws.length>1) h+='<div class="msum-cap">'+(Math.abs(ch)<.3?"Steady":(ch<0?"Down ":"Up ")+Math.abs(Math.round(ch*10)/10)+" cm")+' since '+mDate(first.d)+'.</div>';
     if(wh) h+='<div class="msum-cap"><b>'+wh.r.toFixed(2)+'</b> of your height: '+(wh.band==="ok"?"under half, where NICE sees no added health risk.":wh.band==="raised"?"half or more, where NICE sees health risk start to rise.":"0.6 or more, where NICE sees a high health risk.")+'</div>';
-    else h+='<div class="msum-cap">Add your height in Settings to see your waist-to-height ratio.</div>';
+    else if(!settings.heightCm) h+='<div class="msum-cap">Add your height in Settings to see your waist-to-height ratio.</div>';
     h+='</div>'; }
   const bf=navyBodyFat();
   if(bf) h+='<div class="msum"><div class="msum-cap">Body fat from the tape (the US military’s 1999 equations): <b>about '+Math.round(bf.lo)+'–'+Math.round(bf.hi)+'%</b>. A rough guide: in 1,407 US Army trainees the tape read about 6 points lower than a DXA scan on average. The waist trend shows change better.</div></div>';
@@ -1342,9 +1396,9 @@ function renderMeasure(){ const box=$("measureBody"); if(!box) return; const sex
 async function saveMeasure(site, val){ const s=mSite(site); if(!s) return;
   const v=parseFloat(String(val).replace(",","."));
   if(isNaN(v)||v<s.min||v>s.max){ toast(s.label+" should be between "+s.min+" and "+s.max+" "+s.unit+"."); return false; }
-  measures.push({d:Date.now(), site, v}); await sset("measures",measures); renderMeasure(); renderMeasureRow(); haptic&&haptic(8); return true;
+  measures.push({d:Date.now(), site, v}); await sset("measures",measures); renderMeasure(); renderMeasureRow(); renderHsCard(); renderOverview(); haptic&&haptic(8); return true;
 }
-async function deleteMeasure(d){ const i=measures.findIndex(m=>m.d===d); if(i<0) return; measures.splice(i,1); await sset("measures",measures); renderMeasure(); renderMeasureRow(); }
+async function deleteMeasure(d){ const i=measures.findIndex(m=>m.d===d); if(i<0) return; measures.splice(i,1); await sset("measures",measures); renderMeasure(); renderMeasureRow(); renderHsCard(); renderOverview(); }
 function openMeasure(site){ renderMeasure(); openSheet("Measure");
   if(site){ const d=$("measureBody").querySelector('details.msite[data-site="'+site+'"]'); if(d){ d.open=true; setTimeout(()=>d.scrollIntoView({block:"center",behavior:"smooth"}),360); } } }
 // the exercise figure's body: height and sex from the profile, lengths and girths from the latest tape measurements
@@ -1859,7 +1913,7 @@ const GST_HEAD={grow:"Overall: growing", hold:"Overall: holding", shrink:"Overal
 function renderGrowth(){
   const box=$("fcLagCap"); if(!box) return;
   const r=growthStatus();
-  if(r.combined.state==="more" || !r.per.length){ box.style.display="none"; box.textContent=""; return; }
+  if(r.combined.state==="more" || !r.per.length || hsHold()){ box.style.display="none"; box.textContent=""; return; }
   box.style.display="";
   const name=p=>MSHORT[p.g]||p.g;
   const shrink=r.per.filter(p=>p.state==="shrink").map(name);
@@ -1947,7 +2001,7 @@ const PROG_CHARTS=[
 function drawAllProg(){ PROG_CHARTS.forEach(c=> progMeta[c.metric]=drawProgChart(c.metric, c.canvas, 1, c.overlay)); }
 function setProgVerdict(id, metric, data){
   const ve=$(id); if(!ve) return;
-  if(!data || !data.some(v=>v>0)){ ve.style.display="none"; return; }
+  if(!data || !data.some(v=>v>0) || (metric==="weight"&&hsHide()) || hsHold()){ ve.style.display="none"; return; }
   const v=progVerdict(metric, data);
   ve.style.display="flex"; ve.className="progverd v-"+v.lvl; ve.querySelector(".pvtxt").textContent=v.msg;
 }
@@ -3123,7 +3177,7 @@ $("scrimPlans").onclick=()=>closeSheet("Plans");
 // Goal weight: prompt for it on the Me page while unset; once filled it moves into Settings to keep Me uncluttered.
 function placeGoalBlock(){
   const blk=$("goalBlock"); if(!blk) return;
-  const filled = settings.goalStart!=null && settings.goalTarget!=null;
+  blk.hidden=hsHide(); const filled = settings.goalStart!=null && settings.goalTarget!=null;
   const home = filled ? $("goalHomeSettings") : $("goalHomeMe");
   if(home && blk.parentElement!==home) home.appendChild(blk);
   if($("goalStart")) $("goalStart").value = settings.goalStart!=null ? settings.goalStart : "";
@@ -3949,7 +4003,7 @@ function renderMeRadar(){
   const tot=GAUGE_GROUPS.length, under=underG.length, onT=tot-under;
   const rc=onT/tot>=.7?"up":"";   // green only when most muscles are on target; otherwise plain ink, never alarm-red on the dashboard
   if(head){ head.innerHTML = '<span class="'+rc+'">'+onT+'/'+tot+'</span> <span class="u">on target</span>'; }
-  if(st) st.textContent = under   // one line: the tile caption doesn't wrap
+  if(st) st.textContent = hsHold() ? "On hold" : under   // one line: the tile caption doesn't wrap
     ? ("Next: "+underG.slice(0,2).map(g=>MSHORT[g]||g).join(", ")+(under>2?" +"+(under-2):""))
     : "Every muscle on target 💪";
 }
@@ -6075,7 +6129,7 @@ function parseWatchLine(s){
 // %HRmax ≈ 0.65 × %HRR + 38): 60/70/80/90 %HRmax become 34/49/65/80 %HRR, and each zone keeps its meaning
 function restingHr(){ const m=typeof mLatest==="function"?mLatest("rhr"):null; return m && Date.now()-m.d<183*86400000 ? m.v : null; }
 function zoneFromHr(hr){
-  const age=+settings.age||0; if(!(hr>0) || !age) return null;
+  const age=+settings.age||0; if(!(hr>0) || !age || (hsAns().slow)) return null;   // medicine that slows the heart: the zone is picked by feel
   const max=208-0.7*age, rest=restingHr();
   if(rest && rest<max-30){ const r=(hr-rest)/(max-rest); return r<.34 ? "z1" : r<.49 ? "z2" : r<.65 ? "z3" : r<.80 ? "z4" : "z5"; }
   const p=hr/max; return p<.6 ? "z1" : p<.7 ? "z2" : p<.8 ? "z3" : p<.9 ? "z4" : "z5";
@@ -6244,19 +6298,20 @@ function cardioWeeklySeries(){ const wkMs=7*86400000, now=Date.now(), N=PROG_WEE
 const CZCOL={z1:"#74c0fc", z2:"#51cf66", z3:"#fcc419", z4:"#ff922b", z5:"#fa5252"};
 // objective-aware distribution nudge from the last 2 weeks of cardio (polarized base — rosenblat19;
 // keep cardio moderate when chasing size/strength — wilson12). null when there's too little to judge.
-function cardioCoachLine(){
+function cardioCoachLine(){ if(hsHold()) return null;
   const mix=cardioZoneMix(14), tot=Object.values(mix).reduce((a,b)=>a+b,0);
   if(tot<30) return null;
   const hard=(mix.z4||0)+(mix.z5||0), easy=(mix.z1||0)+(mix.z2||0), tgt=cardioTargetMins();
   if((settings.objective==="muscle"||settings.objective==="strength") && cardioMinsWeek(7)>tgt*1.6)
     return {short:"ease off", msg:"Lots of cardio this week — while you're chasing size/strength, keep it moderate (and favour cycling) so it doesn't blunt your gains."};
   if(hard/tot>0.4) return {short:"mostly hard", msg:"A lot of your cardio is hard (Z4–Z5). Most weeks work better with ~80% easy — it builds your aerobic base with less fatigue."};
-  if(easy>=tot*0.97 && cardioMinsWeek(14)>=tgt*2) return {short:"add intervals", msg:"Almost all easy lately — with a solid base, one weekly harder session or some intervals nudges your fitness up."};
+  if(easy>=tot*0.97 && cardioMinsWeek(14)>=tgt*2 && hsAccess().hard) return {short:"add intervals", msg:"Almost all easy lately — with a solid base, one weekly harder session or some intervals nudges your fitness up."};
   return null;
 }
 // this week's cardio verdict: a short form for the Me tile caption, the full line for the Cardio sheet.
 // A distribution nudge takes priority over the volume verdict when there's enough to judge (evidence: rosenblat19/wilson12).
 function cardioVerdict(){
+  if(hsHold()) return {lvl:"watch", short:"on hold", msg:"On hold until a doctor has seen you."};
   const mins=cardioDoseWeek(7), tgt=cardioTargetMins(), left=Math.max(0,tgt-mins), coach=cardioCoachLine();
   if(coach) return {lvl:"watch", short:coach.short, msg:coach.msg};   // tile and sheet say the same thing
   return mins>=tgt ? {lvl:"good", short:"target met", msg:"Target met — strong aerobic week."}
@@ -6292,7 +6347,7 @@ function cardioRestLine(){ const ser=mSeries("rhr");
   if(!ser.length) return '<p class="levelcap">Add your resting heart rate under Tape measurements and the effort zones from your watch fit your own heart.</p>';
   const l=ser[ser.length-1], f=ser[0], ch=Math.round(l.v-f.v);
   return '<div class="mmline cdrest"><b>Resting heart rate '+Math.round(l.v)+' bpm</b>'+(ser.length>1?' · '+(ch===0?'steady':(ch<0?'down ':'up ')+Math.abs(ch))+' since '+mDate(f.d):'')
-    +'. '+(restingHr()&&(+settings.age||0)?'Effort zones from your watch use your heart-rate reserve.':(+settings.age||0)?'Measured over six months ago, so zones use your age only; measure it again.':'Add your age in Settings for heart-rate zones.')+'</div>'; }
+    +'. '+(hsAns().slow?'Your medicine changes your pulse, so pick the effort zone by feel.':restingHr()&&(+settings.age||0)?'Effort zones from your watch use your heart-rate reserve.':(+settings.age||0)?'Measured over six months ago, so zones use your age only; measure it again.':'Add your age in Settings for heart-rate zones.')+'</div>'; }
 function renderCardioDetail(){
   const raw=cardioMinsWeek(7), mins=cardioDoseWeek(7), tgt=cardioTargetMins(), dose28=cardioDoseWeek(28), cv=cardioVerdict(), coach=cardioCoachLine();
   // the verdict leads (the numbers sit just below); a coaching nudge is too long for a headline, so it gets its own row
@@ -6307,9 +6362,9 @@ function renderCardioDetail(){
     +cardioRestLine();
   // editable cardio goal — drives the weekly target (separate from the lifting objective)
   const gw=$("cdcGoalChips"); if(gw){ const cur=cardioGoalDef(); gw.innerHTML="";
-    CARDIO_GOALS.forEach(g=>{ const c=document.createElement("button"); c.className="chip"+(cur.k===g.k?" on":""); c.textContent=g.lbl+" · "+g.mins+"m";
+    CARDIO_GOALS.filter(g=>g.k!=="fatloss"||!hsHide()).forEach(g=>{ const c=document.createElement("button"); c.className="chip"+(cur.k===g.k?" on":""); c.textContent=g.lbl+" · "+g.mins+"m";
       c.onclick=()=>setCardioGoal(g.k); gw.appendChild(c); });
-    $("cdcGoalHint").textContent = cur.sub.charAt(0).toUpperCase()+cur.sub.slice(1)+" — target ~"+cur.mins+" min/week.";
+    const sub=cur.k==="fatloss"&&hsHide()?"a lot of easy movement":cur.sub; $("cdcGoalHint").textContent = sub.charAt(0).toUpperCase()+sub.slice(1)+" — target ~"+cur.mins+" min/week.";
   }
   drawCardioMins("cdcMinsC"); drawZoneStack("cdcZoneC");
   $("cdcZoneLegend").innerHTML = CZONES.map(z=>'<span class="pglg"><i style="background:'+CZCOL[z.z]+'"></i>'+z.lbl+'</span>').join("");
@@ -6704,17 +6759,19 @@ document.querySelectorAll("#focusChips .chip").forEach(c=> c.onclick=()=>{
 });
 function progressInsight(){
   const sessions=settings.sessions||0, slope=bwSlopePctWk(28), perWk=trainingDays(28)/4;
-  const obj=settings.objective, gs=+settings.goalStart, gt=+settings.goalTarget;
-  const dir = obj ? objectiveDir() : ((gt>gs+0.5)?"gain":(gt<gs-0.5)?"lose":"maintain");
-  if(slope===null || sessions<3)
+  const obj=settings.objective, gs=+settings.goalStart, gt=+settings.goalTarget, hide=hsHide();
+  const dir = hide ? null : obj ? objectiveDir() : ((gt>gs+0.5)?"gain":(gt<gs-0.5)?"lose":"maintain");
+  if(hide && sessions<3) return { v:"more", title:"Keep logging to unlock this", text:"After a few sessions this shows what holds your training back.", src:[] };
+  if(!hide && (slope===null || sessions<3))
     return { v:"more", title:"Keep logging to unlock this", text:"Once you've logged weigh-ins across 2–3 weeks and a few sessions, this will weigh your weight trend against your training and flag whether nutrition or training is the more likely brake on progress.", src:[] };
   if(perWk<1.5)
-    return { v:"training", title:"Training consistency is the brake", text:"You've averaged under ~1.5 sessions a week this month. Before touching nutrition, the biggest lever is simply training regularly — consistent progressive overload is what drives the adaptation.", src:["sch16","sch17"] };
+    return { v:"training", title:"Training consistency is the brake", text:"You've averaged under ~1.5 sessions a week this month. "+(hide?"The":"Before touching nutrition, the")+" biggest lever is simply training regularly — consistent progressive overload is what drives the adaptation.", src:["sch16","sch17"] };
   // You're training often enough — but are the muscles actually getting enough weekly volume to grow?
   const wk28=weeklyEquiv(muscleVolume(28,"sets").totals, 28);
   const trained=MGROUPS.filter(g=>(wk28[g]||0)>0), under=trained.filter(g=> !NO_TARGET.has(g) && wk28[g]<WEEKLY_SET_MIN);
   if(trained.length>=4 && under.length>=Math.ceil(trained.length/2))
-    return { v:"training", title:"Training volume is the brake", text:"You're training regularly, but over the last month "+under.length+" of "+trained.length+" muscle groups are getting fewer than ~"+WEEKLY_SET_MIN+" hard sets a week — under the volume most people need to grow. Adding sets to the under-dosed groups (open Muscle balance to see which) is the most direct lever before changing nutrition.", src:["sch17","drr"] };
+    return { v:"training", title:"Training volume is the brake", text:"You're training regularly, but over the last month "+under.length+" of "+trained.length+" muscle groups are getting fewer than ~"+WEEKLY_SET_MIN+" hard sets a week — under the volume most people need to grow. Adding sets to the under-dosed groups (open Muscle balance to see which) is the most direct lever"+(hide?"":" before changing nutrition")+".", src:["sch17","drr"] };
+  if(hide) return { v:"ontrack", title:"On track", text:"You train regularly and most muscles get enough sets. Keep adding a rep or a little load over time.", src:["sch17","sch16"] };
   if(dir==="gain"){
     if(slope<0.1) return { v:"nutrition", title:"Likely nutrition", text:"You're training consistently, but your weight has stayed roughly flat over the last month. Building muscle generally needs a small, steady energy surplus — flat weight on a gain goal most often means you're eating a little too little to support growth.", src:["slater","garthe","morton"] };
     if(slope>1.2) return { v:"nutrition", title:"Likely nutrition — ease the surplus", text:"You're gaining fairly fast (over ~1.2%/week). Past roughly 0.25–0.5%/week, the extra tends to be mostly fat rather than muscle. Easing the surplus a little keeps your gains leaner.", src:["garthe","slater"] };
@@ -6796,7 +6853,7 @@ function planForecast(plan){
     if(over.length) text += " "+(over.length===1?sh(over[0])+" sits":listm(over)+" sit")+" above ~20 sets — past the productive range for most, so more won't help.";
   }
   if(obj==="strength") text += " For strength, keep the main lifts heavy and add load before reps.";
-  else if(obj==="fatloss") text += " In a deficit this volume is about protecting the muscle you have — keep the loads up.";
+  else if(obj==="fatloss" && !hsHide()) text += " In a deficit this volume is about protecting the muscle you have — keep the loads up.";
   const src=["sch17","drr","rpvol"]; if(perWk<2) src.unshift("sch16");
   return { v, title, text, src };
 }
@@ -8098,6 +8155,8 @@ if($("passForm")){
     $("pWarn").textContent="Write this down — nobody can recover it for you."; };
 }
 async function gatherData(){ const o={app:"yalla",v:1,exportedAt:Date.now(),data:{}}; for(const k of CLOUD_KEYS){ o.data[k]=await sget(k); } return o; }
+// the file the person saves also holds the device-only health record; the sync layer's snapshots (gatherData) do not
+async function backupData(){ const o=await gatherData(); if(health) o.data.health=health; return o; }
 async function shareOrDownload(blob,fname){
   try{ const file=new File([blob],fname,{type:blob.type||"application/octet-stream"});
     if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file],title:"Yalla"}); return; }
@@ -8105,10 +8164,10 @@ async function shareOrDownload(blob,fname){
   const url=URL.createObjectURL(blob), a=document.createElement("a"); a.href=url; a.download=fname; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),1500);
 }
 async function doExport(){
-  const payload=await gatherData(), json=JSON.stringify(payload); let blob, enc=false, pass="";
+  const payload=await backupData(), json=JSON.stringify(payload); let blob, enc=false, pass="";
   pass = await askPassphrase({
     title:"Encrypt this backup?",
-    note:"This file holds your whole training log. A passphrase encrypts it — your password manager can save it. Cancel to download it unencrypted instead.",
+    note:"This file holds your whole training log"+(health?" and your health answers":"")+". A passphrase encrypts it — your password manager can save it. Cancel to download it unencrypted instead.",
     action:"Encrypt"
   }) || "";
   if(pass && crypto && crypto.subtle){
@@ -8149,6 +8208,7 @@ async function applyRestore(obj){
     const wk=starWeekId(), pwk=starWeekId(starWeekRange(wk)[0]-1), pst=preS.stars, preT=pst ? starBaseTarget() : null,
       preTP = !pst ? null : pst.tAt && pst.tAt[pwk]!=null ? pst.tAt[pwk] : pst.tWk && pwk<pst.tWk ? (pst.tPrev||2) : preT;
     for(const k of CLOUD_KEYS){ if(data[k]!=null) await sset(k,data[k]); }
+    if(data.health!=null){ health=data.health; await sset("health",health); }
     // stars, badges and deloads only grow: an older backup keeps what was earned since; every other field is the backup's
     setSettings(mergeGrowingSettings(preS, Object.assign({}, (await sget("settings"))||{})));
     if(pst && settings.stars){ const st=settings.stars=Object.assign({}, settings.stars);
@@ -8993,6 +9053,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
 // setters for the variables other files change (an imported variable can be read, not assigned)
 function set_PresenceTimer(v){ return _presenceTimer=v; }
 function setMeasures(v){ return measures=v; }
+function setHealth(v){ return health=v; }
 
 // what the other files use from this one
 export {
@@ -9000,7 +9061,7 @@ export {
   askPassphrase, avatarBody, avatarHTML, b64ToBuf, bufToB64, bwNow, cdText, checkStars, closeSheet, coach,
   confirmAsk, confirmClose, curWk, deriveKey, drawConstellation, equipLevel, esc, exerciseLibrary, fmtKg, freeMode,
   gatherData, goAccount, isOnline, lastWorkoutTs, lgFreshCalib, openProfile, openSheet, ovGreeting,
-  processPendingAdd, recordAvatars, renderAll, renderFriends, renderMeProfile, renderPresenceRail, renderShareSeg,
+  processPendingAdd, recordAvatars, acquireWake, beep, health, hsAct, hsBtn, hsData, hsSave, mDate, mSeries, openMeasure, releaseWake, saveMeasure, setHealth, sparkline, srcLi, renderAll, renderFriends, renderMeProfile, renderPresenceRail, renderShareSeg,
   renderStarsEverywhere, rot, rotKeep, seedStars, setMeasures, set_PresenceTimer, skyProgress, starCopy,
   starLateBackfill, starOwnBackfill, starSeedWk, starWeekId, startPresence, statusAvatar, swaps, syncSelfAvatar,
   tmrElapsed, toast, topSet, weekRings
@@ -9109,6 +9170,7 @@ Object.defineProperties(window, {
   plans: { get: () => plans, configurable: true },
   renderAvatar: { get: () => renderAvatar, configurable: true },
   renderSessionRose: { get: () => renderSessionRose, configurable: true },
+  renderWorkout: { get: () => renderWorkout, configurable: true },
   renderBodyMus: { get: () => renderBodyMus, configurable: true },
   renderCardioChips: { get: () => renderCardioChips, configurable: true },
   renderDash: { get: () => renderDash, configurable: true },
@@ -9124,6 +9186,13 @@ Object.defineProperties(window, {
   sset: { get: () => sset, configurable: true },
   timer: { get: () => timer, configurable: true },
   toast: { get: () => toast, configurable: true },
+  health: { get: () => health, set: v => { health = v; }, configurable: true },
+  hsData: { get: () => hsData, configurable: true },
+  backupData: { get: () => backupData, configurable: true },
+  goCardio: { get: () => goCardio, configurable: true },
+  planOutlookHTML: { get: () => planOutlookHTML, configurable: true },
+  setTrainMode: { get: () => setTrainMode, configurable: true },
+  openHealth: { get: () => openHealth, configurable: true },
   waistToHeight: { get: () => waistToHeight, configurable: true },
   zoneFromHr: { get: () => zoneFromHr, configurable: true }
 });
