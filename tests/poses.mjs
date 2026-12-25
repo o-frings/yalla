@@ -10,6 +10,8 @@ const measure=()=>{ window.PEN=(()=>{ let G=null;
   const far=[null,[],[],[],[]]; for(let v=0;v<n;v++){ const d=dom(v); if(g[v]===1||g[v]===2){ if(/^upperarm/.test(d)){ continue; } far[g[v]].push(v); } else if(g[v]>2&&/^(calf|foot|ball)/.test(d)) far[g[v]].push(v); }
   const tr=[null,[],[],[],[]]; for(let i=0;i<t.length;i+=3) for(let k=1;k<5;k++) if(g[t[i]]!==k&&g[t[i+1]]!==k&&g[t[i+2]]!==k) tr[k].push(t[i],t[i+1],t[i+2]);
   return {key:J,I,g,far,tr,dom}; };
+ // how often the surface T goes round the point v (1 inside, 0 outside): the rays alone miscount where they graze an edge
+ const wind=(T,P,v)=>{ let W=0; const x=P[3*v],y=P[3*v+1],z=P[3*v+2]; for(let i=0;i<T.length;i+=3){ const a=3*T[i],b=3*T[i+1],c=3*T[i+2],ax=P[a]-x,ay=P[a+1]-y,az=P[a+2]-z,bx=P[b]-x,by=P[b+1]-y,bz=P[b+2]-z,cx=P[c]-x,cy=P[c+1]-y,cz=P[c+2]-z,A=Math.hypot(ax,ay,az),B=Math.hypot(bx,by,bz),C=Math.hypot(cx,cy,cz); W+=Math.atan2(ax*(by*cz-bz*cy)-ay*(bx*cz-bz*cx)+az*(bx*cy-by*cx),A*B*C+(ax*bx+ay*by+az*bz)*C+(ax*cx+ay*cy+az*cz)*B+(bx*cx+by*cy+bz*cz)*A); } return Math.abs(W/2/Math.PI); };
  return P=>{ const I0=AV3._info(); if(!G||G.key!==I0.J0||G.I.n!==I0.n) G=parts(); const out={};
   for(let k=1;k<5;k++){ const T=G.tr[k],V=G.far[k].filter((_,i)=>i%2===0); let lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9]; for(const v of V) for(let c=0;c<3;c++){ lo[c]=Math.min(lo[c],P[3*v+c]); hi[c]=Math.max(hi[c],P[3*v+c]); }
    const cnt=[0,1,2].map(()=>new Int16Array(V.length));
@@ -17,7 +19,7 @@ const measure=()=>{ window.PEN=(()=>{ let G=null;
     for(let i=0;i<T.length;i+=3){ const A=3*T[i],B=3*T[i+1],C=3*T[i+2],u0=Math.min(P[A+u],P[B+u],P[C+u]),u1=Math.max(P[A+u],P[B+u],P[C+u]),w0=Math.min(P[A+w],P[B+w],P[C+w]),w1=Math.max(P[A+w],P[B+w],P[C+w]); if(u1<lo[u]||u0>hi[u]||w1<lo[w]||w0>hi[w]||Math.max(P[A+a],P[B+a],P[C+a])<lo[a]) continue;
      const de=(P[B+u]-P[A+u])*(P[C+w]-P[A+w])-(P[C+u]-P[A+u])*(P[B+w]-P[A+w]); if(Math.abs(de)<1e-9) continue;
      for(let x=Math.max(0,Math.floor((u0-lo[u])/cell));x<=Math.min(nu-1,Math.floor((u1-lo[u])/cell));x++) for(let y=Math.max(0,Math.floor((w0-lo[w])/cell));y<=Math.min(nw-1,Math.floor((w1-lo[w])/cell));y++){ const L=bk.get(x*nw+y); if(!L) continue; for(const i2 of L){ const q=3*V[i2],pu=P[q+u]-P[A+u],pw=P[q+w]-P[A+w],s=(pu*(P[C+w]-P[A+w])-(P[C+u]-P[A+u])*pw)/de,r=((P[B+u]-P[A+u])*pw-pu*(P[B+w]-P[A+w]))/de; if(s<0||r<0||s+r>1) continue; const h=P[A+a]+s*(P[B+a]-P[A+a])+r*(P[C+a]-P[A+a]); if(h>P[q+a]) cnt[a][i2]++; } } } }
-   let best=0,num=0,at=null; const near=new Set(T); V.forEach((v,i)=>{ if((cnt[0][i]&1)+(cnt[1][i]&1)+(cnt[2][i]&1)<2) return; let d=1e9,w=-1; for(const x of near){ const e=(P[3*x]-P[3*v])**2+(P[3*x+1]-P[3*v+1])**2+(P[3*x+2]-P[3*v+2])**2; if(e<d){ d=e; w=x; } } d=Math.sqrt(d); if(d<.4||d>9) return; num++; if(d>best){ best=d; at=G.dom(v)+'>'+G.dom(w); } });
+   let best=0,num=0,at=null; const near=new Set(T); V.forEach((v,i)=>{ if((cnt[0][i]&1)+(cnt[1][i]&1)+(cnt[2][i]&1)<2) return; let d=1e9,w=-1; for(const x of near){ const e=(P[3*x]-P[3*v])**2+(P[3*x+1]-P[3*v+1])**2+(P[3*x+2]-P[3*v+2])**2; if(e<d){ d=e; w=x; } } d=Math.sqrt(d); if(d<.4||d>9||wind(T,P,v)<.4) return; num++; if(d>best){ best=d; at=G.dom(v)+'>'+G.dom(w); } });
    if(num<5){ best=0; num=0; at=null; } out[['','armL','armR','legL','legR'][k]]=[+best.toFixed(1),num,at]; }
   return out; }; })(); };
 const BODIES=[['man','male',{}],['woman','female',{}],['heavy man','male',{fat:30}],['muscular man','male',{muscle:.9}],['heavy woman','female',{build:.8}]];

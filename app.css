@@ -1467,6 +1467,7 @@
   .arow .ah b{ font-weight:var(--w-semi); margin-left:6px; }
   .arow .ah small{ font-size:var(--t-xs); color:var(--l2); }
   .arow.off{ opacity:.55; }
+  #bvAdj .arow{ scroll-margin-top:min(52vh,500px); }   /* found by a tap: in the middle of what the figure leaves free */
   .arow .ah:has(.asplit){ align-items:center; }
   #bvReset[hidden]{ display:none; }
   .arow .ar{ display:flex; align-items:center; gap:var(--s2); }
@@ -1478,6 +1479,9 @@
   .agrp > .ah, .aall{ display:flex; align-items:center; justify-content:space-between; min-height:32px; font-size:var(--t-md); }
   .agrp > .ah b{ font-weight:var(--w-semi); }
   .bvmore{ margin-top:var(--s2); }
+  .fathead{ display:flex; align-items:baseline; justify-content:space-between; }
+  .fathead small{ font-size:var(--t-sm); color:var(--l2); font-variant-numeric:tabular-nums; }
+  .fathead small b{ color:var(--ink); font-weight:var(--w-semi); }
   /* the tape sheet: how to measure, and each site's one line under its name (hidden once it is open: the picture says it) */
   .mhowto{ background:var(--surface,var(--row)); border-radius:var(--r-md); padding:var(--s3) var(--s4); margin:0 0 var(--s4); }
   .mhowto summary{ font-weight:var(--w-semi); cursor:pointer; min-height:32px; display:flex; align-items:center; }

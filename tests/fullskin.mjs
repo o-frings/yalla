@@ -25,7 +25,8 @@ const pk=await pg.evaluate(()=>!!document.querySelector('.figfull>#peekFig')); a
 ok('the press-and-hold preview goes to full screen and back too', pk&&await pg.evaluate(()=>!document.querySelector('.figfull')&&!!document.querySelector('.peek-card>#peekFig')&&!document.querySelector('.peek').hidden));
 await pg.evaluate(()=>__peek.close());
 // ---- the skin
-await pg.evaluate(()=>{ showTab('me'); openBodyView(null,'adj'); document.querySelector('#bvParts [data-p="fat"]').click(); }); await pg.waitForTimeout(1500);
+await pg.evaluate(()=>{ showTab('me'); openBodyView(null,'adj'); document.querySelector('#bvParts [data-p="fat"]').click(); AV3.fatView(false); });   // the skin over the muscles as everywhere else (this page shows the whole fat layer between them: fat.mjs)
+ await pg.waitForTimeout(1500);
 const k0=await pg.evaluate(()=>({t:AV3._skinT(),fat:avatarBody().est.fat,v:+$('bva_skin').value,lab:$('bvSk').textContent,saved:settings.avatarSkin??null,reset:$('bvReset').hidden}));
 ok('the skin starts at 60%, drawn as designed', k0.v===60&&k0.lab==='60%'&&k0.saved===null&&k0.reset&&k0.t.solid===0&&k0.t.op[0]>=.36&&k0.t.op[0]<=.44&&Math.abs(k0.t.op[1]-.86)<1e-9&&k0.t.op[2]===1&&!k0.t.col, {...k0,t:k0.t.op});
 await pg.evaluate(()=>{ AV3._freeze(1); AV3._setYaw(0); AV3.select('Chest'); window.pic=()=>new Promise(res=>{ AV3.redraw(); requestAnimationFrame(()=>requestAnimationFrame(()=>{ AV3.redraw(); requestAnimationFrame(()=>{ const c=$('bvCanvas'),o=document.createElement('canvas'); o.width=c.width; o.height=c.height; const x=o.getContext('2d'); x.drawImage(c,0,0); const p=x.getImageData(0,0,o.width,o.height).data,w=o.width; let warm=0,edge=0,n=0; for(let i=0;i<p.length-4*w-4;i+=4){ if(p[i+3]<250||p[i+7]<250||p[i+4*w+3]<250) continue; n++; if(p[i]-p[i+2]>35) warm++; edge+=Math.abs(p[i]-p[i+4])+Math.abs(p[i]-p[i+4*w]); } res({warm:warm/n,edge:edge/n,n}); }); })); });

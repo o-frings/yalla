@@ -85,10 +85,64 @@ const AV3=(function(){
     let v0=base.n,t0=base.nt; parts.forEach(h=>{ m.pos.set(h.pos,3*v0); for(let i=0;i<3*h.nt;i++) m.tri[3*t0+i]=h.tri[i]+v0; for(let v=0;v<h.n;v++){ m.part[v0+v]=4; m.wi[4*(v0+v)]=hd; m.ww[4*(v0+v)]=255; m.dens[v0+v]=h.dens[v]/255; } v0+=h.n; t0+=h.nt; });
     return base._mix[key]=m; }
   const HIP=[[.785,.803,.142,.95],[.791,.815,.096,.94]];   // the hips' section, men and women (see core): set on the standard body
-  function shape(b){ mdl=withHair(data.models[b.sex==="f"?"f":"m"],b.hair);
+  // ---- body fat: where it lies. The fat mass is shared out over ten depots (FATR, whole percents that add up to 100): nine
+  // under the skin, each with its own relief over its part of the body, and the fat inside the belly, which pushes the
+  // belly's wall out from behind. A depot's volume over its own area gives its thickness: at the standard shares and body fat
+  // about 15 mm on a man's belly and 7 on his thigh, 20 and 15 on a woman's, near what ultrasound finds at a normal weight ----
+  const FATR=["head","arms","chest","uback","belly","flank","hips","thighs","lower","visc"], FATV=1.1, FATMAX=4, FATS=14, FATB=[1,.8,.6,1,1,1,.15,.45,.6], Hk=b=>b.H/175;   // FATV: litres of fat tissue in the depots per kg of body fat (tissue four fifths fat, .92 kg a litre; a sixth of the fat sits elsewhere: marrow, muscle, organs); FATMAX: from here on (cm) a depot thickens ever less
+  let FATL=null;   // the layer on the present body: {t: thickness per point (cm), q: against the standard spread, w: the depots}
+  function fatMap(){ const base=mdl.base0||mdl; if(base.fmap) return base.fmap; const n=base.n,bi=data.bi,J=base.J,pos=base.pos,fem=base===data.models.f,j=nm=>jp(J,bi[nm]),S=(x,a,b)=>{ const u=Math.max(0,Math.min(1,(x-a)/(b-a))); return u*u*(3-2*u); },G=(d,s)=>Math.exp(-(d/s)*(d/s)),D=180/Math.PI;
+    let lo=1e9,hi=-1e9; for(let v=0;v<n;v++) if(!base.part[v]){ lo=Math.min(lo,pos[3*v+1]); hi=Math.max(hi,pos[3*v+1]); } const s=175/(hi-lo);   // everything below in cm of a 175 cm body
+    const P0=nm=>{ const p=j(nm); return [p[0]*s,(p[1]-lo)*s,p[2]*s]; }, sh=P0("upperarm_l"),el=P0("lowerarm_l"),wr=P0("hand_l"),hp=P0("thigh_l"),kn=P0("calf_l"),an=P0("foot_l"),y1=P0("spine_01")[1],y2=P0("spine_02")[1],y3=P0("spine_03")[1],nk=P0("neck_01"),hd=P0("Head"),zt=(P0("spine_01")[2]+P0("spine_03")[2])/2;
+    const o=FATR.concat("neck").map(()=>new Float32Array(n)),adf=(a,b)=>{ let d=Math.abs(a-b)%360; return d>180?360-d:d; };
+    for(let v=0;v<n;v++){ if(base.part[v]) continue; const x=Math.abs(pos[3*v])*s,y=(pos[3*v+1]-lo)*s,z=pos[3*v+2]*s;
+      const ax=S(x,sh[0]-3,sh[0]+4)*S(y,sh[1]-20,sh[1]-13),h=S(y,nk[1],nk[1]+5)*(1-S(x,8,12))*(1-ax),R=1-ax-h,at=Math.atan2(x,z-zt)*D;   // at: round the trunk, 0 the front, 180 the back
+      const fr=1-S(at,60,105),fold=fr*(hp[1]-7+.8*Math.min(x,16))+(1-fr)*(hp[1]-9),lg=R*(1-S(y,fold-3.5,fold+3.5)),shin=1-S(y,kn[1]-6,kn[1]),T=R-lg;
+      const yr=y2+.3*(y3-y2),up=S(y,yr-4,yr+4),f1=1-S(at,80,102),fb=1-S(at,46,76),hb=(1-S(y,y1-5,y1+3))*(1-fb);
+      if(ax>.001){ const t=(x-sh[0])/(el[0]-sh[0]),t2=(x-el[0])/(wr[0]-el[0]),u=Math.max(0,Math.min(1,t)),yc=t<1?sh[1]+(el[1]-sh[1])*u:el[1],zc=t<1?sh[2]+(el[2]-sh[2])*u:el[2]+(wr[2]-el[2])*Math.min(1,t2),a=Math.atan2(y-yc,z-zc)*D;   // a: 0 the front, 90 the outside, 180 the back, −90 the inside
+        const ua=(.34+.86*G(adf(a,-165),70)*G(t-.42,.42)+.16*G(adf(a,95),45)*(1-S(t,.2,.5)))*(1-.45*S(t,.72,1)),fa=(.42*G(adf(a,-60),80)+.24)*(1-.55*S(t2,.2,.9))*(1-S(t2,.9,1.08));
+        o[0+1][v]=ax*(ua*(1-S(t,.9,1.1))+fa*S(t,.9,1.1)); }
+      if(h>.001){ const e=y-hd[1],chin=G(e+1,4)*G(z-hd[2]-6,6)*G(x,5),ck=G(x-4.6,2.6)*G(e-3.2,3.2)*S(z,hd[2]+2,hd[2]+6),nkr=(1-S(e,-1,4))*(.42+.3*G(at-180,50)); o[0][v]=h*(1.3*nkr+.45*chin+.4*ck+.15*(1-S(e,3,7)))*(1-S(e,7.5,10)); o[10][v]=h*1.3*nkr*(1-S(e,-6,-1)); }   // (o[10]: what of the first one moves the surface: the neck. The face has its own fit, and gets fuller there)
+      if(lg>.001){ const t=(hp[1]-y)/(hp[1]-kn[1]),u=Math.max(0,Math.min(1,t)),dx=x-hp[0]-(kn[0]-hp[0])*u,dz=z-hp[2]-(kn[2]-hp[2])*u,a=Math.atan2(dx,dz)*D;   // a: 0 the front, 90 the outside, 180 the back, −90 the inside
+        const F1=fem?[.62,1.0,1.15,.72]:[.6,.62,.95,.62],th=(F1[0]*(1-.1*G(adf(a,0),40))+F1[1]*G(adf(a,105),42)*G(t-.1,.26)+F1[2]*.8*G(adf(a,-90),48)*G(t-.14,.34)+F1[3]*.35*G(adf(a,180),55)*G(t-.25,.4))*(1-.5*S(t,.45,.95))+.4*G(adf(a,-80),45)*G(t-1,.1);
+        o[7][v]=lg*(1-shin)*th;
+        const tl=(kn[1]-y)/(kn[1]-an[1]),w=Math.max(0,Math.min(1,tl)),ex=x-kn[0]-(an[0]-kn[0])*w,ez=z-kn[2]-(an[2]-kn[2])*w,b=Math.atan2(ex,ez)*D;
+        o[8][v]=lg*shin*((.3+.75*G(adf(b,-150),75)*G(tl-.28,.3)+.25*G(adf(b,130),50)*G(tl-.25,.25)-.16*G(adf(b,-10),32))*(1-.55*S(tl,.55,.95))+.35*G(adf(b,-80),45)*G(tl,.1))*(1-S(tl,.93,1.06)); }
+      if(T>.001){ const nav=y1+1.5,ny=y-(nav-3.5),bl=.72+.42*G(x,10)*G(ny,ny>0?14:8);
+        o[4][v]=T*(1-up)*fb*bl*(1-.35*G(Math.hypot(x,y-nav),2.2));
+        o[5][v]=T*(1-up)*(1-fb)*(1-(1-S(y,y1-5,y1+3)))*(.6+.75*G(at-104,38)*G(y-y1-3.5,6)+.35*G(at-155,24)*G(y-y1-2,7)-.12*G(at-180,9));
+        const bt=G(at-150,40)*G(y-hp[1]-1,9.5);
+        o[6][v]=T*(1-up)*hb*(.6+.6*bt+.25*G(at-125,30)*G(y-hp[1]-9,6)+(fem?.25:.12)*G(at-92,24)*G(y-hp[1]+4,6)-.12*G(at-180,8)*S(y,hp[1]+3,hp[1]+8));
+        o[2][v]=T*up*f1*(.42+.4*(1-S(y,yr+2,yr+12))+.6*G(x-sh[0]*.55,7)*G(y-y3+2,7)+.45*G(at-72,22)*G(y-y3,8)-.12*G(x,2.6))*(1-.4*S(y,sh[1]-5,sh[1]+3));
+        o[3][v]=T*up*(1-f1)*(.5+.55*G(at-140,30)*G(y-yr-4,7)+.2*G(at-112,20)*G(y-y3,9)-.1*G(at-180,9))*(1-.3*S(y,sh[1]-4,sh[1]+4));
+        // inside the belly: a dome from the ribs to the groin, highest just above the navel
+        o[9][v]=T*(1-S(at,62,104))*S(y,hp[1]-2,y1-1)*(1-S(y,yr+1,yr+10))*(.35+.65*G(ny-6,11)); } }
+    return base.fmap=o; }
+  // each depot's area on the body as shaped (its relief summed over the skin, cm²)
+  function fatArea(Qs){ const W=fatMap(),base=mdl.base0||mdl,n=base.n,t=base.tri,a=new Float32Array(n); for(let i=0;i<t.length;i+=3){ const p=3*t[i],q=3*t[i+1],r=3*t[i+2],ux=Qs[q]-Qs[p],uy=Qs[q+1]-Qs[p+1],uz=Qs[q+2]-Qs[p+2],vx=Qs[r]-Qs[p],vy=Qs[r+1]-Qs[p+1],vz=Qs[r+2]-Qs[p+2],A=Math.hypot(uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx)/6; a[t[i]]+=A;a[t[i+1]]+=A;a[t[i+2]]+=A; }
+    return W.map(w=>{ let s=0; for(let v=0;v<n;v++) s+=w[v]*a[v]; return s||1; }); }
+  // the thickness at every point for a fat mass and its shares: of the layer under the skin, or (deep) with the belly's inside
+  function fatThick(kg,sh,A,deep){ const W=fatMap(),n=W[0].length,T=new Float32Array(n); W.slice(0,10).forEach((w0,i)=>{ if(i===9&&!deep) return; const c=kg*1000*FATV*sh[i]/100/A[i],w=i||!deep?w0:W[10]; for(let v=0;v<n;v++) if(w[v]) T[v]+=c*w[v]; });
+    for(let v=0;v<n;v++) if(T[v]>FATMAX) T[v]=FATMAX+2.5*(1-Math.exp(-(T[v]-FATMAX)/2.5)); return T; }
+  // one number per point, and the points in on, moved toward their neighbours' mean (small functions: they run hot in a drag)
+  function avg1(a,b,k,off,li,n){ for(let v=0;v<n;v++){ const i0=off[v],i1=off[v+1]; let x=0; for(let i=i0;i<i1;i++) x+=a[li[i]]; b[v]=i1>i0?a[v]+(x/(i1-i0)-a[v])*k:a[v]; } }
+  function avgOn(a,b,on,w,off,li){ for(let j=0;j<on.length;j++){ const v=on[j],i0=off[v],i1=off[v+1],m=i1-i0,q=3*v,k=.6*w[v]; let x=0,y=0,z=0; for(let i=i0;i<i1;i++){ const u=3*li[i]; x+=a[u]; y+=a[u+1]; z+=a[u+2]; } b[q]=a[q]+(x/m-a[q])*k; b[q+1]=a[q+1]+(y/m-a[q+1])*k; b[q+2]=a[q+2]+(z/m-a[q+2])*k; } }
+  // the body with this fat on it: the surface moves by what its layer differs from the standard body's. sh: the shares
+  function fatten(Qs,b,sh,A){ const f=b.fat; if(!f||(Math.abs(f.kg-f.kg0)<.01&&sh.every((x,i)=>x===f.sh0[i]))) return; const T=fatThick(f.kg,sh,A,true),T0=fatThick(f.kg0,f.sh0,A,true),n=T.length; 
+    // the change evened over the skin (some 4 cm), so one depot runs into the next; and where fat is laid on, the relief under
+    // it blurs first: the muscles' and ribs' furrows are filled in, as on a real body (little at the buttocks, whose fold
+    // stays, and not between the legs)
+    const {off,li}=NB, D=new Float32Array(mdl.n),E=new Float32Array(mdl.n); for(let v=0;v<n;v++) D[v]=T[v]-T0[v]; for(let it=0;it<4;it++){ avg1(D,E,.7,off,li,mdl.n); avg1(E,D,.7,off,li,mdl.n); }
+    const hy=jp(J0||mdl.J,data.bi.thigh_l)[1],kk=Hk(b),head=data.bi.Head,W=fatMap(),w=new Float32Array(n); for(let v=0;v<n;v++){ if(mdl.part[v]||mdl.wi[4*v]===head) continue; let s=0,m=0; for(let i=0;i<9;i++){ s+=W[i][v]*FATB[i]; m+=W[i][v]; } if(!m) continue; const x=ss((D[v]-.25*kk)/1.9),y=Qs[3*v+1]; w[v]=x*s/m*(1-(1-ss((Math.abs(Qs[3*v])/kk-3)/4))*(1-ss((y-hy)/(4*kk)))); }
+    const on=[]; for(let v=0;v<n;v++) if(w[v]&&off[v+1]>off[v]) on.push(v); if(on.length){ let P1=Float32Array.from(Qs),P2=Float32Array.from(Qs); for(let it=0;it<FATS;it++){ avgOn(P1,P2,on,w,off,li); [P1,P2]=[P2,P1]; } Qs.set(P1); }
+    let N=vnorm(Qs),M=new Float32Array(N.length); for(let it=0;it<3;it++){ avgNb(N,M,.6); [N,M]=[M,N]; }
+    for(let v=0;v<n;v++){ const d=D[v]; if(!d||mdl.part[v]||mdl.wi[4*v]===head) continue; const q=3*v,l=Math.hypot(N[q],N[q+1],N[q+2])||1,x0=Qs[q]; for(let c=0;c<3;c++) Qs[q+c]+=N[q+c]/l*d; if(Qs[q+1]<hy&&Math.abs(x0)>.05&&Qs[q]*Math.sign(x0)<.12) Qs[q]=.12*Math.sign(x0); } }   // (two thighs meet, neither goes into the other)
+  // the layer for drawing, and how much more or less there is at each point than the standard spread of this much fat
+  function fatLayer(b,A){ const f=b.fat; if(!f) return null; const t=fatThick(f.kg,f.sh,A,false),s=fatThick(f.kg,f.sh0,A,false),even=f.sh.every((x,i)=>x===f.sh0[i]); return {t,q:even?null:t.map((x,v)=>s[v]>.02?Math.max(.25,Math.min(3.5,x/s[v])):1),w:fatMap(),A}; }
+  function shape(b){ FATL=null; mdl=withHair(data.models[b.sex==="f"?"f":"m"],b.hair);
     if(!b.cm){ const r=core(b,legacy(b)); J0=r.J; H=b.H; ctr=[0,b.H*.5,0]; RW=.3*b.H; return r.Q; }
     const T=b.cm,cl=(v,a,c)=>Math.max(a,Math.min(c,v)),p={kT:1,kN:1,kTh:1,kSh:1,kA:1,ka:1,hand:1,foot:1,sw:1,g:{neck:1,chest:1,nat:1,waist:1,hips:1,thighU:1,thigh:1,thighL:1,kneeg:1,calf:1,ankle:1,arm:1,elbow:1,forearm:1,wrist:1,delt:1},hb:HIP[b.sex==="f"?1:0][0],hb2:HIP[b.sex==="f"?1:0][1],hq:HIP[b.sex==="f"?1:0][2],hw:HIP[b.sex==="f"?1:0][3],fc:{tall:0,wide:0,size:0,width:0,chin:0,jaw:0,eyes:0,proj:0,mouth:0}};
-    let r=null; for(let it=0;it<8;it++){ r=core(b,p); if(!it) seams(r.Q); roundHead(r.Q); if(it>2) evenBack(r.Q,r.J,b); if(it===7) break; const m=measure(r.Q,r.J,b.H),hY=b.H*1.05-T.sit,kY=T.knee-.03*b.H;
+    let r=null,fA=null; for(let it=0;it<8;it++){ r=core(b,p); if(!it) seams(r.Q); roundHead(r.Q); if(it>2) evenBack(r.Q,r.J,b); if(it===7) break; if(b.fat){ if(it<4) fA=fatArea(r.Q); J0=r.J; fatten(r.Q,b,b.fat.sh0,fA); } const m=measure(r.Q,r.J,b.H),hY=b.H*1.05-T.sit,kY=T.knee-.03*b.H;
       Object.keys(p.g).forEach(k=>{ if(k!=="delt"&&T[k]&&m[k]) p.g[k]=cl(p.g[k]*T[k]/m[k],.55,1.9); });
       // hand and foot to their lengths, and the arm shared between upper arm and forearm
       if(T.abv) p.kN=cl(p.kN*Math.max(.5,1+(T.abv-(b.H-m.shy))/m.nl),.5,1.8);   // the shoulders' height, by the neck's length
@@ -110,10 +164,10 @@ const AV3=(function(){
       p.kSh=cl(p.kSh*(kY-m.ank)/(m.knee-m.ank),.7,1.4); p.kTh=cl(p.kTh*(hY-kY)/(m.hip-m.knee),.7,1.4); p.kT=cl(p.kT*(b.H-hY)/(b.H-m.hip),.7,1.4);
       if(T.armL) p.kA=cl(p.kA*T.armL/m.armL,.7,1.4); else if(T.span) p.kA=cl(p.kA*(T.span-m.shw)/(m.span-m.shw),.7,1.4); }
     // a tape measurement holds with the single muscles sized too: they change where the girth sits, the fit keeps its length
-    if(b.hold&&b.hold.length&&b.msz&&Object.keys(b.msz).length) for(let it=0;it<3;it++){ const Qm=Float32Array.from(r.Q); muscleSize(Qm,b.msz,b.H,r.J); const m=measure(Qm,r.J,b.H);
+    if(b.hold&&b.hold.length&&(b.msz&&Object.keys(b.msz).length||b.fat&&b.fat.sh.some((x,i)=>x!==b.fat.sh0[i]))) for(let it=0;it<3;it++){ const Qm=Float32Array.from(r.Q); if(b.fat) fatten(Qm,b,b.fat.sh,fA); muscleSize(Qm,b.msz,b.H,r.J); const m=measure(Qm,r.J,b.H);
       b.hold.forEach(k=>{ if(p.g[k]!=null&&T[k]&&m[k]) p.g[k]=cl(p.g[k]*T[k]/m[k],.45,1.8); }); r=core(b,p); roundHead(r.Q); evenBack(r.Q,r.J,b); }
     J0=r.J; H=b.H; ctr=[0,b.H*.5,0]; RW=.3*b.H;   // the camera fits a body standing or posing (the rest pose's T would make it tiny)
-    muscleSize(r.Q,b.msz,b.H,J0); armClear(r.Q); return r.Q; }
+    if(b.fat){ fatten(r.Q,b,b.fat.sh,fA); FATL=fatLayer(b,fatArea(r.Q)); } muscleSize(r.Q,b.msz,b.H,J0); armClear(r.Q); return r.Q; }
   // each muscle group bigger or smaller on its own (−1 … +1): the surface moves out or in along its normal, up to the
   // group's own reach in cm (a big muscle more than a small one: from a lean, small muscle to a well-trained one), full
   // inside the group and fading to nothing over the last 4 cm before its border; the move is then smoothed over the
@@ -152,6 +206,7 @@ const AV3=(function(){
     return base.hw=o; }
   // the part of the body a setting is about, 0 … 1 per point: a single muscle's share, or a stretch of the skeleton
   function spotField(id){ if(id.includes("|")) return id.split("|").reduce((a,k)=>{ const w=spotField(k); for(let v=0;v<w.length;v++) a[v]+=w[v]; return a; },new Float32Array(mdl.n));   // several parts at once: "a|b"
+    if(/^fat:/.test(id)){ const i=FATR.indexOf(id.slice(4)),W=fatMap(),o=new Float32Array(mdl.n),w=W[i]; if(w) for(let v=0;v<w.length;v++) if(w[v]){ let s=i===9?1:0; if(i<9) for(let j=0;j<9;j++) s+=W[j][v]; o[v]=Math.min(1,w[v]/s); } return o; }
     if(!/^bone:/.test(id)) return headShares()[id]||HEADS[id]&&HEADS[id].reduce((a,k)=>{ const w=headShares()[k]; if(w) for(let v=0;v<w.length;v++) a[v]+=w[v]; return a; },new Float32Array(mdl.n))||[];
     const k=id.slice(5),bi=data.bi,j=nm=>jp(mdl.J,bi[nm]),pos=mdl.pos,o=new Float32Array(mdl.n),S=(x,a,b)=>{ const u=Math.max(0,Math.min(1,(x-a)/(b-a))); return u*u*(3-2*u); },band=(x,a,b,e)=>S(x,a-e,a+e)*(1-S(x,b-e,b+e));
     const sx=j("upperarm_l")[0],ex=j("lowerarm_l")[0],wx=j("hand_l")[0],pl=j("pelvis")[1],hy=j("thigh_l")[1],ky=j("calf_l")[1],ay=j("foot_l")[1],ry=j("spine_03")[1],ny=j("neck_01")[1],hd=j("Head")[1];
@@ -906,10 +961,10 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
         for(let v=0;v<mdl.n;v++){ if(mdl.part[v]) continue; const d=data.names[mdl.wi[4*v]]; if(/^(spine|pelvis)/.test(d)&&Math.abs(Q[3*v+1]-yw)<2&&Q[3*v]>x) { x=Q[3*v]; LMK.wz=Q[3*v+2]; } if(d==="Head"&&Math.abs(Q[3*v+1]-yh)<2&&Math.abs(Q[3*v])<4) z=Math.min(z,Q[3*v+2]); }
         LMK.waist={k:bi.spine_02,p:[x,yw,LMK.wz]}; LMK.nape={k:bi.Head,p:[0,yh,z]}; }
     return LMK[n]; }
-  // the trunk's own outline at rest, every 2 cm of height: half width, and how far it reaches back and forward; trunkOut
+  // the trunk's own outline at rest (with the tops of the thighs: the hips' fullness is theirs), every 2 cm of height: half width, and how far it reaches back and forward; trunkOut
   // tells how far (and which way) a point carried by the posed trunk has to go to lie r outside it
   let TRK={key:null};
-  function trunkOut(S,p,r){ if(TRK.key!==Q){ const L=[],y0=J0[3*data.bi.pelvis+1]-.06*H; TRK={key:Q,L,y0}; for(let v=0;v<mdl.n;v++){ if(mdl.part[v]||!/^(pelvis|spine)/.test(data.names[mdl.wi[4*v]])) continue; const x=Math.abs(Q[3*v]),z=Q[3*v+2],i=Math.round((Q[3*v+1]-y0)/2); if(i<0||i>60) continue; const o=L[i]||(L[i]={a:0,z0:1e9,z1:-1e9}); o.a=Math.max(o.a,x); o.z0=Math.min(o.z0,z); o.z1=Math.max(o.z1,z); } }
+  function trunkOut(S,p,r){ if(TRK.key!==Q){ const L=[],y0=J0[3*data.bi.pelvis+1]-.06*H; TRK={key:Q,L,y0}; for(let v=0;v<mdl.n;v++){ if(mdl.part[v]||!/^(pelvis|spine|thigh)/.test(data.names[mdl.wi[4*v]])) continue; const x=Math.abs(Q[3*v]),z=Q[3*v+2],i=Math.round((Q[3*v+1]-y0)/2); if(i<0||i>60) continue; const o=L[i]||(L[i]={a:0,z0:1e9,z1:-1e9}); o.a=Math.max(o.a,x); o.z0=Math.min(o.z0,z); o.z1=Math.max(o.z1,z); } }
     const bi=data.bi; let k=bi.pelvis; for(const n of ["spine_01","spine_02","spine_03"]) if(dot(sub(p,S.X[bi[n]]),qrot(S.R[bi[n]],[0,1,0]))>0) k=bi[n];
     const q=addv(qrot(qcon(S.R[k]),sub(p,S.X[k])),jp(J0,k)),o=TRK.L[Math.round((q[1]-TRK.y0)/2)]; if(!o||o.z1<=o.z0) return null;
     const zc=(o.z0+o.z1)/2,b=(o.z1-o.z0)/2+r,a=o.a+r,x=q[0]/a,z=(q[2]-zc)/b,m=Math.pow(Math.pow(Math.abs(x),2.4)+Math.pow(Math.abs(z),2.4),1/2.4); if(m>=1) return null; if(m<.05) return qrot(S.R[k],[0,0,z<0?-b:b]);
@@ -1229,28 +1284,29 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
     const around=(g,k)=>{ const h=g.slice(); for(let v=0;v<nv;v++){ const l=nb[v]; if(!l) continue; let t=0; for(const u of l) t+=g[u]; h[v]=(1-k)*g[v]+k*t/l.length; } return h; };
     let G=V; for(let it=0;it<SKIN.drape;it++){ G=around(G,.6); for(let v=0;v<nv;v++) if(V[v]>G[v]) G[v]=V[v]; } G=around(G,.5);
     let M=G; for(let it=0;it<14;it++) M=around(M,.6);
-    const sh=new Float32Array(nv),sa=new Float32Array(nv),si=[]; for(let v=0;v<nv;v++){ sh[v]=G[rep[v]]; sa[v]=ss01(G[rep[v]]/.22); } for(let f=0;f<nt;f+=3) if(sa[ix[f]]+sa[ix[f+1]]+sa[ix[f+2]]>.02) si.push(ix[f],ix[f+1],ix[f+2]);
+    const fw=fatMap(),fs=onFine(F,fw[0].map((x,v)=>{ let s=x; for(let i=1;i<9;i++) s+=fw[i][v]; return s; }),fw[0].length),sh=new Float32Array(nv),sa=new Float32Array(nv),si=[]; for(let v=0;v<nv;v++){ sh[v]=G[rep[v]]; sa[v]=ss01(G[rep[v]]/.22); } for(let f=0;f<nt;f+=3) if(sa[ix[f]]+sa[ix[f+1]]+sa[ix[f+2]]>.02||fs[ix[f]]+fs[ix[f+1]]+fs[ix[f+2]]>.05) si.push(ix[f],ix[f+1],ix[f+2]);
     const skin={h:sh,a:sa,ix:Uint16Array.from(si),rep,p:new Float32Array(3*nv),n:new Float32Array(3*nv)};
     const mean=new Float32Array(nv),oc=new Float32Array(nv); for(let v=0;v<nv;v++){ const r=rep[v]; mean[v]=M[r]; oc[v]=Math.max(0,m[r]-A[r])+.3*Math.min(1,m[r]/.3); }
     return F.pk={mean,oc,skin,tv:Uint16Array.from(tv),tb:Float32Array.from(tb),off:Float32Array.from(off),cl:Float32Array.from(cl),al:Float32Array.from(al),ix:Uint16Array.from(id),runs,n:N0,b:new Float32Array(3*N0),d:new Float32Array(N0),p:new Float32Array(3*N0),nn:new Float32Array(3*N0),dirty:true}; }
   const leanCm=m=>Math.pow(m&&m.grp==="Core"?Math.pow(lean,1.6):lean,.75)*H/175;
-  function raise(F){ if(!layerOn()||!Q) return; const K=packsOf(F),k0=leanCm(),P2=F.P,N2=F.N,{mean,tv,tb,off,b,d,p,nn}=K,ms=F.sheet.ms;
+  function raise(F){ if(!layerOn()||!Q) return; const K=packsOf(F),k0=leanCm(),L=fatFine(F),fe=L&&L.e,fk=L&&L.k,P2=F.P,N2=F.N,{mean,tv,tb,off,b,d,p,nn}=K,ms=F.sheet.ms;
     const {h:sh,a:sa,p:sp,n:sn,ix:si,rep}=K.skin;
-    for(let v=0;v<F.nv;v++){ const a=mean[v]*k0,q=3*v,s=(sh[v]*k0+SKIN.t*sa[v])-a; sp[q]=P2[q]+N2[q]*s; sp[q+1]=P2[q+1]+N2[q+1]*s; sp[q+2]=P2[q+2]+N2[q+2]*s; if(a){ P2[q]-=N2[q]*a; P2[q+1]-=N2[q+1]*a; P2[q+2]-=N2[q+2]*a; } }
+    if(L&&K.skin.al!==L){ K.skin.al=L; const a2=K.skin.a2||(K.skin.a2=new Float32Array(F.nv)); for(let v=0;v<F.nv;v++) a2[v]=Math.max(sa[v],ss01(fe[v]/.12)); K.skin.adirty=true; }
+    for(let v=0;v<F.nv;v++){ const kv=fk?fk[v]:k0,m=mean[v]*kv,a=m+(fe?fe[v]:0),q=3*v,s=(sh[v]*kv+SKIN.t*sa[v])-m; sp[q]=P2[q]+N2[q]*s; sp[q+1]=P2[q+1]+N2[q+1]*s; sp[q+2]=P2[q+2]+N2[q+2]*s; if(a){ P2[q]-=N2[q]*a; P2[q+1]-=N2[q+1]*a; P2[q+2]-=N2[q+2]*a; } }
     sn.fill(0); for(let f=0;f<si.length;f+=3){ const a=3*si[f],b=3*si[f+1],c=3*si[f+2],ux=sp[b]-sp[a],uy=sp[b+1]-sp[a+1],uz=sp[b+2]-sp[a+2],vx=sp[c]-sp[a],vy=sp[c+1]-sp[a+1],vz=sp[c+2]-sp[a+2],x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx,A1=3*rep[a/3],B1=3*rep[b/3],C1=3*rep[c/3];
       sn[A1]+=x;sn[A1+1]+=y;sn[A1+2]+=z; sn[B1]+=x;sn[B1+1]+=y;sn[B1+2]+=z; sn[C1]+=x;sn[C1+1]+=y;sn[C1+2]+=z; }
     for(let v=0;v<F.nv;v++) if(rep[v]!==v){ const q=3*v,r=3*rep[v]; sn[q]=sn[r];sn[q+1]=sn[r+1];sn[q+2]=sn[r+2]; }
-    if(!K.nx) K.nx=new Float32Array(3*K.n); K.runs.forEach((r,k)=>{ if(!r[1]) return; const [,,o0,nc,nl]=r,S1=nl+1,kk=leanCm(ms[k].m),o1=o0+(nc+1)*S1;
+    if(!K.nx) K.nx=new Float32Array(3*K.n); K.runs.forEach((r,k)=>{ if(!r[1]) return; const [,,o0,nc,nl]=r,S1=nl+1,kk=leanCm(ms[k].m),kf=fk&&(ms[k].m.grp==="Core"?L.kc:fk),o1=o0+(nc+1)*S1;
       for(let o=o0;o<o1;o++){ const q=3*o,x=3*tv[q],y=3*tv[q+1],z=3*tv[q+2],u=tb[q],v=tb[q+1],w=tb[q+2];
         let px=u*P2[x]+v*P2[y]+w*P2[z],py=u*P2[x+1]+v*P2[y+1]+w*P2[z+1],pz=u*P2[x+2]+v*P2[y+2]+w*P2[z+2],mx=u*N2[x]+v*N2[y]+w*N2[z],my=u*N2[x+1]+v*N2[y+1]+w*N2[z+1],mz=u*N2[x+2]+v*N2[y+2]+w*N2[z+2]; const l=Math.hypot(mx,my,mz)||1; mx/=l;my/=l;mz/=l;
         // (the skin's own roundness between its points)
         const da=.6*u*((px-P2[x])*N2[x]+(py-P2[x+1])*N2[x+1]+(pz-P2[x+2])*N2[x+2]),db=.6*v*((px-P2[y])*N2[y]+(py-P2[y+1])*N2[y+1]+(pz-P2[y+2])*N2[y+2]),dc=.6*w*((px-P2[z])*N2[z]+(py-P2[z+1])*N2[z+1]+(pz-P2[z+2])*N2[z+2]);
         px-=da*N2[x]+db*N2[y]+dc*N2[z]; py-=da*N2[x+1]+db*N2[y+1]+dc*N2[z+1]; pz-=da*N2[x+2]+db*N2[y+2]+dc*N2[z+2];
-        const h=off[o]*kk; b[q]=px;b[q+1]=py;b[q+2]=pz; d[o]=h; nn[q]=mx;nn[q+1]=my;nn[q+2]=mz; p[q]=px+mx*h;p[q+1]=py+my*h;p[q+2]=pz+mz*h; }
+        const h=off[o]*(kf?u*kf[tv[q]]+v*kf[tv[q+1]]+w*kf[tv[q+2]]:kk); b[q]=px;b[q+1]=py;b[q+2]=pz; d[o]=h; nn[q]=mx;nn[q+1]=my;nn[q+2]=mz; p[q]=px+mx*h;p[q+1]=py+my*h;p[q+2]=pz+mz*h; }
       // the belly's own slope tips the normal: the height's change over the way to the next points of the net
       for(let i=0;i<=nc;i++) for(let j=0;j<=nl;j++){ const o=o0+i*S1+j,q=3*o,a=i?o-S1:o,e=i<nc?o+S1:o,f=j?o-1:o,g=j<nl?o+1:o,cx=b[3*e]-b[3*a],cy=b[3*e+1]-b[3*a+1],cz=b[3*e+2]-b[3*a+2],lx=b[3*g]-b[3*f],ly=b[3*g+1]-b[3*f+1],lz=b[3*g+2]-b[3*f+2],mx=nn[q],my=nn[q+1],mz=nn[q+2],dc=d[e]-d[a],dl=d[g]-d[f];
         const ux=ly*mz-lz*my,uy=lz*mx-lx*mz,uz=lx*my-ly*mx,J=cx*ux+cy*uy+cz*uz; if(Math.abs(J)<.004){ K.nx[q]=mx;K.nx[q+1]=my;K.nx[q+2]=mz; continue; } const wx=my*cz-mz*cy,wy=mz*cx-mx*cz,wz=mx*cy-my*cx; let gx=(dc*ux+dl*wx)/J,gy=(dc*uy+dl*wy)/J,gz=(dc*uz+dl*wz)/J; const s=Math.hypot(gx,gy,gz); if(s>2.2){ gx*=2.2/s;gy*=2.2/s;gz*=2.2/s; } const x=mx-gx,y=my-gy,z=mz-gz,t=Math.hypot(x,y,z)||1; K.nx[q]=x/t;K.nx[q+1]=y/t;K.nx[q+2]=z/t; } });
-    K.dirty=K.skin.dirty=true; }
+    K.dirty=K.skin.dirty=true; K.skin.ver=(K.skin.ver||0)+1; }
   function normals(){ if(!N1||N1.length!==N.length) N1=new Float32Array(N.length);
     WELD.forEach(g=>{ let x=0,y=0,z=0; for(const v of g){ x+=P[3*v];y+=P[3*v+1];z+=P[3*v+2]; } const m=g.length; for(const v of g){ P[3*v]=x/m;P[3*v+1]=y/m;P[3*v+2]=z/m; } });
     vnorm(P,N); avgNb(N,N1,.5);
@@ -1290,7 +1346,8 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
     for(let it=0;it<2;it++) for(let i=0;i<F.ea.length;i++){ const a=3*F.ea[i],b=3*F.eb[i]; if(c0[a]<0&&c0[b]>=0) for(let k=0;k<3;k++) c0[a+k]=c0[b+k]; else if(c0[b]<0&&c0[a]>=0) for(let k=0;k<3;k++) c0[b+k]=c0[a+k]; }
     for(let i=0;i<c0.length;i++) if(c0[i]<0) c0[i]=base[i%3];
     for(let i=0;i<F.ea.length;i++) for(let k=0;k<3;k++){ const a=3*F.ea[i]+k,b=3*F.eb[i]+k,o=3*(n+i)+k; c0[o]=(c0[a]+c0[b])/2; g0[o]=(g0[a]+g0[b])/2; }
-    if(lay&&Q){ const r=packsOf(F).oc,k=Math.pow(lean,.8); for(let v=0;v<F.nv;v++) if(r[v]>.004&&g0[3*v]>-.5) g0[3*v+1]+=Math.min(.85,1.7*r[v]*k); }
+    if(lay&&Q){ const r=packsOf(F).oc,k=Math.pow(lean,.8),L=fatFine(F),l=L&&L.l; for(let v=0;v<F.nv;v++) if(r[v]>.004&&g0[3*v]>-.5) g0[3*v+1]+=Math.min(.85,1.7*r[v]*(l?Math.pow(l[v],.8):k)); }
+    fspot=spot&&/^fat:/.test(spot)?onFine(F,spotField(spot),FATL?FATL.t.length:0):null; fsDirty=true;
     // the same colours for the skin, when it is more solid than designed
     SC=null; scDirty=true; if(layerOn()&&skinSolid()>0){ const g=glowField(col,r=>tw[r]>0||flt.has(NAMES[r])||catMode,true),s=SC=new Float32Array(3*F.nv);
       for(let v=0;v<n;v++){ const w=g.w[3*v],u=Math.max(0,Math.min(1,(w-.22)/.56)),e=mdl.part[v]?0:u*u*(3-2*u),d=1-.55*Math.max(CAV[v],0)+.14*Math.max(-CAV[v],0); for(let k=0;k<3;k++) s[3*v+k]=(base[k]+(e>0?(g.c[3*v+k]/w-base[k])*e:0))*d; }
@@ -1357,10 +1414,50 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
     touchAt(MU_); gl.uniform3fv(MU_.bc,new Float32Array(rgb(getComputedStyle(document.documentElement).getPropertyValue("--av-base")||"#c9c9d0")));
     [["p",3],["n",3],["m",4],["a",1]].forEach(([a,z])=>{ gl.bindBuffer(gl.ARRAY_BUFFER,MB[a]); gl.enableVertexAttribArray(MA[a]); gl.vertexAttribPointer(MA[a],z,gl.FLOAT,false,0,0); });
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,MB.ix); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA); gl.depthFunc(gl.LEQUAL);
-    ms.forEach((e,k)=>{ const m=e.m,[st,n]=K.runs[k]; if(!n) return;
-      gl.uniform4fv(MU_.col,MC[k]); gl.uniform1f(MU_.df,m.grp==="Core"?Math.pow(lean,1.6):lean); gl.uniform1f(MU_.bz,.1+.3*k/ms.length);   // the belly's fat hides its muscles first; bz: a muscle on top wins over the one under it
+    const FL=fineOf(mdl).fl,ml=FL&&FL.ml; ms.forEach((e,k)=>{ const m=e.m,[st,n]=K.runs[k],ln=ml?ml[k]:lean; if(!n) return;
+      gl.uniform4fv(MU_.col,MC[k]); gl.uniform1f(MU_.df,m.grp==="Core"?Math.pow(ln,1.6):ln); gl.uniform1f(MU_.bz,.1+.3*k/ms.length);   // the belly's fat hides its muscles first; bz: a muscle on top wins over the one under it
       gl.uniform4f(MU_.q,FASC,m.pen||0,m.o||.05,m.i||.05); gl.uniform4f(MU_.z,m.L,Math.max(2,Math.round(m.W/FASC)),m.k*1.37,m.ten?1:m.box?2:0); gl.drawElements(gl.TRIANGLES,n,gl.UNSIGNED_SHORT,2*st); });
     gl.disable(gl.BLEND); gl.depthFunc(gl.LESS); gl.disableVertexAttribArray(MA.m); gl.disableVertexAttribArray(MA.a); }
+  // ---- the fat under the skin, as tissue: lobules about a centimetre across, packed between thin septa, and where the layer
+  // is thick the larger, looser lobes of the deep fat showing through as broader swells. It lies between the muscles and the
+  // skin: the muscles sink by what the layer needs, the skin stays where it was, so the outline is the measured one. The
+  // pattern is a packing of rounded cells in the space of the rest pose, cut by the skin (cell: the eight nearest centres,
+  // each a dome, the creases between them the septa), so it moves with the skin and grows with the layer. The more fat at a place, the more it covers ----
+  const FATD={lo:.35,sink:.6,max:2,tone:[1.,.78,.42],mix:.74,see:[.66,.7,3.2],view:[.97,.05,.6]};
+  let fatV=false,leanB=null;   // fatV: the layer shown in full (the Adjust page about it); leanB: {f: fat %, w: a woman}
+  const leanAt=(f,w)=>1-.92*Math.pow(Math.max(0,Math.min(1,(f-(w?14:7))/(w?26:25))),.8);
+  function onFine(F,src,n0){ const o=new Float32Array(F.nv),n=mdl.n; for(let v=0;v<n0;v++) o[v]=src[v]; for(let i=0;i<F.ea.length;i++) o[n+i]=(o[F.ea[i]]+o[F.eb[i]])/2; return o; }
+  // for the drawn points: the thickness, how deep the muscles lie, how definite they are (l; k, kc: their height for it, the
+  // belly's on its own), and each muscle's mean definition
+  function fatFine(F){ if(!FATL) return null; if(F.fl&&F.fl.of===FATL&&F.fl.lean===lean) return F.fl; const n0=FATL.t.length,hd=data.bi.Head,t=onFine(F,FATL.t.map((x,v)=>mdl.wi[4*v]===hd?0:x),n0),e=new Float32Array(F.nv),kk=H/175; for(let v=0;v<F.nv;v++) e[v]=Math.min(FATD.max*kk,Math.max(0,t[v]-FATD.lo)*FATD.sink);
+    const o={of:FATL,lean,t,e,l:null,k:null,kc:null,ml:null}; if(FATL.q&&leanB){ const l=o.l=onFine(F,FATL.q.map(q=>leanAt(leanB.f*q,leanB.w)),n0); o.k=l.map(x=>Math.pow(x,.75)*kk); o.kc=l.map(x=>Math.pow(x,1.2)*kk); }
+    if(o.l&&F.pk){ const K=F.pk; o.ml=K.runs.map(([,n,o0,nc,nl])=>{ if(!n) return lean; let s=0,c=0; for(let p=o0;p<o0+(nc+1)*(nl+1);p++){ const q=3*p; s+=K.tb[q]*o.l[K.tv[q]]+K.tb[q+1]*o.l[K.tv[q+1]]+K.tb[q+2]*o.l[K.tv[q+2]]; c++; } return s/c; }); }
+    return F.fl=o; }
+  const DVS="attribute vec3 p;attribute vec3 n;attribute vec3 r;attribute vec2 t;uniform mat4 PV;uniform mat3 R;uniform vec3 O;uniform vec3 eye;uniform float bz;varying vec3 vn;varying vec3 vw;varying vec3 vr;varying vec2 vt;invariant gl_Position;void main(){vt=t;vr=r;vw=R*(p-O);vn=R*n;gl_Position=PV*vec4(vw,1.0);vec4 q=PV*vec4(vw+normalize(eye-vw)*bz,1.0);gl_Position.z=q.z/q.w*gl_Position.w;}";
+  const DFS="#extension GL_OES_standard_derivatives : enable\n"+HP+"varying vec3 vn;varying vec3 vw;varying vec3 vr;varying vec2 vt;uniform vec3 bc;uniform vec3 fc;uniform vec4 op;uniform vec4 hl;"+LIT+`
+    vec4 hash(vec3 p){ vec4 q=fract(p.xyzx*vec4(.1031,.1030,.0973,.1099)); q+=dot(q,q.wzxy+33.33); return fract((q.xxyz+q.yzzw)*q.zywx); }
+    // g: the slope of the domes (in cells), s: 1 in a septum, i: the lobule's own tone
+    void cell(vec3 r,out vec3 g,out float s,out float i){ vec3 b=floor(r-.5); g=vec3(0.); i=0.; float W=0.,m=0.; for(int x=0;x<2;x++) for(int y=0;y<2;y++) for(int z=0;z<2;z++){ vec3 c=b+vec3(float(x),float(y),float(z)); vec4 h=hash(c+31.); vec3 d=r-(c+.18+.64*h.xyz); float w=exp(-12.*dot(d,d)); g-=w*d; W+=w; m=max(m,w); i+=w*h.w; } g/=W; i/=W; s=1.-smoothstep(.42,.9,m/W); }
+    void main(){ float a=op.x*op.w*smoothstep(op.y,op.z,vt.x); if(a<.012) discard;
+      vec3 N=normalize(vn),V=normalize(eye-vw),dx=dFdx(vw),dy=dFdy(vw); if(dot(N,V)<-.45) N=-N; vec3 R1=cross(dy,N),R2=cross(N,dx); float dt=dot(dx,R1); dt=abs(dt)<1e-9?1e-9:dt;
+      float px=length(fwidth(vr)),big=smoothstep(.9,2.8,vt.x),fine=1.-smoothstep(.12,.42,px),far=1.-.55*smoothstep(.12,.5,px); vec3 g1,g2; float s1,s2,id,i2; cell(vr/1.15,g1,s1,id); cell(vr/2.9+7.3,g2,s2,i2); s1*=fine;
+      vec3 G=(1.5*fine*g1+.75*big*far*g2)*(op.x>.9?1.:.6),gx=(dFdx(vr.x)*R1+dFdy(vr.x)*R2)/dt,gy=(dFdx(vr.y)*R1+dFdy(vr.y)*R2)/dt,gz=(dFdx(vr.z)*R1+dFdy(vr.z)*R2)/dt,g=G.x*gx+G.y*gy+G.z*gz; float l=length(g); if(l>1.4) g*=1.4/l;
+      vec3 c=mix(bc,fc,hl.w)*(1.04+.16*(id-.5)*fine+.08*big*(i2-.5)); c=mix(c,hl.rgb,.8*vt.y); c=mix(c,bc*1.06,.3*s1*(1.-.8*vt.y)); c*=(1.-.2*s1)*(1.-.1*s2*big);
+      gl_FragColor=vec4(touched(lit(c,normalize(N+g),vw,.34),vw),1.)*a; }`;
+  let dprog=null,DU={},DA={},DB=null,fspot=null,fsDirty=false;
+  function drawFat(v,dk){ if(!layerOn()||!FATL||skinT<.001) return; const F=fineOf(mdl),K=packsOf(F).skin,L=F.fl; if(!L||!K.p) return; const fade=(1-ss01((skinT-.8)/.19))*ss01(skinT/.2); if(fade<.01) return;
+    if(!dprog){ dprog=gl.createProgram(); gl.attachShader(dprog,sh(gl.VERTEX_SHADER,DVS)); gl.attachShader(dprog,sh(gl.FRAGMENT_SHADER,DFS)); gl.linkProgram(dprog); ["PV","R","O","bc","fc","eye","dk","op","hl","bz","tap","tapc"].forEach(u=>{ DU[u]=gl.getUniformLocation(dprog,u); }); ["p","n","r","t"].forEach(a=>{ DA[a]=gl.getAttribLocation(dprog,a); }); DB=null; }
+    if(!DB||DB.of!==K){ if(DB) ["p","n","r","t","ix"].forEach(b=>gl.deleteBuffer(DB[b])); DB={of:K,fl:null}; ["p","n","r","t","ix"].forEach(b=>{ DB[b]=gl.createBuffer(); });
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,DB.ix); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,K.ix,gl.STATIC_DRAW); }
+    if(DB.pv!==K.ver){ DB.pv=K.ver; gl.bindBuffer(gl.ARRAY_BUFFER,DB.p); gl.bufferData(gl.ARRAY_BUFFER,K.p,gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER,DB.n); gl.bufferData(gl.ARRAY_BUFFER,K.n,gl.DYNAMIC_DRAW); }
+    if(DB.fl!==L||fsDirty){ DB.fl=L; fsDirty=false; const t=new Float32Array(2*F.nv),k=175/H; for(let i=0;i<F.nv;i++){ t[2*i]=L.t[i]*k; t[2*i+1]=fspot?fspot[i]:0; } gl.bindBuffer(gl.ARRAY_BUFFER,DB.t); gl.bufferData(gl.ARRAY_BUFFER,t,gl.DYNAMIC_DRAW);
+      const n=mdl.n,r=new Float32Array(3*F.nv); for(let i=0;i<3*n;i++) r[i]=Q[i]*k; for(let i=0;i<F.ea.length;i++) for(let c=0;c<3;c++) r[3*(n+i)+c]=(r[3*F.ea[i]+c]+r[3*F.eb[i]+c])/2; gl.bindBuffer(gl.ARRAY_BUFFER,DB.r); gl.bufferData(gl.ARRAY_BUFFER,r,gl.DYNAMIC_DRAW); }
+    const cs=getComputedStyle(document.documentElement),bc=rgb(cs.getPropertyValue("--av-base")||"#c9c9d0"),lm=(bc[0]+bc[1]+bc[2])/3/.8,O=fatV?FATD.view:FATD.see;
+    gl.useProgram(dprog); gl.uniformMatrix4fv(DU.PV,false,new Float32Array(v.PV)); gl.uniformMatrix3fv(DU.R,false,new Float32Array(rot())); gl.uniform3fv(DU.O,new Float32Array(ctrNow())); gl.uniform3fv(DU.eye,new Float32Array(v.eye)); gl.uniform1f(DU.dk,dk?1:0); gl.uniform1f(DU.bz,SKIN.bz-.02); touchAt(DU);
+    gl.uniform3fv(DU.bc,new Float32Array(bc)); gl.uniform3fv(DU.fc,new Float32Array(FATD.tone.map(x=>Math.min(1,x*lm)))); gl.uniform4f(DU.op,O[0],O[1],O[2],fade); gl.uniform4f(DU.hl,...rgb(cs.getPropertyValue("--grad-a")||"#f26a00"),FATD.mix);
+    [["p",3],["n",3],["r",3],["t",2]].forEach(([a,z])=>{ gl.bindBuffer(gl.ARRAY_BUFFER,DB[a]); gl.enableVertexAttribArray(DA[a]); gl.vertexAttribPointer(DA[a],z,gl.FLOAT,false,0,0); }); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,DB.ix);
+    gl.colorMask(false,false,false,false); gl.drawElements(gl.TRIANGLES,K.ix.length,gl.UNSIGNED_SHORT,0); gl.colorMask(true,true,true,true);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA); gl.depthFunc(gl.LEQUAL); gl.drawElements(gl.TRIANGLES,K.ix.length,gl.UNSIGNED_SHORT,0); gl.disable(gl.BLEND); gl.depthFunc(gl.LESS); ["r","t"].forEach(a=>gl.disableVertexAttribArray(DA[a])); }
   // ---- the skin over the muscles: a thin grey sheet one looks through, clearest where it faces the eye and closing toward the
   // outline. Its depth goes down first, so only the layer nearest the eye is drawn and an arm before the chest does not double ----
   const SVS="attribute vec3 p;attribute vec3 n;attribute vec3 c;varying vec3 vc;attribute float a;uniform mat4 PV;uniform mat3 R;uniform vec3 O;uniform vec3 eye;uniform float bz;varying vec3 vn;varying vec3 vw;varying float va;invariant gl_Position;void main(){va=a;vc=c;vw=R*(p-O);vn=R*n;gl_Position=PV*vec4(vw,1.0);vec4 q=PV*vec4(vw+normalize(eye-vw)*bz,1.0);gl_Position.z=q.z/q.w*gl_Position.w;}";
@@ -1368,12 +1465,13 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
   // how transparent the person wants the skin: 0 solid, SKIN.std as designed, 1 no skin. Toward solid the muscles' colours
   // and the hollows between them, which it hides, come onto the skin itself (skinSolid: how much of them; SC: its colours)
   let skinT=SKIN.std,SC=null,scDirty=false; const skinSolid=()=>Math.max(0,1-skinT/SKIN.std);
-  const skinOp=()=>{ const f=SKIN.op+SKIN.fat*(1-lean),s=skinSolid(),u=Math.min(1,(1-skinT)/(1-SKIN.std)); return s>0?[f+(1-f)*s,SKIN.rim+(1-SKIN.rim)*s,1]:[f*u,SKIN.rim*u,u]; };
+  const skinOp=()=>{ const s=skinSolid(),f=(SKIN.op+SKIN.fat*(1-lean))*(fatV?.5+.5*s:1),u=Math.min(1,(1-skinT)/(1-SKIN.std)); return s>0?[f+(1-f)*s,SKIN.rim+(1-SKIN.rim)*s,1]:[f*u,SKIN.rim*u,u]; };
   function setSkin(t){ t=Math.max(0,Math.min(1,t)); if(t===skinT) return; const was=skinSolid(); skinT=t; if(gl&&part){ if(!was!==!skinSolid()){ C=colors(); upC(); } kick(); } }
   let sprog=null,SU={},SA={},SB=null;
   function drawSkin(v,dk){ if(!layerOn()||!MC||skinT>=.999) return; const K=packsOf(fineOf(mdl)).skin; if(!K.dirty&&!SB) return; if(!sprog){ sprog=gl.createProgram(); gl.attachShader(sprog,sh(gl.VERTEX_SHADER,SVS)); gl.attachShader(sprog,sh(gl.FRAGMENT_SHADER,SFS)); gl.linkProgram(sprog); ["PV","R","O","bc","eye","dk","op","bz","tap","tapc"].forEach(u=>{ SU[u]=gl.getUniformLocation(sprog,u); }); ["p","n","a","c"].forEach(a=>{ SA[a]=gl.getAttribLocation(sprog,a); }); SB=null; }
-    if(!SB||SB.of!==K){ if(SB) ["p","n","a","c","ix"].forEach(b=>gl.deleteBuffer(SB[b])); SB={of:K}; ["p","n","a","c","ix"].forEach(b=>{ SB[b]=gl.createBuffer(); }); scDirty=true; gl.bindBuffer(gl.ARRAY_BUFFER,SB.a); gl.bufferData(gl.ARRAY_BUFFER,K.a,gl.STATIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,SB.ix); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,K.ix,gl.STATIC_DRAW); K.dirty=true; }
+    if(!SB||SB.of!==K){ if(SB) ["p","n","a","c","ix"].forEach(b=>gl.deleteBuffer(SB[b])); SB={of:K}; ["p","n","a","c","ix"].forEach(b=>{ SB[b]=gl.createBuffer(); }); scDirty=true; K.adirty=true; gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,SB.ix); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,K.ix,gl.STATIC_DRAW); K.dirty=true; }
     if(K.dirty){ gl.bindBuffer(gl.ARRAY_BUFFER,SB.p); gl.bufferData(gl.ARRAY_BUFFER,K.p,gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER,SB.n); gl.bufferData(gl.ARRAY_BUFFER,K.n,gl.DYNAMIC_DRAW); K.dirty=false; }
+    if(K.adirty){ gl.bindBuffer(gl.ARRAY_BUFFER,SB.a); gl.bufferData(gl.ARRAY_BUFFER,FATL&&K.a2||K.a,gl.DYNAMIC_DRAW); K.adirty=false; }
     if(scDirty){ gl.bindBuffer(gl.ARRAY_BUFFER,SB.c); gl.bufferData(gl.ARRAY_BUFFER,SC||new Float32Array(K.p.length),gl.DYNAMIC_DRAW); scDirty=false; }
     gl.useProgram(sprog); gl.uniformMatrix4fv(SU.PV,false,new Float32Array(v.PV)); gl.uniformMatrix3fv(SU.R,false,new Float32Array(rot())); gl.uniform3fv(SU.O,new Float32Array(ctrNow())); gl.uniform3fv(SU.eye,new Float32Array(v.eye)); gl.uniform1f(SU.dk,dk?1:0); gl.uniform1f(SU.bz,SKIN.bz);
     touchAt(SU); gl.uniform3fv(SU.bc,new Float32Array(rgb(getComputedStyle(document.documentElement).getPropertyValue("--av-base")||"#c9c9d0"))); gl.uniform4f(SU.op,...skinOp(),SC?skinSolid():0);
@@ -1381,7 +1479,7 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
     gl.colorMask(false,false,false,false); gl.drawElements(gl.TRIANGLES,K.ix.length,gl.UNSIGNED_SHORT,0); gl.colorMask(true,true,true,true);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA); gl.depthFunc(gl.LEQUAL); gl.drawElements(gl.TRIANGLES,K.ix.length,gl.UNSIGNED_SHORT,0); gl.disable(gl.BLEND); gl.depthFunc(gl.LESS); gl.disableVertexAttribArray(SA.a); gl.disableVertexAttribArray(SA.c); }
   function sh(type,src){ const s=gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s); if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
-  function init(canvas){ const g=canvas.getContext("webgl",{antialias:true,alpha:true,premultipliedAlpha:true})||canvas.getContext("experimental-webgl"); if(!g) return false; gl=g; cv=canvas; pprog=null; mprog=null; MB=null; sprog=null; SB=null; derivs=!!g.getExtension("OES_standard_derivatives"); B.ix=null;   // a new context: the equipment's shader is built again on it
+  function init(canvas){ const g=canvas.getContext("webgl",{antialias:true,alpha:true,premultipliedAlpha:true})||canvas.getContext("experimental-webgl"); if(!g) return false; gl=g; cv=canvas; pprog=null; mprog=null; MB=null; sprog=null; SB=null; dprog=null; DB=null; derivs=!!g.getExtension("OES_standard_derivatives"); B.ix=null;   // a new context: the equipment's shader is built again on it
     prog=gl.createProgram(); gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS)); gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS)); gl.linkProgram(prog); gl.useProgram(prog);
     ["PV","R","O","bc","eye","dk","tap","tapc"].forEach(u=>{ U[u]=gl.getUniformLocation(prog,u); }); ["p","n","c","gf"].forEach(a=>{ A[a]=gl.getAttribLocation(prog,a); B[a]=gl.createBuffer(); }); gl.enable(gl.DEPTH_TEST); return true; }
   function upload(name,arr){ gl.bindBuffer(gl.ARRAY_BUFFER,B[name]); gl.bufferData(gl.ARRAY_BUFFER,arr,gl.DYNAMIC_DRAW); }
@@ -1433,7 +1531,7 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
     const v=view(),pm=figVB?propMesh():null,dk=isDark(); drawFloor(v,pm,dk,w,h); gl.useProgram(prog); gl.uniform3fv(U.eye,new Float32Array(v.eye)); gl.uniform1f(U.dk,dk?1:0); gl.uniformMatrix4fv(U.PV,false,new Float32Array(v.PV)); gl.uniformMatrix3fv(U.R,false,new Float32Array(rot())); gl.uniform3fv(U.O,new Float32Array(ctrNow()));
     ["p","n","c","gf"].forEach(a=>{ gl.bindBuffer(gl.ARRAY_BUFFER,B[a]); gl.enableVertexAttribArray(A[a]); gl.vertexAttribPointer(A[a],3,gl.FLOAT,false,0,0); });
     touchAt(U); gl.uniform3fv(U.bc,new Float32Array(rgb(getComputedStyle(document.documentElement).getPropertyValue("--av-base")||"#c9c9d0")));
-    gl.disable(gl.CULL_FACE); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,B.ix); gl.drawElements(gl.TRIANGLES,FINE.ix.length,gl.UNSIGNED_SHORT,0); drawMuscles(v,dk); drawSkin(v,dk); drawProps(v,pm,dk); }
+    gl.disable(gl.CULL_FACE); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,B.ix); gl.drawElements(gl.TRIANGLES,FINE.ix.length,gl.UNSIGNED_SHORT,0); drawMuscles(v,dk); drawFat(v,dk); drawSkin(v,dk); drawProps(v,pm,dk); }
   // the loop: 30 poses a second while the card is on screen; the first appearance turns the body in from the side
   function loop(now){ raf=0; let more=false;
     if(t0){ const k=Math.min(1,(now-t0)/1100),e=1-Math.pow(1-k,3); yaw=Y0-1.3*(1-e); if(k<1) more=true; else t0=0; }
@@ -1544,7 +1642,7 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
     const fig=opts&&opts.fig||null; if(fig!==figSrc){ figSrc=fig; figProps=[]; figFault=""; figVB=fig?fig.vb:null; if(fig){ yaw=fig.yaw; pitch=.08; t0=0; vyaw=0; zm=zmTo=1; } }
     look={sex:body.sex,tone:(body.hair||{}).tone}; setSkin(body.skin!=null?body.skin:SKIN.std); const key=JSON.stringify(Object.assign({},body,{skin:0}));   // (the skin's transparency changes no shape)
     calm=!!(opts&&opts.calm);
-    if(key!==shapeKey){ shapeKey=key; Q=shape(body); lean=leanOf(body); weld(); FLEX=flexOffsets(); assemble(); if(!calm) idl=null; }
+    if(key!==shapeKey){ shapeKey=key; Q=shape(body); lean=leanOf(body); leanB={f:body.est&&body.est.fat!=null?+body.est.fat:body.sex==="f"?24:16,w:body.sex==="f"}; weld(); FLEX=flexOffsets(); assemble(); if(!calm) idl=null; }
     if(!idl||key!==idl.key){ if(idl&&calm) idleKeep(idl); else idleReset(); idl.key=key; }
     tint=tints||{}; pose(clock); C=colors(); upC(); kick(); }
   // ---- exercise figures on the avatar: FIG's joints for the moment of the rep (FIG.pose3, in the avatar's frame: x the
@@ -2281,7 +2379,10 @@ const ELBOW_MIN=30*R3, ELBOW_RACK=20*R3, FOREARM_TWIST=.85, ROLL=85;   // 30°: 
     skin:t=>setSkin(t), _skinT:()=>({t:skinT,op:skinOp(),solid:skinSolid(),col:SC&&Array.from(SC.slice(0,3*mdl.n))}), pinch, zlabel, znext, zoom:z=>{ zset({z,x:0,y:0},true); },
     focusFace:on=>{ const z=on?.2:1; if(zmTo!==z){ zmTo=z; zset({z:1,x:0,y:0},true); if(on){ yawTo=0; } kick(); } },
     // light: a single muscle (or part of the skeleton) lit alone, nothing else coloured; headAt: the single muscle last tapped, among the tapped group's when given (at a group's edge the neighbour's share can be larger)
-    _rest:()=>Float32Array.from(Q), light:id=>{ if(spot===(id||null)) return; spot=id||null; if(gl&&part){ C=colors(); upC(); kick(); } }, HEADS, headAt:among=>{ if(lastTri<0||!mdl) return null; if(lastMus&&(!among||among.includes(lastMus.id))) return lastMus.id; const hw=headShares(),t=[0,1,2].map(i=>mdl.tri[3*lastTri+i]); let b=0,id=among&&among[0]||null; (among||Object.keys(hw)).forEach(k=>{ if(!hw[k]) return; const s=t.reduce((a,v)=>a+(hw[k][v]||0),0); if(s>b){ b=s; id=k; } }); return id; },
+    // fatView: the fat under the skin shown in full, whatever its thickness
+    fatView:on=>{ if(fatV===!!on) return; fatV=!!on; kick(); }, _rest:()=>Float32Array.from(Q), _fat:()=>FATL&&{w:FATL.w.map(x=>Array.from(x)),t:Array.from(FATL.t),q:FATL.q&&Array.from(FATL.q),A:FATL.A}, FATR, light:id=>{ if(spot===(id||null)) return; spot=id||null; if(gl&&part){ C=colors(); upC(); kick(); } }, // the fat depot last tapped (null where there is hardly any: hands, feet, scalp)
+    fatAt:()=>{ if(lastTri<0||!mdl) return null; const W=fatMap(); let b=.15,id=null; for(let i=0;i<9;i++){ let s=0; for(let c=0;c<3;c++) s+=W[i][mdl.tri[3*lastTri+c]]||0; if(s>b){ b=s; id=FATR[i]; } } return id; },
+    HEADS, headAt:among=>{ if(lastTri<0||!mdl) return null; if(lastMus&&(!among||among.includes(lastMus.id))) return lastMus.id; const hw=headShares(),t=[0,1,2].map(i=>mdl.tri[3*lastTri+i]); let b=0,id=among&&among[0]||null; (among||Object.keys(hw)).forEach(k=>{ if(!hw[k]) return; const s=t.reduce((a,v)=>a+(hw[k][v]||0),0); if(s>b){ b=s; id=k; } }); return id; },
     select:name=>{ const r=NAMES.indexOf(name); if(gl&&part){ pick=r>0?r:0; C=colors(); upC(); kick(); } }, turnTo:y=>{ yawTo=y; t0=0; vyaw=0; kick(); }, redraw:()=>{ if(gl&&part){ C=colors(); upC(); kick(); } },
     // the skin as drawn: how far it lies from the body as measured (mean and most, cm), how far a belly comes through it, and how much it hides
     _skin:()=>{ const F=fineOf(mdl); if(!layerOn()) return null; const K=packsOf(F),k0=leanCm(),{h,a}=K.skin,at=v=>h[v]*k0+SKIN.t*a[v]; let net=0,far=0,c=0,thru=-1e9; for(let v=0;v<F.nv;v++) if(a[v]>.5){ const d=at(v)-K.mean[v]*k0; net+=d; c++; far=Math.max(far,Math.abs(d)); } F.sheet.ms.forEach((e,k)=>{ const [,n,o0,nc,nl]=K.runs[k]; if(!n) return; const kk=leanCm(e.m); for(let o=o0;o<o0+(nc+1)*(nl+1);o++) if(K.al[o]>.3){ const q=3*o; thru=Math.max(thru,K.off[o]*kk-(K.tb[q]*at(K.tv[q])+K.tb[q+1]*at(K.tv[q+1])+K.tb[q+2]*at(K.tv[q+2]))); } }); return {net:net/c,far,thru,op:SKIN.op+SKIN.fat*(1-lean),n:c}; },
