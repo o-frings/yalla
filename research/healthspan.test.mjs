@@ -42,24 +42,18 @@ ok("a clearance lasts a year", M.access(H({ disease: true }, { cleared: day(300)
 ok("questions fit the person", !M.asked(D(), {}).some(q => q.id === "preg" || q.id === "fall" || q.id === "lows") && M.asked(D({ sex: "female", age: 70 }), { disease: true }).length === M.QUESTIONS.length);
 ok("low-sugar medicine: the glucose note, and no numbers for doses", /glucose/.test(M.access(H({ disease: true, lows: true }), D()).notes.join()));
 
-console.log("\n== Readings that need a doctor ==");
-const bp = (...v) => v.map(([n, s, di]) => ({ d: day(n), s, di }));
-ok("180/120: first of all, even before the questions", ids(null, D({ bp: bp([0, 182, 100]) }))[0] === "bpnow" && ids(H(), D({ bp: bp([0, 150, 121]) }))[0] === "bpnow");
-ok("one high reading is no alarm, three days are", !M.pressure(D({ bp: bp([1, 140, 80]) })).high && M.pressure(D({ bp: bp([5, 138, 80], [3, 130, 88], [1, 136, 82]) })).high);
-ok("several readings on one day are one day", !M.pressure(D({ bp: bp([1, 140, 80], [1.01, 141, 80], [1.02, 142, 80]) })).high);
-ok("150/125 and 190/110: no intervals and no timed tests, whatever else", [[150, 125], [190, 110], [165, 80], [150, 100]].every(([s, di]) => { const x = M.access(H(), D({ bp: bp([1, s, di]) })); return !x.hard && !x.timed && x.noHard; }));
-ok("a very high reading is urgent for two days, then asks for a new one", M.pressure(D({ bp: bp([1, 190, 110]) })).urgent && !M.pressure(D({ bp: bp([700, 190, 110]) })).urgent && ids(H(), D({ bp: bp([700, 190, 110]) }))[0] === "bpagain");
-ok("it comes through every state: symptoms, supervised, no age, under 18", [[H({ symptoms: true }), {}], [H({ supervised: true }), {}], [null, { age: 0 }], [null, { age: 16 }]].every(([h, x]) => ids(h, D({ ...x, bp: bp([0, 190, 125]) }))[0] === "bpnow"));
-ok("a very high reading stops all training advice, at any age", [31, 70].every(age => { const d = D({ age, bp: bp([0, 190, 125]) }), a = M.access(H(), d); return a.hold && M.recommend(H(), d).every(r => r.doctor); }) && !M.access(H(), D({ bp: bp([3, 190, 125]) })).hold);
-ok("above 160: no intervals", !M.access(H(), D({ bp: bp([1, 162, 90]) })).hard && M.access(H(), D({ bp: bp([1, 158, 80]) })).hard);
-const rh = (...v) => v.map(([n, x]) => ({ d: day(n), v: x }));
-ok("pulse above 100: measure again; on three days: doctor", ids(H(), D({ rhr: rh([0, 104]) })).includes("rhrhigh") && ids(H(), D({ rhr: rh([4, 104], [2, 103], [0, 102]) })).includes("rhrdoc"));
-ok("pulse under 40: doctor; hidden on medicine that slows the heart", ids(H(), D({ rhr: rh([0, 38]) })).includes("rhrlow") && !ids(H({ slow: true }, { cleared: day(1) }), D({ rhr: rh([0, 38]) })).includes("rhrlow"));
-const nrm = [[20, 55], [15, 56], [10, 54]];
-ok("a rise on two mornings: easy day, and no intervals", ids(H(), D({ rhr: rh(...nrm, [1, 65], [0, 66]) })).includes("easy") && !ids(H(), D({ rhr: rh(...nrm, [1, 65], [0, 66]) })).includes("hard"));
-{ const at = (m, dd, h, x) => ({ d: new Date(2026, m, dd, h).getTime(), v: x }), base3 = [at(11, 1, 7, 55), at(11, 5, 7, 55), at(11, 9, 7, 55)], up = (...x) => M.resting(D({ now: new Date(2026, 11, 20, 21).getTime(), rhr: [...base3, ...x] })).up;
-  ok("two mornings are two calendar days in a row", up(at(11, 19, 23, 66), at(11, 20, 6, 66)) && !up(at(11, 18, 23, 66), at(11, 20, 20, 66))); }
-ok("a rise on one morning, or yesterday's, is not", !ids(H(), D({ rhr: rh(...nrm, [0, 66]) })).includes("easy") && !ids(H(), D({ rhr: rh(...nrm, [2, 65], [1, 66]) })).includes("easy"));
+console.log("\n== Blood pressure and pulse are a log: no reading changes any advice ==");
+const bp = (...v) => v.map(([n, s, di]) => ({ d: day(n), s, di })), rh = (...v) => v.map(([n, x]) => ({ d: day(n), v: x }));
+{ const usual = bp([5, 122, 78], [3, 121, 77], [1, 118, 76]), calm = rh([20, 55], [15, 56], [10, 54], [1, 55], [0, 56]), bad = []; let n = 0;
+  const B = [bp([0, 190, 125]), bp([5, 142, 88], [3, 141, 90], [1, 150, 100]), bp([0, 85, 50]), bp([700, 200, 130])], P = [rh([4, 104], [2, 120], [0, 118]), rh([0, 36]), rh([20, 55], [15, 56], [10, 54], [1, 65], [0, 66])];
+  const people = [H(), H({ disease: true }), H({ slow: true }), H({ symptoms: true }), H({ supervised: true }), H({}, { at: day(400) }), null], lives = [{}, { age: 70 }, { age: 0 }, { age: 16 }, { easy: 60, strength: 1, waist: 95 }];
+  const all = (h, x) => { const d = D(x); return JSON.stringify([M.access(h, d), M.recommend(h, d)]); };
+  for (const h of people) for (const x of lives) { const want = all(h, { ...x, bp: usual, rhr: calm }); for (const b of B) for (const r of P) { n++; if (all(h, { ...x, bp: b, rhr: r }) !== want) bad.push([h && h.a, x, b, r]); } }
+  ok(n + " combinations of readings and people: the same access and the same advice as with usual readings", n === 420 && !bad.length, bad[0]); }
+ok("no advice names a reading", !/pulse|180|135/.test(JSON.stringify(M.recommend(H(), D({ bp: bp([0, 190, 125]), rhr: rh([0, 130]) })))));
+ok("from 40, a check of the blood pressure is suggested to whoever has logged none", ids(H(), D()).includes("bp") && !ids(H(), D({ bp: bp([1, 190, 125]) })).includes("bp") && !ids(H(), D({ age: 39 })).includes("bp"));
+ok("known high blood pressure in the answers still asks for a doctor before hard efforts", !M.access(H({ disease: true }), D()).hard && !M.access(H({ disease: true }), D()).timed);
+ok("the log: last reading, own average of the days before, trend", (() => { const p = M.pressure(D({ bp: bp([1, 130, 80], [3, 120, 75]) })), r = M.resting(D({ rhr: rh([9, 60], [6, 57], [3, 54], [0, 90]) })); return p.last.s === 130 && p.series.join() === "120,130" && r.last.v === 90 && r.avg === 57 && Object.keys(p).join() === "last,series" && Object.keys(r).join() === "last,avg,series"; })());
 ok("underweight: talk to a doctor, never lose weight", ids(H(), D({ kg: 58, waist: 95 })).includes("light") && !ids(H(), D({ kg: 58, waist: 95 })).includes("waist"));
 ok("losing over 1% a week: never told to eat less", /eat a little more/.test(M.recommend(H(), D({ waist: 100, cut: true, trend: -1.3 })).find(r => r.id === "waist").s) && /Eat a little less/.test(M.recommend(H(), D({ waist: 100, cut: true })).find(r => r.id === "waist").s) && !/less/.test(M.recommend(H(), D({ waist: 100 })).find(r => r.id === "waist").s));
 

@@ -46,7 +46,9 @@ Reproducible checks for Yalla's training-stimulus model (documented in
   (strength saturates with volume faster than hypertrophy — plan §12a) and the
   strength→hypertrophy `bridgeThetaH` (feeds the learned strength multiplier into the
   Monte Carlo muscle forecast via a conservative bivariate-normal conditional — §12b).
-  Mirrored compactly in `../app.js` (parity is enforced by test).
+  Mirrored compactly in `../app.js` (parity is enforced by test). Which lifts count and what they lift
+  (body weight and free weights alone, since version 3) is passed in as one object, `ALL_LIFTS` by default;
+  the app's rules are in `../data.js`.
 
 - **`ledger.test.mjs`** — the Part II verification suite: known-answer tests for the
   ledger mechanics (immutability, retro exclusion, K-freeze, gates, week edges, CRPS

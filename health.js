@@ -8,7 +8,10 @@ import {
 import { $, settings, sset, timer } from "./sync.js";
 
 const STOP = "<b>Stop at once</b> with chest pain, dizziness or unusual breathlessness. Call emergency services (112 or 999) if chest pain does not go away, spreads to the arm, neck, jaw, stomach or back, or comes with sweating, sickness, light-headedness or breathlessness, or if you faint. If it passed, see a doctor before you exercise again.";
-const SMALL = "General information, not a diagnosis. Your answers, tests and blood pressure stay on this phone and in your own backup file.";
+const SMALL = "General information for fitness and wellbeing. Yalla makes no diagnosis and does not check your blood pressure or pulse for illness: ask a doctor about your readings. Your answers, tests and blood pressure stay on this phone and in your own backup file.";
+// the same words for every person and every reading (see pressure() in hsmodel.js)
+const BP_ALL = "<b>For everybody:</b> at home, 135/85 or more counts as high, and a doctor should look at it. Above 180/120, wait a few minutes and measure again. If it is still that high, contact a doctor the same day. With chest or back pain, breathlessness, numbness, weakness, a change in vision or trouble speaking, call emergency services (112 or 999) at once. From 40, have it checked at least every five years.";
+const PULSE_ALL = "<b>For everybody:</b> most adults have 60 to 100 beats a minute at rest, and very fit people often fewer. See a doctor if your pulse is fast, slow or uneven again and again, above all when you feel faint, dizzy or tired. With chest pain, breathlessness or fainting, call emergency services (112 or 999).";
 const r1 = x => Math.round(x * 10) / 10, sec = x => r1(x) + " s", plur = (n, w) => n + " " + w + (n === 1 ? "" : "s");
 const btn = (k, l, cls) => '<button class="btn ' + (cls || "tinted sm") + '" type="button" data-hs="' + k + '">' + l + "</button>";
 const p = t => '<p class="msum-cap">' + t + "</p>";
@@ -96,15 +99,15 @@ function waistHTML(d) {
 }
 function bpHTML(d) {
   const b = M.pressure(d);
-  return marker("bp", "Blood pressure", b ? b.last.s + "/" + b.last.di : null, b ? (b.urgent || b.stale ? "Very high: measure again now" : b.high ? "High on most days: see a doctor" : b.once ? "135/85 or more: measure on more days" : "Under 135/85") + ", " + mDate(b.last.d) : "Optional",
-    (b && b.urgent ? p("<b>180/120 or more:</b> sit for five minutes and measure again. If it stays there, call a doctor today. With chest pain, breathlessness, weakness or trouble speaking, call emergency services.") : "") + p("Sit for five minutes, back supported, feet flat, cuff on the bare upper arm at heart height. At home, 135/85 or more on several days is a reason to see a doctor. From 40, have it checked at least every five years.") +
-    '<div class="row"><input id="hsSys" type="number" inputmode="numeric" placeholder="Upper" aria-label="Upper value (systolic)"><input id="hsDia" type="number" inputmode="numeric" placeholder="Lower" aria-label="Lower value (diastolic)">' + btn("bpsave", "Save", "sm") + "</div>" + list(d.bp, x => x.s + "/" + x.di, "bpdel") + sources(["nhsBP"]), b && b.series);
+  return marker("bp", "Blood pressure", b ? b.last.s + "/" + b.last.di : null, b ? mDate(b.last.d) : "Optional",
+    p(BP_ALL) + p("To measure, sit for five minutes, back supported, feet flat, cuff on the bare upper arm at heart height.") +
+    '<div class="row"><input id="hsSys" type="number" inputmode="numeric" placeholder="Upper" aria-label="Upper value (systolic)"><input id="hsDia" type="number" inputmode="numeric" placeholder="Lower" aria-label="Lower value (diastolic)">' + btn("bpsave", "Save", "sm") + "</div>" + list(d.bp, x => x.s + "/" + x.di, "bpdel") + sources(["nhsBP", "ahaBP"]), b && b.series);
 }
 function rhrHTML(d) {
   const r = M.resting(d);
-  return marker("rhr", "Resting pulse", r ? Math.round(r.last.v) + " <small>bpm</small>" : null, r ? (r.high ? "Above 100: measure again" : r.low ? "Under 40: mention it to a doctor" : r.avg != null ? "Your average is " + Math.round(r.avg) : mDate(r.last.d)) : "On waking, before you get up",
-    p("Count your pulse for 30 seconds on waking and double it. Your own trend counts: it falls as your heart gets fitter, and a jump can mean poor sleep, illness, alcohol or hard training.") +
-    '<div class="row"><input id="hsRhr" type="number" inputmode="numeric" placeholder="bpm" aria-label="Resting pulse in beats per minute">' + btn("rhrsave", "Save", "sm") + "</div>" + sources(["zhang16"]), r && r.series);
+  return marker("rhr", "Resting pulse", r ? Math.round(r.last.v) + " <small>bpm</small>" : null, r ? (r.avg != null ? "Your average is " + Math.round(r.avg) + ", " : "") + mDate(r.last.d) : "On waking, before you get up",
+    p(PULSE_ALL) + p("Count your pulse for 30 seconds on waking and double it. It usually falls as the heart gets fitter, and it can rise with poor sleep, illness, alcohol or hard training. With a fever, do not train.") +
+    '<div class="row"><input id="hsRhr" type="number" inputmode="numeric" placeholder="bpm" aria-label="Resting pulse in beats per minute">' + btn("rhrsave", "Save", "sm") + "</div>" + sources(["bhfPulse", "zhang16"]), r && r.series);
 }
 const list = (a, f, k) => (a && a.length ? '<div class="mhist">' + a.slice(-6).reverse().map(x => '<div class="mh"><span>' + mDate(x.d) + "</span><span>" + f(x) + '</span><button class="mdel" type="button" data-hs="' + k + '" data-d="' + x.d + '" aria-label="Delete this entry">✕</button></div>').join("") + "</div>" : "");
 const sources = ks => { const li = ks.map(srcLi).filter(x => !/undefined/.test(x)).join(""); return li ? '<details class="hssrc"><summary>Source' + (ks.length > 1 ? "s" : "") + "</summary><ul>" + li + "</ul></details>" : ""; };

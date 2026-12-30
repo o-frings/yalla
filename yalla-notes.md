@@ -188,6 +188,8 @@ Exercises are grouped under `#exlist` in **both** modes, so one delegated listen
 - Research CLIs: `ledger-backtest.mjs` (walk-forward metrics on an exported history) and
   `effectiveness.mjs` (which exercises transfer to the muscle's other lifts).
 
+- **Since v318 the strength trend and the forecast read body-weight and free-weight lifts alone** (plan, changelog v3). The rules are in `data.js`: `freeLift` (its sets count as dose), `strengthLift` (it gets a forecast and is in the trend), `strengthLoad` (the load with the body in it). An exercise typed in by the user counts only when its name says what it is done with. The growth signal, the volume pages and the muscle-size projection still count machines. Tests: `tests/strength.mjs` in the app, `research/ledger.test.mjs` for the reference model.
+
 ## 9c. Strength/hypertrophy de-conflation + bridge (v117, plan §12)
 
 - **De-conflation:** the ledger predicts *strength* but reused the *hypertrophy* dose-response.
@@ -206,8 +208,9 @@ Exercises are grouped under `#exlist` in **both** modes, so one delegated listen
 ## 10. Possible next steps / TODO ideas
 
 - **Cross-gym machine resistance (deferred — agreed to revisit).** Everything keys off the
-  exercise NAME, so "Leg Press" at gym A vs gym B shares one anchor / e1RM trend / PR / forecast,
-  though the same pin is a different real load — quietly corrupts the strength trend on gym switches.
+  exercise NAME, so "Leg Press" at gym A vs gym B shares one anchor / e1RM trend / PR,
+  though the same pin is a different real load. Since v318 this no longer touches the strength trend or
+  the forecast, which leave machines out; it still affects the machine's own trend and the growth signal.
   Options: (1) per-machine naming (works today, zero code); (2) a "current gym" location tag that
   segments MACHINE exercises' anchors + e1RM per location under one name (recommended); (3) relative
   ordinal load modelling (overkill). Model is partly self-healing (rolling anchor, 2-week ledger

@@ -915,7 +915,7 @@
   <div class="sheetbody">
     <div class="sheetlead"><div class="lh" id="exProgSum"></div></div>
     <canvas id="exProgChart" width="660" height="210"></canvas>
-    <p class="fcnote">The solid line is your overall strength: each lift indexed to its own start (=100), averaged across lifts, so different loads combine into one trend. The dashed continuation is the model's 4-week forecast (80% band). Tap a lift for its full chart.</p>
+    <p class="fcnote">The solid line is your overall strength in body-weight and free-weight lifts: each lift indexed to its own start (=100), averaged across lifts, so different loads combine into one trend. Body-weight lifts count with your body weight in the load. The dashed continuation is the model's 4-week forecast (80% band). Tap a lift for its full chart.</p>
     <p class="fcnote" id="slCal"></p>
     <div class="ed-label">By exercise</div>
     <div id="exProgList"></div>
@@ -950,7 +950,7 @@
     <div class="fcfold">
       <button type="button" class="fcfoldhd">How it's estimated</button>
       <div class="fcfoldbody">
-        <p class="fcnote"><b>Strength</b> — each lift's estimated 1RM tracked over time, indexed and averaged; the 4-week forecast is written down before the outcome exists, then graded against what you lift, and your personal parameters update from the errors. <b>Muscle size</b> — a 500-run Monte Carlo from literature-backed parameters (dose, effort, progressive overload, age, sex, experience, individual response), personalised by your learned strength response; the band is the 10–90% range. An estimate with real uncertainty, not a promise.</p>
+        <p class="fcnote"><b>Strength</b> — the estimated 1RM of each body-weight and free-weight lift tracked over time, indexed and averaged. Machine and cable sets are left out, also from what the forecast learns, because the same number is a different load on another machine; the 4-week forecast is written down before the outcome exists, then graded against what you lift, and your personal parameters update from the errors. <b>Muscle size</b> — a 500-run Monte Carlo from literature-backed parameters (dose, effort, progressive overload, age, sex, experience, individual response), personalised by your learned strength response; the band is the 10–90% range. An estimate with real uncertainty, not a promise.</p>
         <p class="fcnote"><a class="srclink" href="growth-model-whitepaper.pdf" target="_blank" rel="noopener">The method &amp; evidence (PDF) ↗</a></p>
       </div>
     </div>

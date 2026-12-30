@@ -3,10 +3,10 @@
 import {
   ALTS, DEFAULT_PLANS, DELOAD_AT, DIFF, DIFF_LABEL, DONTS, EQUIP, EX, EXPLAIN, GYM_BASEN, GYM_CTRL, GYM_QUORUM,
   GYM_RATIO, GYM_SESSGAP, HSCORE, ICON, KB_BALLISTIC, LIBRARY, MCOLOR, MGROUPS, MORE_CUES, MUSCLES, VENUE_GYM,
-  VENUE_HOME, bwLoadFrac, difficultyFor, dontsFor, effVolume, equipFor, exArea, exLevel, explainFor, fmtVol,
+  VENUE_HOME, bwLoadFrac, difficultyFor, dontsFor, effVolume, equipFor, exArea, exLevel, explainFor, fmtVol, freeLift,
   gymControl, gymOf, gymVariable, hScore, isBW, isRotational, isTimed, levelAllows, listWords, muscleFor, planScores,
   planVolume, regroupSupersets, round1, scoreTag, sectionKeyFor, sectionLabel, sectionOrder, setVol, starHTML,
-  workoutMinutes
+  strengthLift, strengthLoad, workoutMinutes
 } from "./data.js";
 import {
   $, ABSENT_MS, AGG, CLOUD_KEYS, DRAFT_TTL, ROSE_GAMMA, ROSE_MID, SUBGROUPS, _authSeen, _localSet, _msgThreadChan,
@@ -22,7 +22,7 @@ import {
 } from "./sync.js";
 import { AV3 } from "./av3.js";
 import { FIG } from "./fig.js";
-import { PUSH, access, pressure, recommend } from "./hsmodel.js";
+import { PUSH, access, recommend } from "./hsmodel.js";
 // list and picker state only the app changes:
 let equipLevel="gym";
 let _noRise=false;
@@ -78,6 +78,13 @@ function bwNow(){
   if(bw && bw.length){ const latest=bw.reduce((a,b)=> b.d>a.d?b:a); const kg=parseFloat(latest.kg); if(kg>0) return kg; }
   return parseFloat(settings.goalStart)||75;
 }
+// body weight on a day, from the weigh-ins: their mean over the two weeks before (one morning says little), else the last
+// earlier one, else the first there is. Null without weigh-ins.
+function bwAt(t){ const A=(bw||[]).filter(x=>parseFloat(x.kg)>0); if(!A.length) return null; const before=A.filter(x=>x.d<=t), two=before.filter(x=>t-x.d<14*86400000);
+  return two.length ? two.reduce((s,x)=>s+parseFloat(x.kg),0)/two.length : parseFloat((before.length ? before.reduce((a,x)=>x.d>a.d?x:a) : A.reduce((a,x)=>x.d<a.d?x:a)).kg); }
+// the load a set moved in kg, for the strength trend and forecast: body weight included where the body is what is lifted
+const liftLoad=(name,e,kg)=>strengthLoad(name, e.w, isBW(name) ? (kg!=null ? kg : bwAt(e.d)!=null ? bwAt(e.d) : bwNow()) : 0);
+const liftMax=(name,e)=>e1rm(liftLoad(name,e),e.r);
 function bestVol(name){ const h=hist[name]; if(!h||!h.length) return 0; let m=0; h.forEach(e=>{ const v=setVol(name,e.w,e.r); if(v>m) m=v; }); return m; }
 
 // ---- session timer ----
@@ -1058,7 +1065,7 @@ function ovSteps(){ const out=[], push=(id,u,t,s,btn,go,o)=>out.push(Object.assi
       if(w && !freeMode && !inWk && !sessionToday()) push("easycd",40+Math.round(10*behind),"Finish "+w.name+" with "+act.toLowerCase(),c.easy+" of "+c.easyT+" easy minutes so far. About "+n+" min would do.","Add",()=>{ cdEdit(L=>{ L.push({ n:act, end:1 }); }); return ()=>cdEdit(L=>{ const i=L.map(x=>x.n).lastIndexOf(act); if(i>=0) L.splice(i,1); }); },{ did:act+" is at the end of "+w.name });
       else push("easycd",40+Math.round(10*behind),"Do "+n+" min of easy cardio",c.easy+" of "+c.easyT+" easy minutes so far this week.","Log",()=>goCardio("z2",n)); } }
   // from the Healthspan page: the first thing there that this list does not cover already
-  rec.filter(x=>!["aerobic","strength","hard","easy"].includes(x.id) && (logged||x.doctor)).forEach(x=>push("hs:"+x.id,x.doctor?200+x.score:x.id==="ask"?50:30+Math.round(35*x.score),x.t,x.s,hsBtn(x)||"Open",()=>hsAct(x),x.act==="did"?{ did:"Noted: "+x.t.toLowerCase() }:null));
+  rec.filter(x=>!["aerobic","strength","hard"].includes(x.id) && (logged||x.doctor)).forEach(x=>push("hs:"+x.id,x.doctor?200+x.score:x.id==="ask"?50:30+Math.round(35*x.score),x.t,x.s,hsBtn(x)||"Open",()=>hsAct(x),x.act==="did"?{ did:"Noted: "+x.t.toLowerCase() }:null));
   if((settings.objective==="fatloss"||settings.objective==="muscle") && settings.goalTarget!=null && !hsHide()){ const d=bw.length?daysSince(bw[bw.length-1].d):null;
     if(d==null || d>10) push("weight",d==null?40:35,"Weigh in",d==null?"Your first one starts the trend.":"The last one was "+d+" days ago.","Save",null,{ input:1 }); }
   const skip=Object.assign({},settings.stepSkip,(health||{}).skip); return out.filter(s=>!(skip[s.id]>Date.now()-7*86400000)).sort((a,b)=>b.u-a.u); }
@@ -1125,8 +1132,7 @@ $("ovBody").addEventListener("click", e=>{ const f=e.target.closest("[data-feel]
 // Every page that gives advice asks one of these three: hsHold (no training advice at all, and what to say instead), hsAccess().noHard
 // (no hard efforts), hsHide (nothing about losing or gaining weight).
 const hsAns=()=>((health||{}).q||{}).a||{}, hsHide=()=>!!(hsAns().hide||(hsAns().preg&&settings.sex!=="male")), hsAccess=()=>access((health||{}).q,hsData());
-function hsHold(){ const d=hsData(), st=access((health||{}).q,d).state, p=pressure(d);
-  if(p&&p.urgent) return { act:"bp", btn:"Measure again", title:"Get medical help today", why:"Your last blood pressure was "+p.last.s+"/"+p.last.di+". Sit for five minutes and measure again. If it is still 180/120 or more, call a doctor today. With chest pain, breathlessness, weakness or trouble speaking, call emergency services." };
+function hsHold(){ const st=hsAccess().state;
   if(st==="symptoms") return { act:null, btn:"My health answers", title:"See a doctor first", why:"You told me about chest pain, a blackout or dizziness. Please see a doctor before you exercise again." };
   if(st==="supervised") return { act:null, btn:"My health answers", title:"Ask your care team", why:"You told me to train only under supervision. Show them your plan first." };
   return null; }
@@ -1146,7 +1152,7 @@ function linSlope(p){ const n=p.length, mx=p.reduce((a,x)=>a+x[0],0)/n, my=p.red
 async function hsSave(patch){ health=Object.assign({},health,patch); await sset("health",health); renderDash(); renderOverview();
   if(settings.remindersOn && hsHold()){ settings.remindersOn=false; await sset("settings",settings); pushDisable(); toast("Training reminders are off for now. You can turn them on again in Settings."); } }
 function hsDid(k){ const was=(health||{}).did||{}; hsSave({ did:Object.assign({},was,{ [k]:(was[k]||[]).concat(Date.now()).slice(-60) }) }); return ()=>hsSave({ did:was }); }
-const HS_BTN={ easy:"Log cardio", hard:"Log cardio", short:"Start", did:"Done today", waist:"Measure", bp:"Enter", rhr:"Enter", ask:"Answer", chair:"Test", balance:"Test" };
+const HS_BTN={ easy:"Log cardio", hard:"Log cardio", short:"Start", did:"Done today", waist:"Measure", bp:"Enter", ask:"Answer", chair:"Test", balance:"Test" };
 const hsBtn=r=>HS_BTN[r.act]||"";
 function hsAct(r){ if(r.act==="did") return hsDid(r.id);
   if(r.act==="easy"||r.act==="hard"){ closeSheet("Health"); goCardio(r.act==="hard"?"z4":"z2",r.mins); }
@@ -5504,16 +5510,15 @@ function drawExChart(data){
 }
 
 // ===== strength progress — headline overall-strength trend + per-exercise drilldown (detail reuses openChart) =====
-// Overall strength index: each lift's estimated-1RM (top reps/secs for bodyweight/timed) is indexed to its own
+// Overall strength index: the estimated 1RM of each body-weight and free-weight lift (strengthLift) is indexed to its own
 // baseline (=100) and averaged across lifts per week, carried forward between sessions — so lifts on different
-// loads combine into one at-a-glance trend line. Capped to the last ~26 weeks.
+// loads combine into one at-a-glance trend line. Machines and cables stay out: their numbers belong to the machine.
+// Capped to the last ~26 weeks.
 function strengthIndex(){
   const WKMS=7*86400000; const perEx={}; let minWk=Infinity, maxWk=-Infinity;
-  Object.keys(hist).forEach(name=>{
-    const _hm=histModel(name);   // both reads must filter: filtering only the loop would mark a lift
-    const loaded=_hm.some(e=>(parseFloat(e.w)||0)>0);   // "loaded" off entries we then don't plot
+  Object.keys(hist).filter(strengthLift).forEach(name=>{
     const m=new Map();
-    _hm.forEach(e=>{ const v=loaded?e1rm(e.w,e.r):(parseInt(e.r)||0);
+    (hist[name]||[]).forEach(e=>{ const v=liftMax(name,e);
       if(v>0){ const wk=Math.floor(e.d/WKMS); if(v>(m.get(wk)||0)) m.set(wk,v); if(wk<minWk)minWk=wk; if(wk>maxWk)maxWk=wk; } });
     if(m.size>=2) perEx[name]=m;                                // ≥2 points to contribute a trend
   });
@@ -5535,7 +5540,7 @@ function strengthIndex(){
   // Forecast continuation: reuse the prediction ledger's latest pending per-exercise forecast (same mu/sd
   // the "Strength forecast" card shows), as an equal-weight growth factor on the current index — so the two
   // figures stay consistent. Untrained / unforecast lifts project flat (exp(0)=1). Band = 80% (LG.Z80).
-  const fc={}; if(typeof ledger!=="undefined") ledger.forEach(r=>{ if(!r.retro && names.includes(r.x) && (!fc[r.x]||r.k>fc[r.x].k)) fc[r.x]=r; });
+  const fc={}; if(typeof ledger!=="undefined") ledger.forEach(r=>{ if(lgUses(r) && names.includes(r.x) && (!fc[r.x]||r.k>fc[r.x].k)) fc[r.x]=r; });
   let gm=0,gl=0,gh=0,hasF=false; names.forEach(n=>{ const r=fc[n]; const has=r&&r.st==="pending";
     const mu=has?r.mu:0, sd=has?r.sd:0; if(has) hasF=true;
     gm+=Math.exp(mu); gl+=Math.exp(mu-LG.Z80*sd); gh+=Math.exp(mu+LG.Z80*sd); });
@@ -5680,8 +5685,7 @@ function gymAt(ts){
 }
 // ===== A4: the entries comparable for progress modelling =====
 // All-or-nothing per lift: never applied when filtering would push a lift below the sample gates in
-// exerciseProgress or strengthIndex — a lift must not DISAPPEAR from the By-exercise list because we
-// split its gyms.
+// exerciseProgress — a lift must not DISAPPEAR from the By-exercise list because we split its gyms.
 function histModel(name){
   const h=hist[name]||[];
   if(!settings.gymSplit || !gymVariable(name)) return h;   // free weights read the same everywhere
@@ -5704,7 +5708,7 @@ function renderGymCard(){
   box.innerHTML='<div class="insight v-more"><div class="ititle">These numbers look like a different gym.</div>'
     +'<div class="itext">'+nSess+' session'+(nSess>1?'s':'')+' in '+esc(monthTxt)+' ran about '+Math.abs(top.pct)
     +'% '+(top.dir>0?'heavier':'lighter')+' on machines and cables, while your free-weight lifts stayed put. '
-    +'If that was a different gym, I\'ll keep its numbers out of your strength trend so the comparison is '
+    +'If that was a different gym, I\'ll keep its numbers out of those machines\' trends so the comparison is '
     +'like-for-like. <b>Your logged sets don\'t change.</b></div>'
     +'<div class="row" style="margin-top:12px; gap:8px;">'
     +'<button class="btn sm" id="gymYes">Yes, different gym</button>'
@@ -5712,17 +5716,18 @@ function renderGymCard(){
   $("gymYes").onclick=async()=>{ settings.gymSplit=1;
     settings.gyms=cl.map(c=>({id:c.id, name:c.name, pct:c.pct, anchors:c.sessions.map(x=>x.start)}));
     await sset("settings",settings); renderDash();
-    toast("Got it — those sessions are out of your strength trend now."); };
+    toast("Got it — those sessions are out of the machines' trends now."); };
   $("gymNo").onclick=async()=>{ settings.gymDismissed=1; await sset("settings",settings); renderGymCard(); };
 }
 function exerciseProgress(){
-  const fc={}; if(typeof ledger!=="undefined") ledger.forEach(r=>{ if(!r.retro && (!fc[r.x]||r.k>fc[r.x].k)) fc[r.x]=r; });
+  const fc={}; if(typeof ledger!=="undefined") ledger.forEach(r=>{ if(lgUses(r) && (!fc[r.x]||r.k>fc[r.x].k)) fc[r.x]=r; });
   const out=[];
   Object.keys(hist).forEach(name=>{
     const es=histModel(name).slice().sort((a,b)=>a.d-b.d);
     if(es.length<3) return;                                   // need a little history to call a trend
-    const loaded=es.some(e=>(parseFloat(e.w)||0)>0);          // weighted lift → e1RM; else bodyweight/timed → reps/secs
-    const pts=[]; es.forEach(e=>{ const v=loaded?e1rm(e.w,e.r):(parseInt(e.r)||0); if(v>0) pts.push({d:e.d, v}); });
+    const counts=strengthLift(name) && es.some(e=>liftLoad(name,e)>0);   // in the strength trend: the same estimated 1RM as there
+    const loaded=es.some(e=>(parseFloat(e.w)||0)>0);          // the others: weighted → e1RM, unweighted or timed → reps/secs
+    const pts=[]; es.forEach(e=>{ const v=counts?liftMax(name,e):loaded?e1rm(e.w,e.r):(parseInt(e.r)||0); if(v>0) pts.push({d:e.d, v}); });
     if(pts.length<3) return;
     if((pts[pts.length-1].d - pts[0].d) < 12*86400000) return;   // need ~2 weeks of separation for a trend
     const series=pts.map(p=>p.v), k=Math.min(3, Math.floor(series.length/2));
@@ -5730,7 +5735,7 @@ function exerciseProgress(){
     if(!(base>0)) return;
     const pct=(recent/base-1)*100, state = pct>=2 ? "grow" : pct<=-2 ? "shrink" : "hold";
     const fr=fc[name], fpct=(fr&&fr.st==="pending") ? (Math.exp(fr.mu)-1)*100 : null;
-    out.push({ name, series, pct, state, fpct, last:pts[pts.length-1].d, g:muscleFor(name)[0]||"Other" });
+    out.push({ name, series, pct, state, fpct, counts, last:pts[pts.length-1].d, g:muscleFor(name)[0]||"Other" });
   });
   return out.sort((a,b)=> b.last-a.last);                     // most recently trained first
 }
@@ -6982,7 +6987,7 @@ async function saveTileOrder(){
 // from scored errors by a conjugate Normal–Normal step on the log scale, relinearized at the posterior
 // mean. Retrodictions (retro:true) never feed calibration. Outcomes are scored with the Epley K frozen
 // at emission so a later K recalibration can't move the goalposts of an existing prediction.
-const LG={WK:7*86400000, H:4, R0:0.0075, V:2, THV:0.1225, MUSV:0.0225, SIG2U:0.000625, SIG2F:0.000025,
+const LG={WK:7*86400000, H:4, R0:0.0075, V:3, RMAX:30, THV:0.1225, MUSV:0.0225, SIG2U:0.000625, SIG2F:0.000025,
   SIGOBS:0.02, MINW:3, MINOUT:1, MUSN:6, REEST:8, Z80:1.2815515655446004, CLAMP:[Math.log(0.2),Math.log(3)],
   PSC:1/6,        // effective-info per record: 1/H from overlapping outcome windows, /1.5 more for residual dependence (SBC-calibrated)
   TAUS:5/Math.log(5),                 // strength dose-response scale (plan §12a): 80% attained by ~5 sets/wk, not 10 (≈3.107)
@@ -6996,7 +7001,11 @@ const lgDoseStr=s=> s>0 ? 1-Math.exp(-s/LG.TAUS) : 0;
 // research/ledger-core.mjs. β=ρ·σ_H/σ_S; at ρ=0 it returns the unconditional draw N(0,σ_H).
 const lgBridgeThetaH=(m,v)=>{ const b=LG.BRHO*LG.BSIGH/LG.BSIGS;
   return { m:b*m, sd:Math.sqrt(LG.BSIGH*LG.BSIGH*(1-LG.BRHO*LG.BRHO) + b*b*v) }; };
-function lgFreshCalib(){ return {v:1, th:{m:0,v:LG.THV}, mus:{}, sig2u:LG.SIG2U, nsc:0, ss:0, so2s:0, mv2s:0}; }
+// Since version 3 a forecast is read from body-weight and free-weight lifts alone (plan, changelog v3): machines and cables
+// enter neither the baseline, the trend, the sets nor what is learned. A body-weight lift counts with the body in its load;
+// before, only the added weight counted, so those older records are no use. Records that are out stay in the ledger.
+const lgUses=r=>!r.retro && strengthLift(r.x) && (r.v>=3 || !isBW(r.x));
+function lgFreshCalib(){ return {v:3, th:{m:0,v:LG.THV}, mus:{}, sig2u:LG.SIG2U, nsc:0, ss:0, so2s:0, mv2s:0}; }
 function lgNormCdf(z){ const t=1/(1+0.3275911*Math.abs(z)/Math.SQRT2);
   const e=1-t*(0.254829592+t*(-0.284496736+t*(1.421413741+t*(-1.453152027+t*1.061405429))))*Math.exp(-z*z/2);
   return z>=0 ? 0.5*(1+e) : 0.5*(1-e); }
@@ -7005,13 +7014,13 @@ function lgCrps(y,mu,sd){ if(!(sd>0)) return Math.abs(y-mu); const z=(y-mu)/sd;
 // Weekly per-exercise peaks/entries and per-muscle effective sets & peaks, on ABSOLUTE epoch weeks
 // (fixed buckets — "the outcome of week k" must not depend on when it is computed).
 function lgWeekly(K){ const byEx={}, musSets={}, musPeak={};
-  Object.keys(hist).forEach(name=>{ const gs=muscleFor(name);
-    const ex=byEx[name]={peak:{}, n:{}, effs:{}, g:gs[0]||null};
+  Object.keys(hist).filter(freeLift).forEach(name=>{ const gs=muscleFor(name), lift=strengthLift(name);
+    const ex=byEx[name]={peak:{}, n:{}, reps:{}, effs:{}, g:gs[0]||null};
     (hist[name]||[]).forEach(e=>{ const k=lgWeek(e.d), eff=effortOf(e), ns=e.n!=null?+e.n:1;
       gs.forEach((g,gi)=>{ const m=musSets[g]=musSets[g]||{}; m[k]=(m[k]||0)+ns*eff*(gi===0?1:0.5); });
-      const w=parseFloat(e.w)||0, r=parseInt(e.r)||0;
+      const w=lift?liftLoad(name,e):0, r=parseInt(e.r)||0;
       if(w>0&&r>0){ const p=w*(1+r/K);
-        if(p>(ex.peak[k]||0)) ex.peak[k]=p; ex.n[k]=(ex.n[k]||0)+1; (ex.effs[k]=ex.effs[k]||[]).push(eff);
+        if(p>(ex.peak[k]||0)){ ex.peak[k]=p; ex.reps[k]=r; } ex.n[k]=(ex.n[k]||0)+1; (ex.effs[k]=ex.effs[k]||[]).push(eff);
         if(gs[0]){ const mp=musPeak[gs[0]]=musPeak[gs[0]]||{}; if(p>(mp[k]||0)) mp[k]=p; } } }); });
   return {byEx,musSets,musPeak}; }
 const lgWinMean=(m,a,b)=>{ let s=0; for(let k=a;k<=b;k++) s+=m[k]||0; return s/(b-a+1); };
@@ -7038,7 +7047,7 @@ function lgEmit(now){ const K=effortRepDenom(), k=lgWeek(now), wk=lgWeekly(K), o
   Object.keys(wk.byEx).forEach(x=>{ const ex=wk.byEx[x];
     if(!ex.g || have.has(x+"|"+k) || !(ex.n[k]>0)) return;
     let prior=0; Object.keys(ex.n).forEach(w=>{ if(+w<=k) prior++; }); if(prior<LG.MINW) return;
-    const base=lgWinMax(ex.peak,k-1,k); if(!(base>0)) return;
+    const base=lgWinMax(ex.peak,k-1,k); if(!(base>0) || lgWinMax(ex.reps,k-1,k)>LG.RMAX) return;   // a best set of more than 30 reps is endurance
     const st=lgMuscleState(wk,ex.g,k);
     const effs=[].concat(ex.effs[k-2]||[], ex.effs[k-1]||[], ex.effs[k]||[]);
     const eta=effs.length? effs.reduce((a,b)=>a+b,0)/effs.length : 1;
@@ -7047,7 +7056,8 @@ function lgEmit(now){ const K=effortRepDenom(), k=lgWeek(now), wk=lgWeekly(K), o
     const th=calib.th.m+musM, thv=calib.th.v+musV, mu=mu0*Math.exp(th), so2=Math.pow(lgObsSigma(ex),2);
     let sd=Math.sqrt(mu*mu*thv + calib.sig2u + 2*so2); if(st.trend==null) sd*=1.25;
     out.push({ id:x+"|"+k, v:LG.V, t:now, k, x, g:ex.g, h:LG.H, mu, sd,
-      in:{ D:st.D, rho, eff:eta, trend:st.trend, o, base, mu0, so2, K, thm:th, thv },
+      in:Object.assign({ D:st.D, rho, eff:eta, trend:st.trend, o, base, mu0, so2, K, thm:th, thv },
+        isBW(x)&&bwAt(now)==null ? { kg:bwNow() } : {}),   // no weigh-in yet: the assumed body weight stays with the record, so a first weigh-in is no jump in strength
       retro:false, st:"pending" }); });
   return out; }
 // Score matured records (outcome window complete). Writes ONLY the out block; predictions stay frozen.
@@ -7057,7 +7067,7 @@ function lgScore(now){ const wNow=lgWeek(now), scored=[];
   ledger.forEach(rec=>{ if(rec.st!=="pending" || wNow<=rec.k+rec.h) return;
     const K=(rec.in&&rec.in.K)||30; let nOut=0, ahead=0;
     (hist[rec.x]||[]).forEach(e=>{ const w=lgWeek(e.d); if(w<rec.k+rec.h-1||w>rec.k+rec.h) return;
-      const wt=parseFloat(e.w)||0, r=parseInt(e.r)||0; if(!(wt>0&&r>0)) return;
+      const wt=rec.v>=3?liftLoad(rec.x,e,rec.in.kg):parseFloat(e.w)||0, r=parseInt(e.r)||0; if(!(wt>0&&r>0)) return;
       nOut++; const p=wt*(1+r/K); if(p>ahead) ahead=p; });
     if(nOut<LG.MINOUT || !(ahead>0)){ rec.st="unscorable"; rec.out={scoredAt:now}; return; }
     const y=Math.log(ahead/rec.in.base), z=(y-rec.mu)/rec.sd;
@@ -7065,7 +7075,7 @@ function lgScore(now){ const wNow=lgWeek(now), scored=[];
     scored.push(rec); });
   return scored; }
 // Conjugate posterior update from one scored record (plan §5) — relinearized at the current mean.
-function lgUpdate(rec){ if(rec.retro || rec.st!=="scored") return;
+function lgUpdate(rec){ if(!lgUses(rec) || rec.st!=="scored") return;
   const mu0=rec.in.mu0, so2=rec.in.so2, y=rec.out.y; if(!(mu0>0)) return;
   const s2=calib.sig2u+2*so2;
   const muU=mu0*Math.exp(calib.th.m), thObs=calib.th.m+(y-muU)/muU, prec=LG.PSC*muU*muU/s2;
@@ -7076,9 +7086,13 @@ function lgUpdate(rec){ if(rec.retro || rec.st!=="scored") return;
   mus.m=(q0*mus.m+gp*dObs)/q1; mus.v=1/q1; mus.n++;
   calib.nsc++; calib.ss+=Math.pow(y-rec.mu,2); calib.so2s+=2*so2; calib.mv2s+=rec.mu*rec.mu*rec.in.thv;
   if(calib.nsc%LG.REEST===0) calib.sig2u=Math.max(LG.SIG2F, (calib.ss-calib.so2s-calib.mv2s)/calib.nsc); }
-// Aggregate metrics over non-retro scored records (plan §8): coverage, CRPS, skill vs fixed baselines.
-function lgMetrics(){ const recs=ledger.filter(r=>!r.retro&&r.st==="scored").sort((a,b)=>a.k-b.k);
-  const n=recs.length, uns=ledger.filter(r=>!r.retro&&r.st==="unscorable").length;
+// What was learned before version 3 came from machines too: learn it again from the scored records that still count, in the
+// order they were scored. Runs once, and again if a device with an older version sends its state.
+function lgReady(){ if(calib && calib.v>=3) return false; setCalib(lgFreshCalib());
+  ledger.filter(r=>r.st==="scored"&&lgUses(r)).sort((a,b)=>a.out.scoredAt-b.out.scoredAt||a.k-b.k).forEach(lgUpdate); return true; }
+// Aggregate metrics over the scored records that count (plan §8): coverage, CRPS, skill vs fixed baselines.
+function lgMetrics(){ const recs=ledger.filter(r=>lgUses(r)&&r.st==="scored").sort((a,b)=>a.k-b.k);
+  const n=recs.length, uns=ledger.filter(r=>lgUses(r)&&r.st==="unscorable").length;
   if(!n) return {n:0, unscorable:uns};
   let hits=0, crps=0, b0=0, b1=0, sdS=0; const trail=[];
   recs.forEach(r=>{ hits+=r.out.hit80; crps+=r.out.crps; sdS+=r.sd;
@@ -7089,8 +7103,7 @@ function lgMetrics(){ const recs=ledger.filter(r=>!r.retro&&r.st==="scored").sor
     skillVsNoChange:1-crps/b0, skillVsDrift:1-crps/b1 }; }
 // The tick: score what matured → update the posterior → (on workout save) emit this week's forecasts.
 async function ledgerTick(emit){
-  if(!calib) setCalib(lgFreshCalib());
-  const now=Date.now(); let dirty=false;
+  const now=Date.now(); let dirty=lgReady();
   const scored=lgScore(now); if(scored.length){ scored.forEach(lgUpdate); dirty=true; }
   if(emit){ const recs=lgEmit(now); if(recs.length){ ledger.push(...recs); dirty=true; } }
   if(dirty){ await sset("predledger",ledger); await sset("calib",calib); }
@@ -7140,8 +7153,8 @@ function drawLedgerPredActual(scored){
 // One merged strength tile: overall-strength trend + 4-week forecast (headline + chart), a calibration line,
 // a per-exercise breakdown (history + each lift's forecast), and the calibration-tracking plots.
 function renderStrength(){
-  const card=$("slCard"); if(!card) return;
-  const si=strengthIndex(), rows=exerciseProgress(), hasLedger=ledger.length>0, f=_fcF;
+  const card=$("slCard"); if(!card) return; lgReady();
+  const si=strengthIndex(), rows=exerciseProgress(), hasLedger=ledger.some(lgUses), f=_fcF, none=Object.keys(hist).some(strengthLift)?"Needs a second week":"Free or body weight only";
   card.style.display="";
   if(!si && !rows.length && !hasLedger && !f){ $("slStat").textContent="—"; $("slCapLine").textContent="No sessions yet"; return; }
   const s1=v=>(v>=0?"+":"")+v.toFixed(1)+"%", cls=v=>v>=1?"grow":v<=-1?"shrink":"hold", ar=v=>v>=1?"↑":v<=-1?"↓":"→";
@@ -7155,7 +7168,7 @@ function renderStrength(){
   } else if(f && f.base!=null){
     if(stat) stat.innerHTML='<span class="'+up(f.base)+'">'+(f.base>=0?"+":"")+f.base.toFixed(1)+'%</span> <span class="u">size</span>';
     if(capL) capL.textContent="projected, 16 weeks";
-  } else { if(stat) stat.textContent="—"; if(capL) capL.textContent="No sessions yet"; }
+  } else { if(stat) stat.textContent="—"; if(capL) capL.textContent=none; }
   // DETAIL sheet: headline + chart: overall strength (indexed, averaged) with the forecast continuation
   const sum=$("exProgSum"), chart=$("exProgChart");
   if(si){ const pct=si.series[si.series.length-1].idx-100;
@@ -7166,7 +7179,7 @@ function renderStrength(){
     if(si.forecast) head+=' <span class="exprogsub">Forecast: <span class="extr '+cls(si.forecast.pct)+'">'+ar(si.forecast.pct)+' '+s1(si.forecast.pct)+'</span> over the next '+si.forecast.weeks+' weeks.</span>';
     else head+=' <span class="exprogsub">Averaged across '+si.lifts+' lift'+(si.lifts>1?"s":"")+', each indexed to its own start.</span>';
     sum.style.display=""; sum.innerHTML=head; if(chart){ chart.style.display=""; drawStrengthIndex(si); }
-  } else { sum.style.display="none"; if(chart) chart.style.display="none"; }
+  } else { sum.style.display=""; sum.innerHTML='Your strength trend starts with a body-weight or free-weight lift <span class="exprogsub">Do the same one in two different weeks, for example squats, push-ups or a dumbbell press.</span>'; if(chart) chart.style.display="none"; }
   // calibration one-liner
   const m=lgMetrics(), cal=$("slCal");
   if(cal){
@@ -7177,16 +7190,17 @@ function renderStrength(){
   }
   // by-exercise: history %change + each lift's 4-week forecast, tap → full chart
   const arrow={grow:"↑",hold:"→",shrink:"↓"};
-  $("exProgList").innerHTML = rows.map(r=>{ const col=MCOLOR[r.g]||"#888";
+  const row=r=>{ const col=MCOLOR[r.g]||"#888";
     const fc = r.fpct!=null ? ' <span class="exfc '+cls(r.fpct)+'">4w '+ar(r.fpct)+' '+s1(r.fpct)+'</span>' : '';
     return '<button type="button" class="exprow" data-ex="'+esc(r.name)+'">'
       +'<span class="exdot" style="background:'+col+'"></span>'
       +'<span class="exnm">'+esc(r.name)+'</span>'
       +sparkline(r.series, col)
-      +'<span class="extr '+r.state+'">'+arrow[r.state]+' '+s1(r.pct)+'</span>'+fc+'</button>'; }).join("");
+      +'<span class="extr '+r.state+'">'+arrow[r.state]+' '+s1(r.pct)+'</span>'+fc+'</button>'; }, others=rows.filter(r=>!r.counts);
+  $("exProgList").innerHTML = rows.filter(r=>r.counts).map(row).join("") + (others.length ? '<div class="ed-label">Not in the trend or forecast</div><p class="fcnote">Machines and cables, whose numbers differ from one machine to the next, and moves without a one-rep max, such as holds and crunches. Each is compared with itself.</p>'+others.map(row).join("") : "");
   // "How it's tracking" — the adjusted model (learning curve) + the forecast graded (predicted vs actual).
-  const scored=ledger.filter(r=>!r.retro && r.st==="scored").sort((a,b)=>a.k-b.k);
-  const emitted=ledger.filter(r=>!r.retro && r.in && r.in.thm!=null);
+  const scored=ledger.filter(r=>lgUses(r) && r.st==="scored").sort((a,b)=>a.k-b.k);
+  const emitted=ledger.filter(r=>lgUses(r) && r.in && r.in.thm!=null);
   const track=$("slTrack");
   if(track){
     if(emitted.length>=3 || scored.length>=1){
@@ -7215,7 +7229,7 @@ function renderStrength(){
 // scenarios (same draws): keep to the plan with its recommended progression, or hold the current pace and
 // the lifter's own recent rate of load progress. It forecasts a plausible RANGE of gain, not a promise.
 function growthForecast(){
-  const AHEAD=16, N=PROG_WEEKS, K=500;
+  const AHEAD=16, N=PROG_WEEKS, K=500; lgReady();
   const setsS=progMuscleWeekly("sets"), lifts=progLifts();
   const muscles=MGROUPS.filter(g=>!NO_TARGET.has(g) && setsS[g].some(v=>v>0));
   if(muscles.length<2) return null;                 // need a little history to seed the projection
@@ -9069,6 +9083,14 @@ Object.defineProperties(window, {
   renderBodyAdj: { get: () => renderBodyAdj, configurable: true },
   liftDips: { get: () => liftDips, configurable: true },
   growthStatus: { get: () => growthStatus, configurable: true },
+  exerciseProgress: { get: () => exerciseProgress, configurable: true },
+  freeLift: { get: () => freeLift, configurable: true },
+  ledgerTick: { get: () => ledgerTick, configurable: true },
+  renderStrength: { get: () => renderStrength, configurable: true },
+  strengthIndex: { get: () => strengthIndex, configurable: true },
+  strengthLift: { get: () => strengthLift, configurable: true },
+  sget: { get: () => sget, configurable: true },
+  calib: { get: () => calib, configurable: true },
   inferEffort: { get: () => inferEffort, configurable: true },
   dayRows: { get: () => dayRows, configurable: true },
   daySets: { get: () => daySets, configurable: true },

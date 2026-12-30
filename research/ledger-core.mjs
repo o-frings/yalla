@@ -12,7 +12,18 @@ import { EFFORT_FACTOR, setTrend } from "./growth-core.mjs";
 export const WK = 7 * 86400000;
 export const H = 4;                      // forecast horizon, weeks (plan §3)
 export const R0 = 0.0075;                // population weekly log-gain base rate at full stimulus (plan §4)
-export const LEDGER_V = 2;               // 2: the load trend lift by lift, a missed week no change of sets (plan, changelog v2.1)
+export const LEDGER_V = 3;               // 2: the load trend lift by lift, a missed week no change of sets (plan, changelog v2.1)
+                                         // 3: body-weight and free-weight lifts alone, the body part of the load (changelog v3)
+export const MAX_BASE_REPS = 30;         // a baseline from a longer set measures endurance: no forecast (changelog v3)
+
+// Which exercises count, and what they lift (changelog v3). The app's rules live in ../data.js (freeLift, strengthLift,
+// strengthLoad); here they are passed in as one object, and by default every name counts with its logged weight.
+//   free(name): its sets count as training    lift(name): its best set gives a one-rep max
+//   body(name): the body is part of the load   load(name, entry, kg): kilograms moved, kg = a frozen body weight or undefined
+//   frozenKg(now): the body weight to store with a record while there is no weigh-in, else null
+export const ALL_LIFTS = { free: () => true, lift: () => true, body: () => false, load: (name, e) => parseFloat(e.w) || 0, frozenKg: () => null };
+// may this record teach and be graded? A body-weight record from before version 3 counted the added weight only.
+export const recordCounts = (r, L = ALL_LIFTS) => !r.retro && L.lift(r.x) && (r.v >= 3 || !L.body(r.x));
 
 // Priors (plan §5): θ_u = log(response multiplier), sd 0.35 spans Hubal's range.
 export const PRIOR_TH = { m: 0, v: 0.35 * 0.35 };
@@ -64,17 +75,18 @@ export function bridgeThetaH(thSm, thSv, p = {}) {
 }
 
 export function freshCalib() {
-  return { v: 1, th: { ...PRIOR_TH }, mus: {}, sig2u: SIG2U_0, nsc: 0, ss: 0, so2s: 0, mv2s: 0 };
+  return { v: 3, th: { ...PRIOR_TH }, mus: {}, sig2u: SIG2U_0, nsc: 0, ss: 0, so2s: 0, mv2s: 0 };
 }
 
 // ---------- weekly series on ABSOLUTE epoch weeks (plan §3) ----------
 // hist: {exercise: [{d,w,r,n,ef}]}; muscleFor: name -> [primary, ...secondaries].
 // Returns per-exercise and per-muscle maps keyed by epoch-week integer.
-export function buildWeekly(hist, muscleFor, K = 30) {
+export function buildWeekly(hist, muscleFor, K = 30, L = ALL_LIFTS) {
   const byEx = {}, musSets = {}, musPeak = {};
   for (const name of Object.keys(hist)) {
-    const groups = muscleFor(name) || [];
-    const ex = (byEx[name] = { peak: new Map(), nLoaded: new Map(), effs: new Map(), g: groups[0] || null });
+    if (!L.free(name)) continue;
+    const groups = muscleFor(name) || [], lift = L.lift(name);
+    const ex = (byEx[name] = { peak: new Map(), reps: new Map(), nLoaded: new Map(), effs: new Map(), g: groups[0] || null });
     for (const e of hist[name] || []) {
       const k = weekOf(e.d);
       const eff = EFFORT_FACTOR[e.ef != null ? e.ef : 1] ?? 1;
@@ -83,10 +95,10 @@ export function buildWeekly(hist, muscleFor, K = 30) {
         const m = (musSets[g] = musSets[g] || new Map());
         m.set(k, (m.get(k) || 0) + nSets * eff * (gi === 0 ? 1 : 0.5));
       });
-      const w = parseFloat(e.w) || 0, r = parseInt(e.r) || 0;
+      const w = lift ? L.load(name, e) : 0, r = parseInt(e.r) || 0;
       if (w > 0 && r > 0) {
         const p = epley(w, r, K);
-        if (p > (ex.peak.get(k) || 0)) ex.peak.set(k, p);
+        if (p > (ex.peak.get(k) || 0)) { ex.peak.set(k, p); ex.reps.set(k, r); }
         ex.nLoaded.set(k, (ex.nLoaded.get(k) || 0) + 1);
         (ex.effs.get(k) || ex.effs.set(k, []).get(k)).push(eff);
         if (groups[0]) {
@@ -159,9 +171,9 @@ export function obsSigma(exWeekly) {
 // ---------- forecast emission (plan §4, §6) ----------
 // Emits at most one record per (exercise, as-of week); freezes inputs and the
 // posterior in force. `now` = emission timestamp; asOf week = weekOf(now).
-export function emitForecasts({ hist, muscleFor, now, calib, ledger, K = 30, retro = false, asOfWeek = null }) {
+export function emitForecasts({ hist, muscleFor, now, calib, ledger, K = 30, retro = false, asOfWeek = null, L = ALL_LIFTS }) {
   const k = asOfWeek != null ? asOfWeek : weekOf(now);
-  const weekly = buildWeekly(hist, muscleFor, K);
+  const weekly = buildWeekly(hist, muscleFor, K, L), kg = L.frozenKg(now);
   const have = new Set(ledger.map((r) => r.x + "|" + r.k));
   const out = [];
   for (const x of Object.keys(weekly.byEx)) {
@@ -172,6 +184,7 @@ export function emitForecasts({ hist, muscleFor, now, calib, ledger, K = 30, ret
     if (prior < MIN_PRIOR_WEEKS) continue;                          // emission gate
     const base = winMax(ex.peak, k - 1, k);
     if (!(base > 0)) continue;                                      // needs a baseline (plan §3)
+    if (winMax(ex.reps, k - 1, k) > MAX_BASE_REPS) continue;        // that long a set is endurance
     const { D, trend, rho } = muscleStateAt(weekly, ex.g, k);
     const effArr = [].concat(...[k - 2, k - 1, k].map((wk) => ex.effs.get(wk) || []));
     const eta = effArr.length ? effArr.reduce((a, b) => a + b, 0) / effArr.length : 1;
@@ -188,7 +201,7 @@ export function emitForecasts({ hist, muscleFor, now, calib, ledger, K = 30, ret
     out.push({
       id: x + "|" + k, v: LEDGER_V, t: now, k, x, g: ex.g, h: H,
       mu, sd,
-      in: { D, rho, eff: eta, trend, o, base, mu0, so2, K, thm: th, thv },
+      in: { D, rho, eff: eta, trend, o, base, mu0, so2, K, thm: th, thv, ...(L.body(x) && kg != null ? { kg } : {}) },
       retro: !!retro, st: "pending",
     });
   }
@@ -203,7 +216,7 @@ export function emitForecasts({ hist, muscleFor, now, calib, ledger, K = 30, ret
 // bias ~0.5·σ_obs), which SBC exposed as non-uniform posterior ranks.
 // The outcome is computed with the Epley denominator FROZEN at emission (rec.in.K),
 // so a later K recalibration cannot move the goalposts of an existing prediction.
-export function scoreLedger({ ledger, hist, now, K = 30, nowWeek = null }) {
+export function scoreLedger({ ledger, hist, now, K = 30, nowWeek = null, L = ALL_LIFTS }) {
   const wNow = nowWeek != null ? nowWeek : weekOf(now);
   const scored = [];
   for (const rec of ledger) {
@@ -213,7 +226,7 @@ export function scoreLedger({ ledger, hist, now, K = 30, nowWeek = null }) {
     for (const e of hist[rec.x] || []) {
       const wk = weekOf(e.d);
       if (wk < rec.k + rec.h - 1 || wk > rec.k + rec.h) continue;
-      const w = parseFloat(e.w) || 0, r = parseInt(e.r) || 0;
+      const w = rec.v >= 3 ? L.load(rec.x, e, rec.in.kg) : parseFloat(e.w) || 0, r = parseInt(e.r) || 0;
       if (!(w > 0 && r > 0)) continue;
       nOut++;
       const p = epley(w, r, kk);
@@ -234,8 +247,8 @@ export function scoreLedger({ ledger, hist, now, K = 30, nowWeek = null }) {
 // mean (extended-Kalman style): y ≈ mu0·e^θm·(1 + θ − θm) + ε. Linearizing at a
 // fixed θ=0 biases extreme responders outward; relinearizing removes that.
 // Observation precision grows with mu0·e^θm → a low-dose week is naturally uninformative.
-export function updateCalibration(calib, rec) {
-  if (rec.retro || rec.st !== "scored") return calib;
+export function updateCalibration(calib, rec, L = ALL_LIFTS) {
+  if (!recordCounts(rec, L) || rec.st !== "scored") return calib;
   const { mu0, so2 } = rec.in, y = rec.out.y;
   if (!(mu0 > 0)) return calib;
   const sig2tot = calib.sig2u + 2 * so2;
@@ -260,12 +273,19 @@ export function updateCalibration(calib, rec) {
   return calib;
 }
 
+// What was learned before version 3 came from machines too: learn it again from the scored records that count (changelog v3).
+export function relearn(ledger, L = ALL_LIFTS) {
+  const calib = freshCalib();
+  ledger.filter((r) => r.st === "scored" && recordCounts(r, L)).sort((a, b) => a.out.scoredAt - b.out.scoredAt || a.k - b.k).forEach((r) => updateCalibration(calib, r, L));
+  return calib;
+}
+
 // ---------- metrics (plan §8) ----------
-// Non-retro scored records only. Skill vs B0 (no change) and B1 (personal trailing drift).
-export function ledgerMetrics(ledger) {
-  const recs = ledger.filter((r) => !r.retro && r.st === "scored").sort((a, b) => a.k - b.k || (a.x < b.x ? -1 : 1));
+// Scored records that count. Skill vs B0 (no change) and B1 (personal trailing drift).
+export function ledgerMetrics(ledger, L = ALL_LIFTS) {
+  const recs = ledger.filter((r) => recordCounts(r, L) && r.st === "scored").sort((a, b) => a.k - b.k || (a.x < b.x ? -1 : 1));
   const n = recs.length;
-  const unscorable = ledger.filter((r) => !r.retro && r.st === "unscorable").length;
+  const unscorable = ledger.filter((r) => recordCounts(r, L) && r.st === "unscorable").length;
   if (!n) return { n: 0, unscorable };
   let hits = 0, crps = 0, crpsB0 = 0, crpsB1 = 0, sdSum = 0;
   const pits = [], trail = [];
@@ -293,7 +313,7 @@ export function ledgerMetrics(ledger) {
 // ---------- walk-forward backtest (plan §11.3) ----------
 // Replays history week by week: score what matured, update the posterior, then
 // emit with only past data — expanding window, no leakage. histUpTo(t) filters entries.
-export function walkForward(hist, muscleFor, { K = 30, calib = null } = {}) {
+export function walkForward(hist, muscleFor, { K = 30, calib = null, L = ALL_LIFTS } = {}) {
   const all = Object.values(hist).flat();
   if (!all.length) return { ledger: [], calib: freshCalib(), metrics: { n: 0 } };
   const w0 = Math.min(...all.map((e) => weekOf(e.d))), w1 = Math.max(...all.map((e) => weekOf(e.d)));
@@ -306,10 +326,10 @@ export function walkForward(hist, muscleFor, { K = 30, calib = null } = {}) {
       const es = hist[x].filter((e) => weekOf(e.d) <= k);
       if (es.length) past[x] = es;
     }
-    for (const rec of scoreLedger({ ledger, hist: past, now: t, K, nowWeek: k })) updateCalibration(cal, rec);
-    ledger.push(...emitForecasts({ hist: past, muscleFor, now: t, calib: cal, ledger, K, asOfWeek: k }));
+    for (const rec of scoreLedger({ ledger, hist: past, now: t, K, nowWeek: k, L })) updateCalibration(cal, rec, L);
+    ledger.push(...emitForecasts({ hist: past, muscleFor, now: t, calib: cal, ledger, K, asOfWeek: k, L }));
   }
-  return { ledger, calib: cal, metrics: ledgerMetrics(ledger) };
+  return { ledger, calib: cal, metrics: ledgerMetrics(ledger, L) };
 }
 
 // ---------- math ----------

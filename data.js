@@ -353,7 +353,7 @@ const EX=[
   {n:"Cable Chest Press",m:["Chest", "Triceps", "Front Delts"],lib:1,h:[3.5, "A press rather than a fly, but the cable holds tension through lockout where a bar doesn't."]},
   {n:"Cable Crossover",m:["Chest"],lib:1,h:[3.5, "Smooth constant-tension chest isolation; pick a setting that loads the stretch."],alts:["Cable Fly", "High-to-Low Cable Fly", "Low-to-High Cable Fly"]},
   {n:"Cable Fly",m:["Chest"],lib:1,d:2,h:[3.5, "Constant tension across the range, though less deep stretch under load than dumbbells."],alts:["Low-to-High Cable Fly", "High-to-Low Cable Fly", "Cable Crossover"]},
-  {n:"Chest Press",m:["Chest", "Triceps", "Front Delts"],h:[4, "Stable pressing you can push close to failure safely."],alts:["Dumbbell Bench Press", "Push-Ups", "Incline Press"]},
+  {n:"Chest Press",m:["Chest", "Triceps", "Front Delts"],e:"machine",h:[4, "Stable pressing you can push close to failure safely."],alts:["Dumbbell Bench Press", "Push-Ups", "Incline Press"]},
   {n:"Decline Bench Press",m:["Chest", "Triceps"],lib:1},
   {n:"Decline Cable Fly",m:["Chest"],lib:1,h:[3.5, "Decline bench between the cables — lower pec, with tension held at the top where dumbbells lose it."],alts:["High-to-Low Cable Fly", "Decline Dumbbell Fly", "Cable Crossover"]},
   {n:"Decline Dumbbell Fly",m:["Chest"],lib:1,h:[3.5, "The lower-pec angle of the dumbbell fly family; tension drops off near the top."]},
@@ -645,12 +645,12 @@ const EX=[
   // Calves
   {n:"Calf Raises",m:["Calves"],h:[3.5, "Effective when you hit a full stretch each rep."],alts:["Seated Calf Raise", "Leg-Press Calf Raise", "Single-Leg Calf Raise"]},
   {n:"Donkey Calf Raise",m:["Calves"],lib:1,h:[4, "Bent at the hip, the calves sit at a longer stretch than in a standing raise."]},
-  {n:"Leg-Press Calf Raise",m:["Calves"],lib:1},
+  {n:"Leg-Press Calf Raise",m:["Calves"],e:"machine",lib:1},
   {n:"Seated Calf Raise",m:["Calves"],lib:1},
   {n:"Seated Dumbbell Calf Raise",m:["Calves"],e:"free",lib:1,d:1,h:[3.5, "Bent-knee calf work for the soleus when there's no seated calf machine."],x:"Sitting with dumbbells on your knees and raising the heels, for the soleus, the lower calf muscle.",c:["Balls of the feet on a plate or step.", "Dumbbells resting on the knees.", "Full stretch at the bottom, pause at the top."]},
   {n:"Single-Leg Calf Raise",m:["Calves"],lib:1},
   {n:"Smith Machine Calf Raise",m:["Calves"],lib:1,h:[4, "Calves with a guided bar — simple to load heavy and hold the stretch."]},
-  {n:"Standing Calf Raise",m:["Calves"],h:[4, "Full stretch at the bottom — train the whole range."],x:"Builds the calves through a full stretch-to-squeeze range.",c:["Drop the heels for a deep stretch.", "Rise all the way onto the toes.", "Pause at the top, lower slowly."],alts:["Seated Calf Raise", "Leg-Press Calf Raise", "Single-Leg Calf Raise"]},
+  {n:"Standing Calf Raise",m:["Calves"],e:"machine",h:[4, "Full stretch at the bottom — train the whole range."],x:"Builds the calves through a full stretch-to-squeeze range.",c:["Drop the heels for a deep stretch.", "Rise all the way onto the toes.", "Pause at the top, lower slowly."],alts:["Seated Calf Raise", "Leg-Press Calf Raise", "Single-Leg Calf Raise"]},
   {n:"Tibialis Raise",m:["Calves"],lib:1,h:[3, "Trains the shin — a small muscle, but it balances the calf and helps the ankles."]},
   // Core
   {n:"Ab Wheel Rollout",m:["Core"],h:[3.5, "A hard anti-extension stretch for the abs."],x:"A brutal anti-extension drill — the abs fight to stop the spine sagging.",c:["Brace hard, tuck the ribs.", "Roll out only as far as you keep a flat back.", "Pull back with the abs, not the arms."],alts:["Cable Crunch", "Hanging Leg Raise", "Weighted Plank"]},
@@ -894,14 +894,27 @@ function setLoad(name, w){ const wv=parseFloat(w)||0; if(isBW(name)){ const f=bw
 function setVol(name, w, r){
   if(isTimed(name)){ const secs=parseInt(r)||0; if(secs<=0) return 0; return Math.round((bwNow()*holdFrac(name)+(parseFloat(w)||0))*(secs/HOLD_SEC_PER_REP)); }
   const reps=parseInt(r)||0; if(reps<=0) return 0; return Math.round(setLoad(name,w)*reps); }
+// ---- what strength is read from (the strength trend, the 4-week forecast and what it learns): body weight and free weights ----
+// The number on a machine or a cable depends on its pulleys, levers and friction, so it says little about strength elsewhere.
+// freeLift: its sets count as training for the forecast. An exercise the person typed in counts only when its name says what
+// it is done with or is a barbell classic, because an unknown name would otherwise pass for a free weight.
+const FREE_WORDS=/barbell|dumbbell|bench press|overhead press|military press|\bohp\b|\brdl\b|romanian|\b(db|bb)\b|\bez\b|trap.?bar|landmine|sandbag|deadlift|squat|snatch|\bclean\b|\bjerk\b/i;
+function freeLift(name){ const k=equipFor(name).key; if(/assisted/i.test(name)) return false;   // there the weight on the stack helps
+  return k==="body" || k==="kb" || (k==="free" && (!!MUSCLES[name] || FREE_WORDS.test(name))); }
+// strengthLift: and its best set can be turned into a one-rep max, so repetitions of a lift that moves a real load: an outside
+// weight, or at least BODY_MIN of the body (a push-up is 0.65, a crunch 0.18)
+const BODY_MIN=.45;
+function strengthLift(name){ return freeLift(name) && !isTimed(name) && !/carry|throw|slam|gripper|roller|climb/i.test(name) && (!isBW(name) || bwLoadFrac(name)>=BODY_MIN); }
+// the whole load of one rep in kg, for a person of kg kilograms: a pull-up lifts the body and what hangs from it
+function strengthLoad(name, w, kg){ const x=parseFloat(w)||0; return isBW(name) ? bwLoadFrac(name)*kg+x : x; }
 function fmtVol(v){ return v>=10000 ? (v/1000).toFixed(1).replace(/\.0$/,'')+'k' : ''+v; }
 
 // what the other files use from this one
 export {
   ALTS, DEFAULT_PLANS, DELOAD_AT, DIFF, DIFF_LABEL, DONTS, EQUIP, EX, EXPLAIN, GYM_BASEN, GYM_CTRL, GYM_QUORUM,
   GYM_RATIO, GYM_SESSGAP, HSCORE, ICON, KB_BALLISTIC, LIBRARY, MCOLOR, MGROUPS, MORE_CUES, MUSCLES, VENUE_GYM,
-  VENUE_HOME, bwLoadFrac, difficultyFor, dontsFor, effVolume, equipFor, exArea, exLevel, explainFor, fmtVol,
+  VENUE_HOME, bwLoadFrac, difficultyFor, dontsFor, effVolume, equipFor, exArea, exLevel, explainFor, fmtVol, freeLift,
   gymControl, gymOf, gymVariable, hScore, isBW, isRotational, isTimed, levelAllows, listWords, muscleFor, planScores,
   planVolume, regroupSupersets, round1, scoreTag, sectionKeyFor, sectionLabel, sectionOrder, setVol, starHTML,
-  workoutMinutes
+  strengthLift, strengthLoad, workoutMinutes
 };

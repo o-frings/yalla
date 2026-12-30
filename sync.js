@@ -1749,7 +1749,7 @@ document.addEventListener("click",(e)=>{ const h=e.target.closest&&e.target.clos
 // has no back/close chrome, so it looked like it "couldn't be closed". Intercept same-origin .pdf links
 // (the white paper); external study links (http…) keep opening normally. Skip the fallback link inside
 // the viewer itself so it can still escape to the browser.
-const WP_PAGES=17;   // white-paper page count (regenerate wp/page-NN.jpg + bump this when the paper changes)
+const WP_PAGES=20;   // white-paper page count (regenerate wp/page-NN.jpg + bump this when the paper changes)
 function openWhitepaper(){
   const box=$("pdfPages");
   if(box && !box.dataset.loaded){

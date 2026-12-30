@@ -32,14 +32,14 @@ export function complete(d, a) { return !!a && asked(d, a).every(q => typeof a[q
 // ---------------------------------------------------------------- what is open to this person
 // state: "age" (no age yet), "minor", "ask" (questions open, or older than a year), "symptoms", "supervised", "open"
 // hard: intervals; timed: the chair and balance tests; heart: markers that read the heart rate; weight: waist and weight
-// hold: no training advice at all (symptoms, supervised, or a very high blood pressure in the last two days)
+// hold: no training advice at all (symptoms or supervised)
 // noHard: hard efforts are closed for a known reason (so not merely unanswered); needsClearance: a doctor first
 export function access(h, d) {
   const a = (h && h.a) || {}, cleared = !!(h && h.cleared) && d.now - h.cleared < YEAR;   // "a doctor has cleared me", good for a year
-  const slow = !!a.slow, preg = !!a.preg && d.sex !== "male", bp = pressure(d), high = !!bp && (bp.last.s > 160 || bp.last.di >= 100);
+  const slow = !!a.slow, preg = !!a.preg && d.sex !== "male";
   const ill = !!(a.disease || a.other || slow || a.symptoms), regular = !!a.regular || d.active >= 12, needsClearance = ill && !cleared;
-  const closed = needsClearance || preg || high, shown = { heart: !slow, weight: !a.hide && !preg };   // what the person asked to hide stays hidden, whatever the state
-  const none = { hard: false, timed: false, helper: false, notes: [], ...shown, noHard: closed, needsClearance, regular, preg, hold: !!bp && bp.urgent };
+  const closed = needsClearance || preg, shown = { heart: !slow, weight: !a.hide && !preg };   // what the person asked to hide stays hidden, whatever the state
+  const none = { hard: false, timed: false, helper: false, notes: [], ...shown, noHard: closed, needsClearance, regular, preg, hold: false };
   // a yes to these holds at once: without an age, with other questions open (a birthday can add one), and after the year
   if (a.symptoms && !cleared) return { ...none, state: "symptoms", hold: true };
   if (a.supervised && !cleared) return { ...none, state: "supervised", hold: true };
@@ -53,9 +53,8 @@ export function access(h, d) {
     : "Ask your doctor before you start something new.");
   if (a.lows) notes.push("Check your glucose before, during and after exercise and carry fast sugar. Low blood sugar can come hours later. Ask your diabetes team about your doses.");
   if (preg) notes.push("In pregnancy and after birth: 150 minutes of moderate movement a week is good for most people. No new hard training, nothing with a risk of falling, and no lying flat on your back after the first three months. After a caesarean, ask your doctor or midwife when to start again.");
-  if (high) notes.push("Your last blood pressure was high. No hard intervals and no timed tests until it is under control.");
   if (a.joint) notes.push("Set what hurts under Niggle or injury on the Me page, and the plan works around it.");
-  return { ...none, state: "open", hard, noHard: !hard, timed: !preg && !needsClearance && !high, helper: d.age >= 65 || !!a.fall, fall: !!a.fall, joint: !!a.joint, late: d.age > 45 && !regular && !cleared, notes };
+  return { ...none, state: "open", hard, noHard: !hard, timed: !preg && !needsClearance, helper: d.age >= 65 || !!a.fall, fall: !!a.fall, joint: !!a.joint, late: d.age > 45 && !regular && !cleared, notes };
 }
 
 // ---------------------------------------------------------------- markers
@@ -119,25 +118,18 @@ export function waist(d) {
 }
 
 const dayOf = t => { const x = new Date(t); return x.getFullYear() * 372 + x.getMonth() * 31 + x.getDate(); };
-const midnight = t => new Date(t).setHours(0, 0, 0, 0), apart = (a, b) => Math.round((midnight(b) - midnight(a)) / DAY);   // whole calendar days, whatever the clocks do
 const perDay = s => { const m = new Map(); s.forEach(x => m.set(dayOf(x.d), x)); return [...m.values()]; };   // the last reading of each day
-// resting heart rate: its trend, the level that needs a doctor, and a rise over the person's own average on two mornings running
-export const RHR_RISE = 8;
-export function resting(d) {
-  const s = perDay((d.rhr || []).slice().sort((a, b) => a.d - b.d)); if (!s.length) return null;
-  const last = s[s.length - 1], recent = d.now - last.d < 183 * DAY, l3 = s.slice(-3);
-  const high = recent && last.v > 100, doctor = high && l3.length === 3 && l3.every(x => x.v > 100) && last.d - l3[0].d < 14 * DAY, low = recent && last.v < 40;
-  const two = s.slice(-2), base = s.slice(0, -2).filter(x => last.d - x.d < 30 * DAY), avg = base.length >= 3 ? base.reduce((a, x) => a + x.v, 0) / base.length : null;
-  const up = avg != null && dayOf(d.now) === dayOf(last.d) && two.length === 2 && apart(two[0].d, last.d) === 1 && two.every(x => x.v >= avg + RHR_RISE);
-  return { last, avg, high, doctor, low, up, series: s.map(x => x.v) };
-}
-
-// blood pressure at home: 135/85 or more on several days needs a doctor, 180/120 the same day. A very high reading is urgent for
-// two days; after that it asks for a new one.
+// Blood pressure and resting pulse are a log: the last reading, the person's own average and the trend. The app never judges a
+// reading and nothing it advises depends on one; everybody reads the same general guidance beside the log (health.js). Telling
+// one person what their reading means for their health would make this a medical device (Regulation (EU) 2017/745).
 export function pressure(d) {
-  const s = (d.bp || []).slice().sort((a, b) => a.d - b.d); if (!s.length) return null;
-  const last = s[s.length - 1], days = perDay(s.filter(x => last.d - x.d < 30 * DAY)), hi = x => x.s >= 135 || x.di >= 85;
-  return { last, urgent: (last.s >= 180 || last.di >= 120) && d.now - last.d < 2 * DAY, stale: (last.s >= 180 || last.di >= 120) && d.now - last.d >= 2 * DAY, high: days.length >= 3 && days.filter(hi).length * 2 > days.length, once: hi(last), series: s.map(x => x.s) };
+  const s = (d.bp || []).slice().sort((a, b) => a.d - b.d);
+  return s.length ? { last: s[s.length - 1], series: s.map(x => x.s) } : null;
+}
+export function resting(d) {   // avg: of the 30 days before the last reading, from three days on
+  const s = perDay((d.rhr || []).slice().sort((a, b) => a.d - b.d)); if (!s.length) return null;
+  const last = s[s.length - 1], base = s.slice(0, -1).filter(x => last.d - x.d < 30 * DAY);
+  return { last, avg: base.length >= 3 ? base.reduce((a, x) => a + x.v, 0) / base.length : null, series: s.map(x => x.v) };
 }
 
 // one-leg stand, eyes open, up to 45 s: the mean best time by age (Springer et al. 2007). Under 10 s on the better leg is the
@@ -165,15 +157,8 @@ const EV = { aerobic: 1, strength: .9, balance65: .9, waist: .6, power: .6, hard
 const OLD = 91 * DAY;
 export function recommend(h, d) {
   const acc = access(h, d), out = [], add = (id, score, t, s, act, x) => { if (score > 0) out.push({ id, score, t, s, act, ...x }); };
-  // readings that need a doctor come first, whatever the answers
-  const bp = pressure(d), hr = acc.heart ? resting(d) : null, b = bmi(d);
-  if (bp && bp.urgent) add("bpnow", 9, "Get medical help today", "Your last blood pressure was " + bp.last.s + "/" + bp.last.di + ". Sit for five minutes and measure again. If it is still 180/120 or more, call a doctor today. With chest pain, breathlessness, weakness or trouble speaking, call emergency services.", "bp", { doctor: true });
-  else if (bp && bp.stale) add("bpagain", 6, "Measure your blood pressure today", "It was " + bp.last.s + "/" + bp.last.di + " the last time. If it is 180/120 or more again, call a doctor the same day.", "bp", { doctor: true });
-  else if (bp && bp.high) add("bpdoc", 5, "See a doctor about your blood pressure", "135/85 or more on most days you measured in the last month.", "bp", { doctor: true });
+  const b = bmi(d);
   if (acc.state === "minor" || acc.state === "age") return out;
-  if (hr && hr.doctor) add("rhrdoc", 5, "See a doctor about your pulse", "Above 100 at rest on three days. With chest pain, breathlessness or fainting, call emergency services.", "rhr", { doctor: true });
-  else if (hr && hr.high) add("rhrhigh", 3, "Measure your pulse again", "Above 100 at rest. Sit for five minutes first, and do it on three days.", "rhr", { doctor: true });
-  else if (hr && hr.low) add("rhrlow", 4, "Mention your low pulse to a doctor", "Under 40 can be normal in trained people. Go promptly if you are dizzy, faint or eating little.", "rhr", { doctor: true });
   if (acc.hold) return done(out);
   if (acc.weight && b != null && b < 18.5) add("light", 4, "Talk to a doctor about your weight", "Your weight is low for your height. Eating enough protects muscle, bones and hormones.", null, { doctor: true });
   if (acc.state === "ask") { if (!out.some(x => x.doctor)) add("ask", 2, acc.again ? "Check your health answers" : "Answer a few health questions", acc.again ? "They are a year old." : "About a minute. The advice here then fits you.", "ask"); return done(out); }
@@ -181,7 +166,6 @@ export function recommend(h, d) {
   const bal = balance(d, acc), pow = power(d), enough = d.weeks >= 1, a = Math.round(d.easy + 2 * d.hard);
   if (bal && bal.doctor) add("baldoc", 4, bal.tandem === false ? "Ask a doctor for a falls check" : "Mention your balance to a doctor", bal.tandem === false ? "Ten seconds heel to toe was not possible." : "Under 10 seconds on your better leg is short for your age.", "balance", { doctor: true });
   if (pow && !pow.able) add("powdoc", 4, "Ask a doctor or physiotherapist about your legs", "Getting up without your hands was not possible. The right exercises can change that.", "chair", { doctor: true });
-  if (hr && hr.up) add("easy", 1.5, "Take it easy today", "Your resting pulse is " + Math.round(hr.last.v - hr.avg) + " above your average for the second morning. Possible reasons: poor sleep, illness, alcohol, hard training. With a fever, do not train.", null);
   if (acc.needsClearance && !acc.regular) { add("clear", 2, "Check with your doctor first", "Take your plan along. Then tell me here that it is fine.", "ask", { doctor: true }); return done(out); }
 
   if (enough && a < MIN_AEROBIC) { const step = Math.max(10, Math.round(a * .2 / 5) * 5), next = Math.max(a + 5, Math.min(MIN_AEROBIC, a + step));
@@ -196,12 +180,12 @@ export function recommend(h, d) {
     if (d.age >= 65) prac("balance", (bal && !bal.low ? .35 : .7) * EV.balance65, 3, "Train your balance", "By a counter: stand on one leg, walk heel to toe, step sideways. Ten minutes at first, later up to half an hour.");
     else if (bal && bal.low) prac("balance", .7 * EV.balance, 3, "Train your balance", "Stand on one leg by a counter, a minute per leg. Hold on until you no longer need to.");
   }
-  if (acc.hard && a >= 90 && d.weeks >= 4 && (d.sinceHard == null || d.sinceHard >= 7) && !d.worn && !d.legsToday && !(hr && hr.up) && !d.injured) { const i = intervals(d);
+  if (acc.hard && a >= 90 && d.weeks >= 4 && (d.sinceHard == null || d.sinceHard >= 7) && !d.worn && !d.legsToday && !d.injured) { const i = intervals(d);
     add("hard", (d.sinceHard == null || d.sinceHard > 14 ? .6 : .35) * EV.hard * Math.min(1, a / MIN_AEROBIC) ** 3, "Try 4 × " + i.on + " min hard", "With " + i.off + " min easy between, 10 min to warm up and 5 to cool down. Once a week is plenty, away from heavy leg days. Log the " + 4 * i.on + " hard minutes as hard." + (acc.late ? " You are over 45 and new to hard efforts, so ask a doctor first." : ""), "hard", { mins: 4 * i.on }); }
   const w = acc.weight ? waist(d) : null;
   if (w && (w.band === "raised" || w.band === "high") && !(b != null && b < 20)) { const cut = d.cut && !(d.trend != null && d.trend < -1);
     add("waist", Math.min(1, .3 + (w.r - .5) * 7) * EV.waist, "Bring your waist under half your height", "That is " + Math.floor(d.H / 2) + " cm for you; it was " + Math.round(d.waist) + ". Keep lifting and add easy minutes." + (d.trend != null && d.trend < -1 ? " You are losing more than 1% a week, so eat a little more." : cut ? " Eat a little less, " + (d.age >= 65 ? "after asking a doctor or dietitian." : "and keep the protein high.") : ""), "waist"); }
-  if (d.age >= 40 && !bp) add("bp", .5 * EV.bp, "Know your blood pressure", "From 40, have it checked at least every five years. High pressure has no symptoms.", "bp");
+  if (d.age >= 40 && !pressure(d)) add("bp", .5 * EV.bp, "Know your blood pressure", "From 40, have it checked at least every five years. High pressure has no symptoms.", "bp");
   // a marker that was never measured, or not for three months
   const stale = s => !s || !s.last || d.now - s.last.d > OLD, was = s => (s ? "The last time is over three months ago." : "It takes two minutes.");
   if (acc.timed && !acc.joint && !d.injured && !d.legsToday && stale(pow)) add("chair", (pow ? .5 : .8) * EV.again, "Test your leg power", was(pow), "chair");
