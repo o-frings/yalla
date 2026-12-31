@@ -913,12 +913,15 @@
   <div class="grabber"></div>
   <div class="sheethdr"><span class="t">Strength</span><button class="btn plain sm" id="strengthClose">Done</button></div>
   <div class="sheetbody">
+    <div class="seg slseg" id="slSeg" hidden aria-label="Show the strength of"><div class="s active" data-g=""><span>All</span><b></b></div><div class="s" data-g="push"><span>Push</span><b></b></div><div class="s" data-g="pull"><span>Pull</span><b></b></div><div class="s" data-g="legs"><span>Legs</span><b></b></div></div>
     <div class="sheetlead"><div class="lh" id="exProgSum"></div></div>
     <canvas id="exProgChart" width="660" height="210"></canvas>
-    <p class="fcnote">The solid line is your overall strength in body-weight and free-weight lifts: each lift indexed to its own start (=100), averaged across lifts, so different loads combine into one trend. Body-weight lifts count with your body weight in the load. The dashed continuation is the model's 4-week forecast (80% band). Tap a lift for its full chart.</p>
+    <p class="fcnote">The line starts at 100 and combines your body-weight and free-weight lifts, each measured against its own level, so a new lift does not pull it up or down. Your body weight is part of the load.<span id="slFcNote"> The dashed end is the 4-week forecast with its 80% band.</span> Tap a lift for its full chart.</p>
+    <p class="fcnote" id="slGrpNote" hidden>The main muscle decides the group, so deadlifts are under Legs. Core lifts, and names the app can't place, count in All only.</p>
     <p class="fcnote" id="slCal"></p>
-    <div class="ed-label">By exercise</div>
+    <div class="ed-label" id="slBy">By exercise</div>
     <div id="exProgList"></div>
+    <p class="fcnote" id="slAllNote" hidden>Everything below is about all your training again.</p>
     <!-- A PR is a strength event, so it lives here rather than in the Training-volume sheet -->
     <div class="ed-label">New PRs</div>
     <canvas id="progPR" class="progchart" width="660" height="180"></canvas>
@@ -950,7 +953,7 @@
     <div class="fcfold">
       <button type="button" class="fcfoldhd">How it's estimated</button>
       <div class="fcfoldbody">
-        <p class="fcnote"><b>Strength</b> — the estimated 1RM of each body-weight and free-weight lift tracked over time, indexed and averaged. Machine and cable sets are left out, also from what the forecast learns, because the same number is a different load on another machine; the 4-week forecast is written down before the outcome exists, then graded against what you lift, and your personal parameters update from the errors. <b>Muscle size</b> — a 500-run Monte Carlo from literature-backed parameters (dose, effort, progressive overload, age, sex, experience, individual response), personalised by your learned strength response; the band is the 10–90% range. An estimate with real uncertainty, not a promise.</p>
+        <p class="fcnote"><b>Strength</b> — the estimated 1RM of each body-weight and free-weight lift measured against its own level; the line is the week's value that fits all of them best (least squares), for all lifts or for push, pull and legs. Gains of lifts you did one after the other add up, so the headline can be higher than each single lift. Machine and cable sets are left out, also from what the forecast learns, because the same number is a different load on another machine; the 4-week forecast is written down before the outcome exists, then graded against what you lift, and your personal parameters update from the errors. <b>Muscle size</b> — a 500-run Monte Carlo from literature-backed parameters (dose, effort, progressive overload, age, sex, experience, individual response), personalised by your learned strength response; the band is the 10–90% range. An estimate with real uncertainty, not a promise.</p>
         <p class="fcnote"><a class="srclink" href="growth-model-whitepaper.pdf" target="_blank" rel="noopener">The method &amp; evidence (PDF) ↗</a></p>
       </div>
     </div>

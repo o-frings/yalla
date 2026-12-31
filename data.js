@@ -224,22 +224,25 @@ const MCOLOR={ Chest:"#ff6b6b", Back:"#4dabf7", Shoulders:"#f59f00", Biceps:"#97
 function muscleFor(name){
   if(MUSCLES[name]) return MUSCLES[name];
   const n=String(name).toLowerCase();
-  if(/face pull|rear|reverse fly|reverse pec|band pull|bent.?over lateral|prone y/.test(n)) return ["Rear Delts","Upper Back"];
+  if(/hip dip/.test(n)) return ["Core"];
+  if(/upright row|high pull/.test(n)) return ["Side Delts","Upper Back"];
+  if(/face pull|rear|reverse fl(y|ies)|reverse pec|band pull|bent.?over lateral|prone y/.test(n)) return ["Rear Delts","Upper Back"];
   if(/wrist curl|forearm/.test(n)) return ["Forearms"];
   if(/adduction|adductor|cossack|copenhagen/.test(n)) return ["Adductors"];
-  if(/\brow\b/.test(n)) return ["Upper Back","Lats","Biceps"];
-  if(/pulldown|pull.?up|chin.?up|\blat\b|pullover/.test(n)) return ["Lats","Biceps"];
-  if(/bench|chest|\bpec\b|push.?up|\bdip\b|fly/.test(n)) return ["Chest","Triceps"];
+  if(/\brows?\b|shrug|bench pull|rack pull/.test(n)) return ["Upper Back","Lats","Biceps"];
+  if(/pulldown|pull.?up|chin.?up|\blat\b|pull.?over/.test(n)) return ["Lats","Biceps"];
+  if(/bench|chest|\bpec\b|push.?up|\bdips?\b|fly|flies/.test(n)) return ["Chest","Triceps"];
   if(/calf|calves/.test(n)) return ["Calves"];
   if(/leg curl|hamstring|nordic/.test(n)) return ["Hamstrings"];
   // hip abduction / lateral-hip work → upper (side) glutes = gluteus medius, distinct from the main glute max
   if(/abduction|clamshell|monster walk|lateral band walk|banded side step|side.?lying leg|glute med|hip abductor|fire.?hydrant/.test(n)) return ["Glute Med"];
   if(/deadlift|\brdl\b|romanian|good morning|hip thrust|glute|bridge|hinge/.test(n)) return ["Glutes","Hamstrings"];
-  if(/squat|leg press|lunge|step.?up|leg extension|\bquad/.test(n)) return ["Quads","Glutes"];
+  if(/squat|leg press|lunge|step.?up|thruster|leg extension|\bquad/.test(n)) return ["Quads","Glutes"];
   if(/curl/.test(n)) return ["Biceps"];
   if(/tricep|pushdown|skull|close.?grip/.test(n)) return ["Triceps"];
   if(/lateral raise|side delt|upright row/.test(n)) return ["Side Delts"];
-  if(/press|shoulder|delt|\bohp\b|military|overhead|pike|handstand/.test(n)) return ["Front Delts","Triceps"];
+  if(/press|front raise|shoulder|delt|\bohp\b|military|overhead|pike|handstand/.test(n)) return ["Front Delts","Triceps"];
+  if(/\b(clean|snatch|swing)(s|es)?\b/.test(n)) return ["Glutes","Hamstrings"];
   if(/crunch|plank|\babs?\b|leg raise|hollow|core|sit.?up|woodchop|pallof|dead bug|twist|rotation|oblique|\bchop\b|landmine rotation|mountain climber|flutter|bird dog|v-?up/.test(n)) return ["Core"];
   return ["Other"];
 }
@@ -250,7 +253,7 @@ function equipFor(name){
   // Named gear beats the keyword lists below — "Machine Dip" matched \bdip\b and came out a bodyweight
   // movement charging the full bodyweight. Plate-loaded kit the keywords can't infer is named here too.
   if(/\bmachine\b|\bsmith\b|iso-?lateral|pendulum squat|v-?squat|rotary torso|low row|hip adduction|seated calf/.test(n)) return {key:"machine",label:"Machine"};
-  if(/push.?up|pull.?up|chin.?up|\bdip\b|plank|hollow|hanging|inverted|pike|sit.?up|dead bug|burpee|pistol|nordic|handstand|chair dip|bodyweight|leg.?raise|knee raise|flutter|toes.?to.?bar|v-?up|bicycle crunch|reverse crunch|russian twist|captain|\bl-?sit\b|dead hang|step.?up|bridge|prone|superman|wall slide|wall angel|wall sit|scapular|chin.?tuck|bird.?dog|snow.?angel|cat.?cow|backpack|towel row|glute.?ham|clamshell/.test(n)) return {key:"body",label:"Bodyweight"};
+  if(/push.?up|pull.?up|chin.?up|\bdips?\b|plank|hollow|hanging|inverted|pike|sit.?up|dead bug|burpee|pistol|nordic|handstand|chair dip|bodyweight|leg.?raise|knee raise|flutter|toes.?to.?bar|v-?up|bicycle crunch|reverse crunch|russian twist|captain|\bl-?sit\b|dead hang|step.?up|bridge|prone|superman|wall slide|wall angel|wall sit|scapular|chin.?tuck|bird.?dog|snow.?angel|cat.?cow|backpack|towel row|glute.?ham|clamshell/.test(n)) return {key:"body",label:"Bodyweight"};
   if(/cable|pulldown|pushdown|pull-through|kickback|face.?pull|rope|crossover|abduction|woodchop|pallof|\bband(ed)?\b/.test(n)) return {key:"cable",label:"Cable / band"};
   if(/machine|leg press|leg curl|leg extension|pec.?deck|hack|smith|seated row|lat pulldown|ab.?machine|reverse pec|hyperextension|belt squat/.test(n)) return {key:"machine",label:"Machine"};
   return {key:"free",label:"Free weights"};
@@ -834,7 +837,7 @@ const BWLOAD={ "pull-up":1,"chin-up":1,"dip":1,"muscle-up":1,"push-up":0.65,"pik
 function isBW(name){ return equipFor(name).key==="body"; }
 // ---- isometric / timed holds: logged by SECONDS, not reps (plank, hollow, wall sit, dead hang, L-sit…) ----
 // \bhang\b matches "dead hang" but not "hanging" (that's a rep move); \bhold\b covers any "… Hold".
-const TIMED_RE=/plank|hollow|\(sec\)|\bhold\b|wall sit|\bl-?sit\b|dead hang|\bhang\b|isometric/i;
+const TIMED_RE=/plank|hollow|\(sec\)|\bhold\b|wall sit|\bl-?sit\b|dead hang|\bhang\b(?! (power )?(clean|snatch))|isometric/i;
 function isTimed(name){ return EX_TIMED.has(name) ? EX_TIMED.get(name) : TIMED_RE.test(String(name)); }
 // fraction of bodyweight a hold supports — used for the time-based volume proxy
 function holdFrac(name){ if(EX_HOLDF.has(name)) return EX_HOLDF.get(name);
@@ -898,7 +901,7 @@ function setVol(name, w, r){
 // The number on a machine or a cable depends on its pulleys, levers and friction, so it says little about strength elsewhere.
 // freeLift: its sets count as training for the forecast. An exercise the person typed in counts only when its name says what
 // it is done with or is a barbell classic, because an unknown name would otherwise pass for a free weight.
-const FREE_WORDS=/barbell|dumbbell|bench press|overhead press|military press|\bohp\b|\brdl\b|romanian|\b(db|bb)\b|\bez\b|trap.?bar|landmine|sandbag|deadlift|squat|snatch|\bclean\b|\bjerk\b/i;
+const FREE_WORDS=/barbell|dumbbell|bench press|overhead press|military press|\bohp\b|\brdl\b|romanian|\b(db|bb)\b|\bez\b|trap.?bar|landmine|sandbag|deadlift|squat|thruster|snatch|\bclean\b|\bjerk\b/i;
 function freeLift(name){ const k=equipFor(name).key; if(/assisted/i.test(name)) return false;   // there the weight on the stack helps
   return k==="body" || k==="kb" || (k==="free" && (!!MUSCLES[name] || FREE_WORDS.test(name))); }
 // strengthLift: and its best set can be turned into a one-rep max, so repetitions of a lift that moves a real load: an outside
@@ -907,6 +910,10 @@ const BODY_MIN=.45;
 function strengthLift(name){ return freeLift(name) && !isTimed(name) && !/carry|throw|slam|gripper|roller|climb/i.test(name) && (!isBW(name) || bwLoadFrac(name)>=BODY_MIN); }
 // the whole load of one rep in kg, for a person of kg kilograms: a pull-up lifts the body and what hangs from it
 function strengthLoad(name, w, kg){ const x=parseFloat(w)||0; return isBW(name) ? bwLoadFrac(name)*kg+x : x; }
+// push, pull or legs, for the strength page: the main muscle decides, so deadlifts and swings are legs (the hips lift them).
+// Two pulls work the side of the shoulder first. Core and neck are none of the three: they count in the overall line alone.
+const LIFT_GROUPS={ push:["Chest","Front Delts","Side Delts","Triceps"], pull:["Lats","Upper Back","Rear Delts","Biceps","Forearms"], legs:["Quads","Hamstrings","Glutes","Glute Med","Adductors","Calves","Lower Back"] };
+function liftGroup(name){ if(/upright row|high pull/i.test(name)) return "pull"; const g=muscleFor(name)[0]; return Object.keys(LIFT_GROUPS).find(k=>LIFT_GROUPS[k].includes(g))||null; }
 function fmtVol(v){ return v>=10000 ? (v/1000).toFixed(1).replace(/\.0$/,'')+'k' : ''+v; }
 
 // what the other files use from this one
@@ -914,7 +921,7 @@ export {
   ALTS, DEFAULT_PLANS, DELOAD_AT, DIFF, DIFF_LABEL, DONTS, EQUIP, EX, EXPLAIN, GYM_BASEN, GYM_CTRL, GYM_QUORUM,
   GYM_RATIO, GYM_SESSGAP, HSCORE, ICON, KB_BALLISTIC, LIBRARY, MCOLOR, MGROUPS, MORE_CUES, MUSCLES, VENUE_GYM,
   VENUE_HOME, bwLoadFrac, difficultyFor, dontsFor, effVolume, equipFor, exArea, exLevel, explainFor, fmtVol, freeLift,
-  gymControl, gymOf, gymVariable, hScore, isBW, isRotational, isTimed, levelAllows, listWords, muscleFor, planScores,
+  gymControl, gymOf, gymVariable, hScore, isBW, isRotational, isTimed, levelAllows, liftGroup, listWords, muscleFor, planScores,
   planVolume, regroupSupersets, round1, scoreTag, sectionKeyFor, sectionLabel, sectionOrder, setVol, starHTML,
   strengthLift, strengthLoad, workoutMinutes
 };

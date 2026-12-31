@@ -6,7 +6,7 @@ import {
   VENUE_HOME, bwLoadFrac, difficultyFor, dontsFor, effVolume, equipFor, exArea, exLevel, explainFor, fmtVol, freeLift,
   gymControl, gymOf, gymVariable, hScore, isBW, isRotational, isTimed, levelAllows, listWords, muscleFor, planScores,
   planVolume, regroupSupersets, round1, scoreTag, sectionKeyFor, sectionLabel, sectionOrder, setVol, starHTML,
-  strengthLift, strengthLoad, workoutMinutes
+  liftGroup, strengthLift, strengthLoad, workoutMinutes
 } from "./data.js";
 import {
   $, ABSENT_MS, AGG, CLOUD_KEYS, DRAFT_TTL, ROSE_GAMMA, ROSE_MID, SUBGROUPS, _authSeen, _localSet, _msgThreadChan,
@@ -5510,43 +5510,41 @@ function drawExChart(data){
 }
 
 // ===== strength progress — headline overall-strength trend + per-exercise drilldown (detail reuses openChart) =====
-// Overall strength index: the estimated 1RM of each body-weight and free-weight lift (strengthLift) is indexed to its own
-// baseline (=100) and averaged across lifts per week, carried forward between sessions — so lifts on different
-// loads combine into one at-a-glance trend line. Machines and cables stay out: their numbers belong to the machine.
-// Capped to the last ~26 weeks.
-function strengthIndex(){
-  const WKMS=7*86400000; const perEx={}; let minWk=Infinity, maxWk=-Infinity;
-  Object.keys(hist).filter(strengthLift).forEach(name=>{
-    const m=new Map();
-    (hist[name]||[]).forEach(e=>{ const v=liftMax(name,e);
-      if(v>0){ const wk=Math.floor(e.d/WKMS); if(v>(m.get(wk)||0)) m.set(wk,v); if(wk<minWk)minWk=wk; if(wk>maxWk)maxWk=wk; } });
-    if(m.size>=2) perEx[name]=m;                                // ≥2 points to contribute a trend
-  });
-  const names=Object.keys(perEx);
-  if(!names.length || !isFinite(minWk) || maxWk===minWk) return null;
-  const startWk=Math.max(minWk, maxWk-25);
-  const base={}, last={}, firstWk={};
-  names.forEach(n=>{ const m=perEx[n], keys=[...m.keys()].sort((a,b)=>a-b);
-    firstWk[n]=Math.max(keys[0], startWk);
-    let b=0; for(let w=minWk;w<=firstWk[n];w++) if(m.has(w)) b=m.get(w);   // carry the baseline to the window/entry
-    if(b<=0) b=m.get(keys[0]);
-    base[n]=b; last[n]=b; });
-  const out=[];
-  for(let w=startWk; w<=maxWk; w++){ let sum=0, cnt=0;
-    names.forEach(n=>{ const m=perEx[n]; if(m.has(w)) last[n]=m.get(w);
-      if(w>=firstWk[n] && base[n]>0){ sum+=last[n]/base[n]*100; cnt++; } });
-    if(cnt) out.push({ wk:w, idx:sum/cnt, n:cnt }); }
-  if(out.length<2) return null;
-  // Forecast continuation: reuse the prediction ledger's latest pending per-exercise forecast (same mu/sd
-  // the "Strength forecast" card shows), as an equal-weight growth factor on the current index — so the two
-  // figures stay consistent. Untrained / unforecast lifts project flat (exp(0)=1). Band = 80% (LG.Z80).
-  const fc={}; if(typeof ledger!=="undefined") ledger.forEach(r=>{ if(lgUses(r) && names.includes(r.x) && (!fc[r.x]||r.k>fc[r.x].k)) fc[r.x]=r; });
-  let gm=0,gl=0,gh=0,hasF=false; names.forEach(n=>{ const r=fc[n]; const has=r&&r.st==="pending";
-    const mu=has?r.mu:0, sd=has?r.sd:0; if(has) hasF=true;
-    gm+=Math.exp(mu); gl+=Math.exp(mu-LG.Z80*sd); gh+=Math.exp(mu+LG.Z80*sd); });
-  const lastIdx=out[out.length-1].idx, k=names.length;
-  const forecast = hasF ? { weeks:LG.H, mid:lastIdx*gm/k, lo:lastIdx*gl/k, hi:lastIdx*gh/k, pct:(gm/k-1)*100 } : null;
-  return { series:out, weeks:maxWk-startWk+1, lifts:names.length, forecast };
+// Strength index: one line from all body-weight and free-weight lifts (strengthLift), whatever their loads. In each week the log
+// of a lift's best estimated 1RM is the lift's own level + the line + noise; the line is the best fit over the last 26 weeks
+// (generalised least squares, start = 100). The level is unknown and may drift: SI_DRIFT a week, and more the longer the lift
+// is not trained (SI_BREAK), both as shares of the noise variance. So lifts can join, leave and come back with little effect
+// on the line, also in a light week. Chosen by simulation (yalla-notes.md 9b). Machines and cables stay out: their numbers
+// belong to the machine.
+const SI_KEEP=4, SI_DRIFT=.1, SI_BREAK=.1;   // SI_KEEP: after this many weeks without a lift the page speaks of the past
+function solveSym(A,B){ const n=A.length, m=B[0].length;   // A·X = B for a positive definite A; X takes B's place
+  for(let i=0;i<n;i++) for(let q=i+1;q<n;q++){ const f=A[q][i]/A[i][i]; if(!f) continue; for(let c=i;c<n;c++) A[q][c]-=f*A[i][c]; for(let c=0;c<m;c++) B[q][c]-=f*B[i][c]; }
+  for(let i=n-1;i>=0;i--) for(let c=0;c<m;c++){ let v=B[i][c]; for(let j=i+1;j<n;j++) v-=A[i][j]*B[j][c]; B[i][c]=v/A[i][i]; } return B; }
+function strengthWeeks(){   // each lift's weeks and what they say about the line, and the window every line on the page shares
+  const now=lgWeek(Date.now()), start=now-25, lifts={}, seen={};
+  Object.keys(hist).filter(strengthLift).forEach(name=>{ const m=new Map(); let to=-Infinity;
+    (hist[name]||[]).forEach(e=>{ const wk=lgWeek(e.d), v=liftMax(name,e); if(v>0&&wk<=now){ to=Math.max(to,wk); if(wk>=start&&v>(m.get(wk)||0)) m.set(wk,v); } });
+    if(isFinite(to)) seen[name]=to;   // the last week with this lift
+    if(m.size<2) return;
+    const ks=[...m.keys()].sort((a,b)=>a-b), y=ks.map(w=>Math.log(m.get(w))), n=ks.length, drift=[0]; for(let i=1;i<n;i++){ const g=ks[i]-ks[i-1]; drift.push(drift[i-1]+SI_DRIFT*g+SI_BREAK*Math.max(0,g-2)**2); }
+    const P=solveSym(ks.map((_,i)=>ks.map((_,j)=>drift[Math.min(i,j)]+(i===j?1:0))), ks.map((_,i)=>ks.map((_,j)=>i===j?1:0))), s=P.map(q=>q.reduce((a,b)=>a+b)), S=s.reduce((a,b)=>a+b);
+    lifts[name]={ ks, y, P:P.map((q,i)=>q.map((v,j)=>v-s[i]*s[j]/S)), to }; });   // the weights once the lift's unknown level is taken out
+  return { lifts, seen, now, start };
+}
+// the index of all lifts, or of those that `keep` lets through (one group, one muscle, one lift)
+function strengthIndex(keep, W){
+  W=W||strengthWeeks();
+  const names=Object.keys(W.lifts).filter(n=>!keep||keep(n)); if(!names.length) return null;
+  const from=Math.min(...names.map(n=>W.lifts[n].ks[0])), T=W.now-from+1, A=Array.from({length:T},()=>new Float64Array(T)), B=Array.from({length:T},()=>[0]), cnt=new Array(T).fill(0);
+  names.forEach(n=>{ const l=W.lifts[n]; l.ks.forEach((w,i)=>{ cnt[w-from]++; l.ks.forEach((v,j)=>{ A[w-from][v-from]+=l.P[i][j]; B[w-from][0]+=l.P[i][j]*l.y[j]; }); }); });
+  for(let i=1;i<T;i++){ A[i][i]+=1e-7; A[i-1][i-1]+=1e-7; A[i][i-1]-=1e-7; A[i-1][i]-=1e-7; }   // weeks that no lift ties together: the line stays level
+  A[0][0]+=1; const x=solveSym(A,B).map(v=>v[0]);
+  const out=cnt.map((n,i)=>({ wk:from+i, idx:100*Math.exp(x[i]-x[0]), n })), end=out[T-1].idx, to=Math.max(...names.map(n=>W.lifts[n].to));
+  // Forecast continuation: the latest pending 4-week forecast of each lift in use, from the prediction ledger (the numbers
+  // the list shows), averaged on the log scale. A lift without one projects flat. Band = 80% (LG.Z80).
+  const use=names.filter(n=>W.now-W.lifts[n].to<=SI_KEEP), fc={}; ledger.forEach(r=>{ if(lgUses(r) && use.includes(r.x) && (!fc[r.x]||r.k>fc[r.x].k)) fc[r.x]=r; });
+  let mu=0, sd=0, has=false; use.forEach(n=>{ const r=fc[n]; if(r&&r.st==="pending"){ mu+=r.mu/use.length; sd+=r.sd/use.length; has=true; } });
+  return { series:out, weeks:T-1, lifts:names.length, last:to, forecast: has ? { weeks:LG.H, mid:end*Math.exp(mu), lo:end*Math.exp(mu-LG.Z80*sd), hi:end*Math.exp(mu+LG.Z80*sd), pct:(Math.exp(mu)-1)*100 } : null };
 }
 function drawStrengthIndex(si, prog){
   prog = prog==null ? 1 : prog;
@@ -5719,23 +5717,26 @@ function renderGymCard(){
     toast("Got it — those sessions are out of the machines' trends now."); };
   $("gymNo").onclick=async()=>{ settings.gymDismissed=1; await sset("settings",settings); renderGymCard(); };
 }
-function exerciseProgress(){
+function exerciseProgress(W){
+  W=W||strengthWeeks();
   const fc={}; if(typeof ledger!=="undefined") ledger.forEach(r=>{ if(lgUses(r) && (!fc[r.x]||r.k>fc[r.x].k)) fc[r.x]=r; });
   const out=[];
   Object.keys(hist).forEach(name=>{
-    const es=histModel(name).slice().sort((a,b)=>a.d-b.d);
-    if(es.length<3) return;                                   // need a little history to call a trend
-    const counts=strengthLift(name) && es.some(e=>liftLoad(name,e)>0);   // in the strength trend: the same estimated 1RM as there
-    const loaded=es.some(e=>(parseFloat(e.w)||0)>0);          // the others: weighted → e1RM, unweighted or timed → reps/secs
-    const pts=[]; es.forEach(e=>{ const v=counts?liftMax(name,e):loaded?e1rm(e.w,e.r):(parseInt(e.r)||0); if(v>0) pts.push({d:e.d, v}); });
-    if(pts.length<3) return;
-    if((pts[pts.length-1].d - pts[0].d) < 12*86400000) return;   // need ~2 weeks of separation for a trend
-    const series=pts.map(p=>p.v), k=Math.min(3, Math.floor(series.length/2));
-    const base=Math.max(...series.slice(0,k)), recent=Math.max(...series.slice(-k));
-    if(!(base>0)) return;
-    const pct=(recent/base-1)*100, state = pct>=2 ? "grow" : pct<=-2 ? "shrink" : "hold";
+    const own=W.lifts[name]?strengthIndex(n=>n===name,W):null;
+    let series, pct, last, lift=false;
+    if(own){ series=own.series.filter(p=>p.wk<=own.last).map(p=>p.idx); pct=series[series.length-1]-100; last=Math.max(...hist[name].map(e=>+e.d||0)); }   // in the trend: its own line
+    else { const es=histModel(name).slice().sort((a,b)=>a.d-b.d);
+      if(es.length<3) return;                                   // need a little history to call a trend
+      lift=strengthLift(name) && es.some(e=>liftLoad(name,e)>0); const loaded=es.some(e=>(parseFloat(e.w)||0)>0);   // weighted → e1RM, unweighted or timed → reps/secs
+      const pts=[]; es.forEach(e=>{ const v=lift?liftMax(name,e):loaded?e1rm(e.w,e.r):(parseInt(e.r)||0); if(v>0) pts.push({d:e.d, v}); });
+      if(pts.length<3) return;
+      if((pts[pts.length-1].d - pts[0].d) < 12*86400000) return;   // need ~2 weeks of separation for a trend
+      series=pts.map(p=>p.v); const k=Math.min(3, Math.floor(series.length/2)), base=Math.max(...series.slice(0,k)), recent=Math.max(...series.slice(-k));
+      if(!(base>0)) return;
+      pct=(recent/base-1)*100; last=pts[pts.length-1].d; }
+    const counts=!!own, old=!own&&lift, at=Math.round(pct*10)/10, state = at>=1 ? "grow" : at<=-1 ? "shrink" : "hold";
     const fr=fc[name], fpct=(fr&&fr.st==="pending") ? (Math.exp(fr.mu)-1)*100 : null;
-    out.push({ name, series, pct, state, fpct, counts, last:pts[pts.length-1].d, g:muscleFor(name)[0]||"Other" });
+    out.push({ name, series, pct, state, fpct:counts?fpct:null, counts, old, last, g:muscleFor(name)[0]||"Other" });
   });
   return out.sort((a,b)=> b.last-a.last);                     // most recently trained first
 }
@@ -7150,36 +7151,46 @@ function drawLedgerPredActual(scored){
   scored.forEach((r,i)=>{ const hit=r.out.hit80; ctx.beginPath(); ctx.arc(x(pr[i]),y(ac2[i]),4,0,7);
     ctx.fillStyle=hit?ac:hexAlpha(l3,.55); ctx.fill(); });
 }
+// what the strength page shows: "" for all lifts, or one group (liftGroup in data.js)
+const SL_GROUPS={ push:{ name:"push", eg:"push-ups, a bench press or an overhead press" }, pull:{ name:"pull", eg:"pull-ups, a dumbbell row or curls" }, legs:{ name:"leg", eg:"squats, lunges or a deadlift" } };
+let _slG="";
+document.querySelectorAll("#slSeg .s").forEach(o=> o.onclick=()=>{ _slG=o.dataset.g; renderStrength(); });
 // One merged strength tile: overall-strength trend + 4-week forecast (headline + chart), a calibration line,
 // a per-exercise breakdown (history + each lift's forecast), and the calibration-tracking plots.
 function renderStrength(){
   const card=$("slCard"); if(!card) return; lgReady();
-  const si=strengthIndex(), rows=exerciseProgress(), hasLedger=ledger.some(lgUses), f=_fcF, none=Object.keys(hist).some(strengthLift)?"Needs a second week":"Free or body weight only";
+  const W=strengthWeeks(), si=strengthIndex(null,W), rows=exerciseProgress(W), hasLedger=ledger.some(lgUses), f=_fcF, none=Object.keys(hist).some(strengthLift)?"Needs a second week":Object.keys(hist).length?"Free or body weight only":"No sessions yet";
   card.style.display="";
-  if(!si && !rows.length && !hasLedger && !f){ $("slStat").textContent="—"; $("slCapLine").textContent="No sessions yet"; return; }
-  const s1=v=>(v>=0?"+":"")+v.toFixed(1)+"%", cls=v=>v>=1?"grow":v<=-1?"shrink":"hold", ar=v=>v>=1?"↑":v<=-1?"↓":"→";
-  const up=v=>v>=1?"up":v<=-1?"down":"";
+  const r1=v=>Math.round(v*10)/10+0, s1=v=>(r1(v)>=0?"+":"")+r1(v).toFixed(1)+"%", cls=v=>r1(v)>=1?"grow":r1(v)<=-1?"shrink":"hold", ar=v=>r1(v)>=1?"↑":r1(v)<=-1?"↓":"→";
+  const up=v=>r1(v)>=1?"up":r1(v)<=-1?"down":"";
   // SUMMARY card (Me tab): one glanceable line — overall strength, the 4-week forecast, and the size outlook
   const stat=$("slStat"), capL=$("slCapLine");
   if(si){ const pct=si.series[si.series.length-1].idx-100;
     if(stat) stat.innerHTML='<span class="'+up(pct)+'">'+s1(pct)+'</span>';   // colour carries the direction, as on Volume
-    if(capL) capL.textContent="over "+si.weeks+" week"+(si.weeks===1?"":"s");
+    const idle=W.now-Math.max(...Object.values(W.seen)); if(capL) capL.textContent=idle>SI_KEEP?"until "+idle+" weeks ago":"over "+si.weeks+" week"+(si.weeks===1?"":"s");
     drawSummarySpark("slMini", si.series.map(p=>p.idx));
   } else if(f && f.base!=null){
     if(stat) stat.innerHTML='<span class="'+up(f.base)+'">'+(f.base>=0?"+":"")+f.base.toFixed(1)+'%</span> <span class="u">size</span>';
     if(capL) capL.textContent="projected, 16 weeks";
   } else { if(stat) stat.textContent="—"; if(capL) capL.textContent=none; }
-  // DETAIL sheet: headline + chart: overall strength (indexed, averaged) with the forecast continuation
-  const sum=$("exProgSum"), chart=$("exProgChart");
-  if(si){ const pct=si.series[si.series.length-1].idx-100;
-    const verb = pct>=1 ? "You're getting stronger" : pct<=-1 ? "Your strength has dipped" : "Your strength is holding steady";
-    let head = Math.abs(pct)>=1
-      ? verb+' — <span class="extr '+cls(pct)+'">'+s1(pct)+'</span> overall over the last '+si.weeks+' weeks'
-      : verb+' over the last '+si.weeks+' weeks';
-    if(si.forecast) head+=' <span class="exprogsub">Forecast: <span class="extr '+cls(si.forecast.pct)+'">'+ar(si.forecast.pct)+' '+s1(si.forecast.pct)+'</span> over the next '+si.forecast.weeks+' weeks.</span>';
-    else head+=' <span class="exprogsub">Averaged across '+si.lifts+' lift'+(si.lifts>1?"s":"")+', each indexed to its own start.</span>';
-    sum.style.display=""; sum.innerHTML=head; if(chart){ chart.style.display=""; drawStrengthIndex(si); }
-  } else { sum.style.display=""; sum.innerHTML='Your strength trend starts with a body-weight or free-weight lift <span class="exprogsub">Do the same one in two different weeks, for example squats, push-ups or a dumbbell press.</span>'; if(chart) chart.style.display="none"; }
+  // DETAIL sheet: the switch between all lifts, push, pull and legs (each with its own change), then headline and chart of the choice
+  if(!si) _slG="";   // nothing to switch between
+  const seg=$("slSeg"), one=_slG?SL_GROUPS[_slG]:null, inG=n=>liftGroup(n)===_slG, sel=one?strengthIndex(inG,W):si;
+  seg.hidden=!si;
+  seg.querySelectorAll(".s").forEach(o=>{ const g=o.dataset.g, x=g?strengthIndex(n=>liftGroup(n)===g,W):si, p=x?x.series[x.series.length-1].idx-100:null;
+    o.classList.toggle("active",g===_slG); const b=o.querySelector("b"); b.textContent=p==null?"–":s1(p); b.className=p==null?"":up(p); });
+  const sum=$("exProgSum"), chart=$("exProgChart"), who=one?one.name+" strength":"strength"; sum.style.display="";
+  const lastOf=Math.max(...Object.keys(W.seen).filter(n=>!one||inG(n)).map(n=>W.seen[n])), idle=W.now-lastOf, ago=n=>n===1?"last week":n+" weeks ago";
+  if(sel){ const pct=r1(sel.series[sel.series.length-1].idx-100), gone=idle>SI_KEEP, wks=sel.weeks>1?sel.weeks+" weeks":"week", num='<span class="extr '+cls(pct)+'">'+s1(pct)+'</span>';
+    let head = gone ? "Your "+who+(pct>=1?" rose — "+num:pct<=-1?" fell — "+num:" held steady")+" until "+ago(idle)
+      : Math.abs(pct)>=1 ? (one?"Your "+who+(pct>0?" is rising":" has dipped"):pct>0?"You're getting stronger":"Your strength has dipped")+" — "+num+(one?"":" overall")+" over the last "+wks
+      : "Your "+who+" is holding steady over the last "+wks;
+    if(sel.forecast) head+=' <span class="exprogsub">Forecast: <span class="extr '+cls(sel.forecast.pct)+'">'+ar(sel.forecast.pct)+' '+s1(sel.forecast.pct)+'</span> over the next '+sel.forecast.weeks+' weeks.</span>';
+    else head+=' <span class="exprogsub">'+(gone?"Nothing with free weights or body weight since then, so the line stays level.":"From "+sel.lifts+" lift"+(sel.lifts>1?"s, each":",")+" compared with itself.")+'</span>';
+    sum.innerHTML=head; if(chart){ chart.style.display=""; drawStrengthIndex(sel); }
+  } else { const eg="Do the same one twice, at least a week apart, for example "+(one?one.eg:"squats, push-ups or a dumbbell press")+".", none=isFinite(lastOf)&&idle>SI_KEEP;
+    sum.innerHTML=(none?"No current "+(one?one.name:"strength")+" trend":one?"No "+one.name+" trend yet":"Your strength trend starts with a body-weight or free-weight lift")+' <span class="exprogsub">'+(none?"The last lift was "+ago(idle)+". ":"")+eg+'</span>'; if(chart) chart.style.display="none"; }
+  $("slFcNote").hidden=!(sel&&sel.forecast);
   // calibration one-liner
   const m=lgMetrics(), cal=$("slCal");
   if(cal){
@@ -7196,8 +7207,12 @@ function renderStrength(){
       +'<span class="exdot" style="background:'+col+'"></span>'
       +'<span class="exnm">'+esc(r.name)+'</span>'
       +sparkline(r.series, col)
-      +'<span class="extr '+r.state+'">'+arrow[r.state]+' '+s1(r.pct)+'</span>'+fc+'</button>'; }, others=rows.filter(r=>!r.counts);
-  $("exProgList").innerHTML = rows.filter(r=>r.counts).map(row).join("") + (others.length ? '<div class="ed-label">Not in the trend or forecast</div><p class="fcnote">Machines and cables, whose numbers differ from one machine to the next, and moves without a one-rep max, such as holds and crunches. Each is compared with itself.</p>'+others.map(row).join("") : "");
+      +'<span class="extr '+r.state+'">'+arrow[r.state]+' '+s1(r.pct)+'</span>'+fc+'</button>'; }, others=rows.filter(r=>!r.counts&&!r.old&&(!one||inG(r.name))), older=rows.filter(r=>r.old&&(!one||inG(r.name)));
+  // in a group the lifts stand under their main muscle, which has a line of its own once two of its lifts have a trend
+  const shown=rows.filter(r=>r.counts&&(!one||inG(r.name))), byMus=()=>[...new Set(shown.map(r=>r.g))].sort((a,b)=>MGROUPS.indexOf(a)-MGROUPS.indexOf(b)).map(g=>{ const rs=shown.filter(r=>r.g===g), x=rs.length>1?strengthIndex(n=>inG(n)&&muscleFor(n)[0]===g,W):null, p=x?x.series[x.series.length-1].idx-100:0;
+    return '<div class="slmus"><span>'+esc(g)+'</span>'+(x?'<span class="extr '+cls(p)+'">'+ar(p)+' '+s1(p)+'</span>'+(x.forecast?'<span class="exfc '+cls(x.forecast.pct)+'">4w '+ar(x.forecast.pct)+' '+s1(x.forecast.pct)+'</span>':''):'')+'</div>'+rs.map(row).join(""); }).join("");
+  $("slBy").textContent=one?"By muscle and exercise":"By exercise"; $("slAllNote").hidden=$("slGrpNote").hidden=!one;
+  $("exProgList").innerHTML = (one?byMus():shown.map(row).join("")) + (others.length ? '<div class="ed-label">Not in the trend or forecast</div><p class="fcnote">Machines and cables, whose numbers differ from one machine to the next, and moves without a one-rep max, such as holds and crunches. Each is compared with itself.</p>'+others.map(row).join("") : "") + (older.length ? '<div class="ed-label">Not trained lately</div>'+older.map(row).join("") : "");
   // "How it's tracking" — the adjusted model (learning curve) + the forecast graded (predicted vs actual).
   const scored=ledger.filter(r=>lgUses(r) && r.st==="scored").sort((a,b)=>a.k-b.k);
   const emitted=ledger.filter(r=>lgUses(r) && r.in && r.in.thm!=null);
@@ -9089,6 +9104,7 @@ Object.defineProperties(window, {
   renderStrength: { get: () => renderStrength, configurable: true },
   strengthIndex: { get: () => strengthIndex, configurable: true },
   strengthLift: { get: () => strengthLift, configurable: true },
+  liftGroup: { get: () => liftGroup, configurable: true },
   sget: { get: () => sget, configurable: true },
   calib: { get: () => calib, configurable: true },
   inferEffort: { get: () => inferEffort, configurable: true },
